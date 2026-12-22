@@ -62,7 +62,7 @@ export function AnalysisView({ channel, onAsk, onArea }: {
               ) : (
                 <button
                   className="button primary"
-                  onClick={() => startJob(r.id, "Preparando", (step) => api.analyzeReference(channel.id, r.id, step))}
+                  onClick={() => startJob(r.id, "Preparando", (step) => api.analyzeReference(channel.id, r.id, (s) => step(s)))}
                 >
                   Analisar
                 </button>

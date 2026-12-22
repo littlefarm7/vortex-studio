@@ -326,6 +326,95 @@ export interface BlueprintView {
   versions: { number: number; author: "user" | "agent"; notes: string; created_at: number }[];
 }
 
+export interface Asset {
+  path: string;
+  kind: "image" | "audio" | "video" | "font";
+  size: number;
+}
+
+export type Layer = { type: string; [field: string]: unknown };
+
+export interface SoundEffect {
+  file: string;
+  at: number;
+  volume: number;
+}
+
+export interface PlanScene {
+  number: number;
+  duration_seconds: number;
+  narration: string;
+  narration_file: string | null;
+  transition: "cut" | "fade" | "wipe" | "slide";
+  layers: Layer[];
+  sound_effects: SoundEffect[];
+}
+
+export interface PlanDoc {
+  schema: string;
+  title: string;
+  format: Format;
+  script_version: number;
+  style: { background: string; text: string; accent: string };
+  captions: boolean;
+  music: { file: string; volume: number } | null;
+  scenes: PlanScene[];
+}
+
+export interface Finding {
+  level: "ok" | "warning" | "error";
+  scene: number | null;
+  message: string;
+}
+
+export interface Render {
+  id: number;
+  plan_version: number;
+  format: Format;
+  height: number;
+  file: string;
+  seconds: number;
+  report: { approved: boolean; findings: Finding[] };
+  created_at: number;
+}
+
+export interface ProductionView {
+  version: number;
+  current: number;
+  plan: PlanDoc;
+  findings: Finding[];
+  versions: { number: number; author: "user" | "agent" | "app"; notes: string; created_at: number }[];
+  script_version: number | null;
+  renders: Render[];
+}
+
+export interface PackageDoc {
+  schema: string;
+  title: string;
+  alternatives: string[];
+  description: string;
+  tags: string[];
+  chapters: { seconds: number; label: string }[];
+  thumbnail: { layers: Layer[] };
+}
+
+export type EngineStatus = "ready" | "not_installed" | "missing_node";
+
+export interface Voice {
+  engine: "system" | "piper" | "none";
+  model: string;
+}
+
+export interface Step {
+  step: string;
+  percent: number | null;
+}
+
+interface Drawn {
+  images: [number, string][];
+  findings: Finding[];
+}
+
 export type ModelRole = "agent" | "vision";
 
 export type AgentEvent =
@@ -423,6 +512,39 @@ export const api = {
   setChannelMold: (channelId: string, id: number) => invoke<void>("set_channel_mold", { channelId, id }),
   createBlueprintSkill: (channelId: string, id: number) =>
     invoke<SavedSkill>("create_blueprint_skill", { channelId, id }),
+  mediaBase: () => invoke<string | null>("media_base"),
+  engineStatus: () => invoke<EngineStatus>("engine_status"),
+  installEngine: (license: boolean, onStep: (s: Step) => void) => {
+    const channel = new IpcChannel<Step>();
+    channel.onmessage = onStep;
+    return invoke<void>("install_engine", { license, onStep: channel });
+  },
+  getVoice: () => invoke<Voice>("get_voice"),
+  setVoice: (voice: Voice) => invoke<void>("set_voice", { voice }),
+  speakSample: (voice: Voice) => invoke<string>("speak_sample", { voice }),
+  listAssets: (channelId: string) => invoke<Asset[]>("list_assets", { channelId }),
+  importAssets: (channelId: string, paths: string[]) => invoke<string[]>("import_assets", { channelId, paths }),
+  getProduction: (channelId: string, projectId: string, version: number | null) =>
+    invoke<ProductionView>("get_production", { channelId, projectId, version }),
+  saveProduction: (channelId: string, projectId: string, plan: PlanDoc, notes: string) =>
+    invoke<number>("save_production", { channelId, projectId, plan, notes }),
+  refreshProduction: (channelId: string, projectId: string) =>
+    invoke<number>("refresh_production", { channelId, projectId }),
+  previewScenes: (channelId: string, projectId: string, plan: PlanDoc | null, scenes: number[], format: Format | null) =>
+    invoke<Drawn>("preview_scenes", { channelId, projectId, plan, scenes, format }),
+  renderVideo: (channelId: string, projectId: string, format: Format, lines: number, onStep: (s: Step) => void) => {
+    const channel = new IpcChannel<Step>();
+    channel.onmessage = onStep;
+    return invoke<Render>("render_video", { channelId, projectId, format, lines, onStep: channel });
+  },
+  cancelProduction: (id: string) => invoke<void>("cancel_production", { id }),
+  getPackage: (channelId: string, projectId: string) =>
+    invoke<{ version: number | null; doc: PackageDoc }>("get_package", { channelId, projectId }),
+  savePackage: (channelId: string, projectId: string, doc: PackageDoc) =>
+    invoke<number>("save_package", { channelId, projectId, doc }),
+  drawThumbnail: (channelId: string, projectId: string, doc: PackageDoc, keep: boolean) =>
+    invoke<Drawn>("draw_thumbnail", { channelId, projectId, doc, keep }),
+  exportVideo: (channelId: string, projectId: string) => invoke<string[]>("export_video", { channelId, projectId }),
   listConversations: (channelId: string) => invoke<Conversation[]>("list_conversations", { channelId }),
   listMessages: (channelId: string, conversationId: string) =>
     invoke<{ id: number; content: ChatMessage; created_at: number }[]>("list_messages", { channelId, conversationId }),
@@ -440,6 +562,17 @@ export const api = {
 
 export const pickFolder = (title: string, defaultPath?: string) =>
   open({ directory: true, title, defaultPath });
+
+export const pickFiles = async (title: string, name: string, extensions: string[]) =>
+  (await open({ title, multiple: true, filters: [{ name, extensions }] })) ?? [];
+
+let base: Promise<string | null> | undefined;
+
+/** Endereço de um material ou vídeo no servidor local do aplicativo. */
+export async function mediaUrl(kind: "asset" | "render" | "poster" | "thumbnail", channelId: string, item: string) {
+  const root = await (base ??= api.mediaBase());
+  return root && `${root}/${kind}/${channelId}/${item.split("/").map(encodeURIComponent).join("/")}`;
+}
 
 export const pickFile = (title: string, name: string, extensions: string[]) =>
   open({ title, filters: [{ name, extensions }] });

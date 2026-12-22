@@ -253,7 +253,8 @@ fn phase_one_database_is_upgraded_without_losing_data() {
     rusqlite::Connection::open(&db)
         .unwrap()
         .execute_batch(
-            "DROP TABLE blueprint_versions; DROP TABLE blueprints; DROP TABLE video_refs;
+            "DROP TABLE renders; DROP TABLE project_docs;
+             DROP TABLE blueprint_versions; DROP TABLE blueprints; DROP TABLE video_refs;
              DROP TABLE script_versions; DROP TABLE scripts; DROP TABLE topics; DROP TABLE sources;
              DROP TABLE skill_events; DROP TABLE skill_versions; DROP TABLE skills;
              DROP TABLE messages; DROP TABLE conversations; DROP TABLE memories;

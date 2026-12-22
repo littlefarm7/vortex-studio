@@ -152,7 +152,7 @@ function Reference({ channel, reference: r, canDownload, canTranscribe, onChange
                 <button
                   className="button primary"
                   disabled={working || !available}
-                  onClick={() => startJob(r.id, "Preparando", (step) => api.analyzeReference(channel.id, r.id, step))}
+                  onClick={() => startJob(r.id, "Preparando", (step) => api.analyzeReference(channel.id, r.id, (s) => step(s)))}
                 >
                   Analisar
                 </button>

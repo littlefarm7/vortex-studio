@@ -12,7 +12,7 @@ pub enum Format {
 }
 
 impl Format {
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Landscape => "16:9",
             Self::Portrait => "9:16",
@@ -49,6 +49,17 @@ fn from_row(r: &Row) -> rusqlite::Result<Project> {
 }
 
 impl Store {
+    pub fn get_project(&self, channel_id: &str, id: &str) -> Result<Project> {
+        self.conn
+            .query_row(
+                &format!("SELECT {COLUMNS} FROM projects WHERE id = ?1 AND channel_id = ?2"),
+                params![id, channel_id],
+                from_row,
+            )
+            .optional()?
+            .ok_or(StorageError::ProjectNotFound)
+    }
+
     pub fn create_project(
         &mut self,
         channel_id: &str,

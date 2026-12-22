@@ -431,6 +431,21 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Roteiro ligado a um vídeo.
+    pub fn project_script(&self, channel_id: &str, project_id: &str) -> Result<Option<Script>> {
+        Ok(self
+            .conn
+            .query_row(
+                &format!(
+                    "SELECT {SCRIPT} FROM scripts WHERE channel_id = ?1 AND project_id = ?2
+                     ORDER BY id DESC LIMIT 1"
+                ),
+                params![channel_id, project_id],
+                script,
+            )
+            .optional()?)
+    }
+
     /// Liga o roteiro a um vídeo do mesmo canal.
     pub fn link_script(&self, channel_id: &str, id: i64, project_id: &str) -> Result<()> {
         let changed = self.conn.execute(

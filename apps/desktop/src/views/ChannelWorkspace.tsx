@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { api, pickFolder, type Channel, type ChannelIdentity, type Format, type HistoryEvent, type Memory, type Project } from "../api";
-import { AREA_GROUPS, AREAS } from "../areas";
+import { api, pickFolder, type Channel, type ChannelIdentity, type HistoryEvent, type Memory, type Project } from "../api";
+import { AREA_GROUPS } from "../areas";
 import { send } from "../assistant";
-import { ErrorNote, FOLDER_STATUS, FolderState, formatDate, Page, useAction, videoNumber } from "../ui";
+import { ErrorNote, FOLDER_STATUS, FolderState, formatDate, Page, useAction } from "../ui";
 import { AssistantPanel } from "./AssistantPanel";
 import { IdentityFields } from "./IdentityFields";
+import { AssetsView } from "./AssetsView";
 import { AnalysisView } from "./AnalysisView";
 import { MoldView } from "./MoldView";
-import { PlannedView } from "./PlannedView";
+import { ProductionArea } from "./ProductionArea";
 import { ReferencesView } from "./ReferencesView";
 import { ResearchView } from "./ResearchView";
 import { ScriptsView } from "./ScriptsView";
@@ -58,13 +59,13 @@ export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }:
       case "scripts":
         return <ScriptsView channel={channel} onChanged={props.onChanged} onAsk={ask} />;
       case "production":
-        return <ProductionArea {...props} />;
+        return <ProductionArea {...props} onAsk={ask} />;
+      case "assets":
+        return <AssetsView channel={channel} />;
       case "history":
         return <HistoryArea channel={channel} />;
-      default: {
-        const item = AREAS.find((a) => a.id === area);
-        return item?.planned ? <PlannedView title={item.label} planned={item.planned} /> : null;
-      }
+      default:
+        return null;
     }
   }
 
@@ -78,12 +79,11 @@ export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }:
             {group.areas.map((a) => (
               <button
                 key={a.id}
-                className={a.planned ? "nav-item planned-item" : "nav-item"}
+                className="nav-item"
                 aria-current={a.id === area ? "page" : undefined}
                 onClick={() => onArea(a.id)}
               >
                 {a.label}
-                {a.planned && <span className="phase">Fase {a.planned.phase}</span>}
               </button>
             ))}
           </div>
@@ -272,66 +272,6 @@ function MemorySection({ channel }: { channel: Channel }) {
         ))}
       </ul>
     </section>
-  );
-}
-
-function ProductionArea({ channel, projects, onChanged }: AreaProps) {
-  const [title, setTitle] = useState("");
-  const [format, setFormat] = useState<Format>("16:9");
-  const { busy, error, run } = useAction();
-  const available = channel.folder_status === "available";
-  return (
-    <Page title="Produção">
-      <p className="muted">
-        Cada vídeo tem sua própria pasta. A geração de cenas e a renderização ainda não estão disponíveis e
-        estão previstas para a fase 6.
-      </p>
-      <form
-        className="new-video"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run(async () => {
-            await api.createProject(channel.id, title, format);
-            setTitle("");
-            await onChanged();
-          });
-        }}
-      >
-        <label className="field">
-          Título do vídeo
-          <input value={title} onChange={(e) => setTitle(e.target.value)} />
-        </label>
-        <fieldset className="field">
-          <legend>Proporção</legend>
-          <div className="checks">
-            {(["16:9", "9:16"] as const).map((f) => (
-              <label key={f} className="check">
-                <input type="radio" name="format" checked={format === f} onChange={() => setFormat(f)} />
-                {f}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <button className="button primary" disabled={busy || !title.trim() || !available}>Criar vídeo</button>
-      </form>
-      <ErrorNote message={error} />
-      {projects.length === 0 && <p className="muted">Nenhum vídeo criado.</p>}
-      <ul className="rows">
-        {projects.map((p) => (
-          <li key={p.id}>
-            <span className={p.format === "9:16" ? "clip portrait" : "clip"}>{videoNumber(p.number)}</span>
-            <div className="row-main">
-              <strong>{p.title}</strong>
-              <span className="path">Projects/{p.dir_name}</span>
-              <span className="muted">{p.format}, criado em {formatDate(p.created_at)}</span>
-            </div>
-            <button className="button" disabled={busy} onClick={() => run(() => api.openProjectFolder(p.id))}>
-              Abrir pasta
-            </button>
-          </li>
-        ))}
-      </ul>
-    </Page>
   );
 }
 

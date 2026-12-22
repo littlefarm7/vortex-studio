@@ -73,6 +73,14 @@ function savedSummary(name: string, input: Record<string, unknown>): string {
   if (name === "get_blueprint") return "Consultar Blueprints";
   if (name === "save_blueprint") return id === null ? "Gravar Blueprint" : "Gravar nova versão do Blueprint";
   if (name === "create_production_skill") return "Gerar Skill de produção";
+  const video = String(input.video ?? "").padStart(3, "0");
+  if (name === "get_production") return `Consultar a produção do vídeo ${video}`;
+  if (name === "save_production") return `Gravar o plano do vídeo ${video}`;
+  if (name === "preview_scenes") return `Conferir cenas do vídeo ${video}`;
+  if (name === "render_video") return `Renderizar o vídeo ${video}`;
+  if (name === "inspect_render") return `Inspecionar o vídeo ${video}`;
+  if (name === "get_package") return `Consultar o pacote do vídeo ${video}`;
+  if (name === "save_package") return `Gravar o pacote do vídeo ${video}`;
   return name;
 }
 

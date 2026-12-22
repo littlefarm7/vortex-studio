@@ -313,9 +313,19 @@ async fn builtin_skills_are_installed_once_and_respect_the_user() {
     let slugs: Vec<_> = skills.iter().map(|s| s.slug.as_str()).collect();
     assert_eq!(
         slugs,
-        ["channel-research", "scriptwriting", "video-blueprint"]
+        [
+            "channel-research",
+            "content-packaging",
+            "scriptwriting",
+            "video-blueprint",
+            "video-production"
+        ]
     );
-    let id = &skills[1].id;
+    let id = &skills
+        .iter()
+        .find(|s| s.slug == "scriptwriting")
+        .unwrap()
+        .id;
     let detail = f.skills.detail(id).unwrap();
     assert_eq!(
         (detail.versions.len(), detail.versions[0].author),

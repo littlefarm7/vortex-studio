@@ -1,17 +1,8 @@
 // As 12 áreas do canal, na ordem do fluxo de produção.
-// `planned` marca o que ainda não existe: a interface mostra o estado real.
-
-export interface Planned {
-  phase: number;
-  summary: string;
-  /** Pasta do canal onde os arquivos desta área vão ficar. */
-  folder?: string;
-}
 
 export interface Area {
   id: string;
   label: string;
-  planned?: Planned;
 }
 
 export const AREA_GROUPS: { label: string; areas: Area[] }[] = [
@@ -43,15 +34,7 @@ export const AREA_GROUPS: { label: string; areas: Area[] }[] = [
     label: "Produzir",
     areas: [
       { id: "production", label: "Produção" },
-      {
-        id: "assets",
-        label: "Assets",
-        planned: {
-          phase: 6,
-          summary: "Organizar imagens, áudios, fontes e gráficos usados nos vídeos.",
-          folder: "Assets",
-        },
-      },
+      { id: "assets", label: "Assets" },
       { id: "history", label: "Histórico" },
     ],
   },

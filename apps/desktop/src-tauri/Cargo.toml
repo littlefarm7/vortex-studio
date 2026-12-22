@@ -29,8 +29,10 @@ vortex-editorial = { path = "../../../intelligence/editorial" }
 vortex-research = { path = "../../../intelligence/research" }
 vortex-video-analysis = { path = "../../../intelligence/video-analysis" }
 base64 = "0.22"
+vortex-production = { path = "../../../production/engine" }
+uuid = { version = "1", features = ["v4"] }
 vortex-skill-factory = { path = "../../../skill-factory" }
 vortex-model-router = { path = "../../../core/model-router" }
 keyring = "4.2"
-tokio.workspace = true
+tokio = { workspace = true, features = ["fs", "net"] }
 async-trait.workspace = true

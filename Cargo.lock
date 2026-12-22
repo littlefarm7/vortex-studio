@@ -4525,6 +4525,7 @@ dependencies = [
  "vortex-editorial",
  "vortex-model-router",
  "vortex-native-tools",
+ "vortex-production",
  "vortex-research",
  "vortex-skill-factory",
  "vortex-storage",
@@ -4566,6 +4567,23 @@ dependencies = [
  "serde",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "vortex-production"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
+ "vortex-editorial",
+ "vortex-native-tools",
+ "vortex-storage",
+ "vortex-video-analysis",
 ]
 
 [[package]]
@@ -4626,10 +4644,12 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+ "uuid",
  "vortex-agent",
  "vortex-editorial",
  "vortex-model-router",
  "vortex-native-tools",
+ "vortex-production",
  "vortex-research",
  "vortex-skill-factory",
  "vortex-storage",

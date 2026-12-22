@@ -1,0 +1,1 @@
+Os arquivos de cada renderização são copiados para o pacote montado, não para cá.

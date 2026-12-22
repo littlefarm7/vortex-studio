@@ -19,6 +19,7 @@ use vortex_storage::{ChannelIdentity, Store};
 type Seen = Arc<Mutex<Vec<(String, Vec<ChatMessage>)>>>;
 
 struct Script {
+    tools: Arc<Mutex<usize>>,
     steps: Mutex<VecDeque<StepOutput>>,
     seen: Seen,
     context: usize,
@@ -27,6 +28,11 @@ struct Script {
 #[async_trait]
 impl ChatModel for Script {
     async fn step(&self, r: StepRequest<'_>, on_text: TextSink) -> Result<StepOutput, ModelError> {
+        *self.tools.lock().unwrap() = r
+            .tools
+            .iter()
+            .map(|t| t.name.len() + t.description.len() + t.schema.to_string().len())
+            .sum();
         self.seen
             .lock()
             .unwrap()
@@ -91,6 +97,7 @@ struct Fixture {
     seen: Seen,
     events: Arc<Mutex<Vec<AgentEvent>>>,
     endpoints: Endpoints,
+    tools: Arc<Mutex<usize>>,
 }
 
 impl Fixture {
@@ -110,6 +117,7 @@ impl Fixture {
             seen: Default::default(),
             events: Default::default(),
             endpoints: Endpoints::default(),
+            tools: Default::default(),
         }
     }
     fn store(&self) -> Store {
@@ -126,6 +134,7 @@ impl Fixture {
             },
             Box::new(Script {
                 steps: Mutex::new(steps.into()),
+                tools: self.tools.clone(),
                 seen: self.seen.clone(),
                 context: 32768,
             }),
@@ -674,4 +683,94 @@ async fn reference_becomes_blueprint_and_skill() {
     )
     .await;
     assert!(f.last_result().content.contains("Uma cor por plano"));
+}
+
+#[tokio::test]
+async fn agent_plans_the_scenes_of_a_video() {
+    let f = Fixture::new();
+    let scene = json!({"section": "hook", "narration": "O gelo recuou.", "visual": "Mapa", "duration_seconds": 5});
+    let script =
+        json!({"title": "Ártico", "format": "16:9", "target_seconds": 5, "scenes": [scene]});
+    f.run(
+        vec![
+            call("save_script", script),
+            call("create_video_from_script", json!({"script_id": 1})),
+            call("get_production", json!({"video": 1})),
+            say("ok"),
+        ],
+        true,
+    )
+    .await;
+    assert!(
+        f.last_result().content.contains("Só tem fundo"),
+        "{}",
+        f.last_result().content
+    );
+
+    let plan = |layer: serde_json::Value| {
+        call(
+            "save_production",
+            json!({"video": 1, "style": {"accent": "#00aa88"}, "scenes": [{"number": 1, "layers": [layer]}]}),
+        )
+    };
+    f.run(
+        vec![
+            plan(json!({"type": "map", "center": [60, 70], "highlight": ["Rússia"]})),
+            say("ok"),
+        ],
+        true,
+    )
+    .await;
+    assert!(f.last_result().content.contains("código de país"));
+    f.run(
+        vec![
+            plan(json!({"type": "map", "center": [60, 70], "highlight": ["RUS"]})),
+            say("ok"),
+        ],
+        true,
+    )
+    .await;
+    assert!(!f.last_result().is_error, "{}", f.last_result().content);
+    let saved = fs::read_to_string(f.dir.join("Projects/Video-001/production.json")).unwrap();
+    assert!(saved.contains("#00aa88") && saved.contains("RUS") && saved.contains("O gelo recuou."));
+
+    // Sem o motor, a falta dele é informada, e o pacote é gravado mesmo assim.
+    f.run(
+        vec![call("render_video", json!({"video": 1})), say("ok")],
+        true,
+    )
+    .await;
+    assert!(f.last_result().is_error);
+    f.run(
+        vec![
+            call(
+                "save_package",
+                json!({"video": 1, "title": "Quem controla o Ártico?", "tags": ["ártico"]}),
+            ),
+            say("ok"),
+        ],
+        true,
+    )
+    .await;
+    assert!(f.last_result().content.contains("não foi desenhada"));
+    assert!(f
+        .dir
+        .join("Projects/Video-001/final/metadata.json")
+        .is_file());
+    f.run(
+        vec![call("get_production", json!({"video": 9})), say("ok")],
+        true,
+    )
+    .await;
+    assert!(f.last_result().is_error);
+}
+
+/// O contexto fixo cresce a cada ferramenta: este limite evita surpresas em modelos locais.
+#[tokio::test]
+async fn fixed_context_stays_small() {
+    let f = Fixture::new();
+    f.run(vec![say("ok")], true).await;
+    let tools = *f.tools.lock().unwrap();
+    println!("ferramentas: {tools} caracteres");
+    assert!(tools < 26_000, "{tools}");
 }

@@ -71,6 +71,13 @@ const llm = createServer((req, res) => {
     } else if (last.role === "tool") {
       chunk({ content: "Tarefa encerrada." });
       chunk({}, "stop");
+    } else if (prompt.includes("Produza o visual")) {
+      const map = { type: "map", center: [60, 65], zoom: 2, to_zoom: 3, highlight: ["RUS", "NOR"], labels: true, routes: [[[30, 70], [100, 78], [180, 70]]] };
+      const title = { type: "text", text: "QUEM CONTROLA A PASSAGEM?", x: 8, y: 30, w: 84, h: 30, size: 13, font: "display", align: "center", reveal: "words" };
+      tool("save_production", { video: 3, scenes: [
+        { number: 1, layers: [map] },
+        { number: 2, transition: "wipe", layers: [{ type: "fill", color: "#0b0c0f", color2: "#3a0d10", angle: 160 }, title] },
+      ] });
     } else if (prompt.includes("cinco temas")) {
       tool("save_topic", { title: "A corrida pelo Ártico", angle: "Quem ganha com o degelo", summary: "Resumo", priority: 1, sources: [1] });
     } else if (prompt.includes("roteiro da pauta")) {
@@ -184,6 +191,7 @@ try {
   console.log("ok: canal criado no banco e no disco");
 
   await click(area("Produção"));
+  await click('//summary[normalize-space()="Criar um vídeo sem roteiro"]');
   await type(field("Título"), "A nova rota do Ártico");
   await click(button("Criar vídeo"));
   await sees("Projects/Video-001");
@@ -297,7 +305,7 @@ try {
   await click(button("Biblioteca de Skills", '//nav[@aria-label="Principal"]'));
   await sees("Contagem");
 
-  assert.deepEqual((await invoke("list_skills", { channelId: null })).ok.map((s) => s.slug), ["channel-research", "contagem", "scriptwriting", "video-blueprint"]);
+  assert.deepEqual((await invoke("list_skills", { channelId: null })).ok.map((s) => s.slug), ["channel-research", "contagem", "content-packaging", "scriptwriting", "video-blueprint", "video-production"]);
   const source = join(home, "importada");
   mkdirSync(source);
   writeFileSync(join(source, "SKILL.md"), "---\nname: Legendas\ndescription: Cria legendas curtas.\n---\nEscreva uma frase por legenda.");
@@ -375,8 +383,55 @@ try {
   assert.ok(readFileSync(join(moved, "Blueprints/001-Cores-chapadas/blueprint.md"), "utf8").includes("Trilha sonora"));
   assert.deepEqual((await invoke("list_references", { channelId: second.ok.id })).ok, []);
   console.log("ok: referência analisada, quadros vistos, Blueprint, molde e Skill de produção");
+  const picture = join(home, "foto.png");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:d=1", "-frames:v", "1", picture]);
+  await invoke("import_assets", { channelId: ch.id, paths: [picture] });
   await click(area("Assets"));
-  await sees("Ainda não disponível");
+  await sees("foto.png");
+  await until("imagem do servidor local", () => js("return document.querySelector('.assets img')?.naturalWidth === 320"));
+  await click(area("Produção"));
+  await click('//button[@aria-label="Produzir A corrida pelo Ártico"]');
+  if (!process.env.VORTEX_ENGINE_DIR) {
+    await sees("Instale o motor de vídeo");
+    console.log("ok: assets; renderização não testada: defina VORTEX_ENGINE_DIR com um motor instalado");
+  } else {
+    await sees("Só tem fundo");
+    await click(button("Pedir visual ao assistente"));
+    await idle();
+    await sees("mapa: RUS, NOR");
+    await click('//button[@aria-label="Desenhar cena 1"]');
+    await until("cena desenhada", () => js("return document.querySelector('.shot-image img')?.naturalWidth > 0"), 60_000);
+    await shot("22-producao");
+    await click('//option[@value="540"]');
+    await click(button("Renderizar vídeo"));
+    await until("vídeo aprovado", async () => {
+      const text = await js("return document.querySelector('main').innerText");
+      if (/não terminou|Reprovado/.test(text)) { console.error(text.slice(0, 2500)); throw new Error("renderização falhou"); }
+      return text.includes("Aprovado na inspeção");
+    }, 150_000);
+    const final = join(moved, "Projects/Video-003/final/video.mp4");
+    const info = execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", final]).toString();
+    assert.ok(info.includes("h264,540,960") && info.includes("aac"), info);
+    const player = await until("player", () => js("const v = document.querySelector('.player video'); return v.error ? { error: v.error.code } : v.readyState >= 1 && { duration: v.duration, width: v.videoWidth }"), 20_000);
+    assert.ok(!player.error && player.width === 540 && player.duration > 15, JSON.stringify(player));
+    await sees("Duração e tamanho conferidos.");
+    assert.ok(!(await js("return document.querySelector('main').innerText.includes('Tela preta')")), "aviso falso de tela preta");
+    await js("document.querySelector('.player').scrollIntoView()");
+    await shot("23-resultado");
+    await js("document.querySelector('.player video').currentTime = 9");
+    await until("busca no vídeo", () => js("const v = document.querySelector('.player video'); return !v.seeking && v.currentTime > 8"));
+    await click(button("Salvar pacote"));
+    await until("thumbnail", () => js("return document.querySelector('.thumb')?.naturalWidth === 720"), 60_000);
+    await sees("Pacote salvo");
+    await js("document.querySelector('.thumb').scrollIntoView({ block: 'center' })");
+    await shot("24-publicacao");
+    await click(button("Exportar"));
+    await sees("Exports/Videos/003-A-corrida-pelo-Artico.mp4");
+    assert.ok(existsSync(join(moved, "Exports/Thumbnails/003-A-corrida-pelo-Artico.png")));
+    assert.equal((await invoke("get_production", { channelId: second.ok.id, projectId: (await invoke("list_projects")).ok.at(-1).id, version: null })).err?.code, "not_found");
+    if (process.env.E2E_KEEP) execFileSync("cp", [final, process.env.E2E_KEEP]);
+    console.log("ok: assets, visual pelo agente, narração, renderização, inspeção, player, thumbnail e exportação");
+  }
   await shot("08-area-prevista");
   await click(button("Ferramentas"));
   await sees("Encontrado");

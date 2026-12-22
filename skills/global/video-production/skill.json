@@ -1,0 +1,11 @@
+{
+  "id": "video-production",
+  "name": "Video Production",
+  "description": "Transforma o roteiro de um vídeo em cenas visuais e renderiza. Use quando pedirem para produzir, montar, animar, renderizar ou corrigir o visual de um vídeo.",
+  "quality": [
+    "Toda cena mostra algo que ajuda a entender a narração.",
+    "Nenhum texto cortado, sobreposto ou ilegível.",
+    "O texto na tela não repete a legenda.",
+    "O vídeo renderizado foi inspecionado e os erros foram corrigidos."
+  ]
+}

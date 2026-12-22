@@ -1,9 +1,9 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
-import type { AgentEvent, Channel, Project, Scene, ScriptView, Skill, Topic, VideoRef } from "./api";
+import type { AgentEvent, Channel, EngineStatus, ProductionView, Project, Scene, ScriptView, Skill, Topic, VideoRef } from "./api";
 import { AREAS } from "./areas";
 import { resetChats, toItems } from "./assistant";
 import { resetJobs } from "./jobs";
@@ -27,8 +27,11 @@ function backend(channels: Channel[], handlers: Record<string, (args: any) => un
     if (cmd === "list_channels") return [...channels];
     if (cmd === "list_projects") return [...projects];
     if (cmd === "get_settings") return { storage_root: "/docs/VortexStudio", database: "", logs: null, version: "0.1.0" };
+    if (cmd === "engine_status") return "ready";
+    if (cmd === "detect_tools") return [];
+    if (cmd === "media_base") return "http://127.0.0.1:1/t";
     if (cmd === "get_model") return { provider: "ollama", model: "modelo-local" };
-    if (cmd === "list_conversations" || cmd === "list_memories" || cmd === "list_skills" || cmd === "list_sources" || cmd === "list_blueprints" || cmd === "list_references") return [];
+    if (cmd === "list_conversations" || cmd === "list_memories" || cmd === "list_skills" || cmd === "list_sources" || cmd === "list_blueprints" || cmd === "list_references" || cmd === "list_events" || cmd === "list_assets") return [];
     throw new Error(`comando inesperado: ${cmd}`);
   });
 }
@@ -70,18 +73,15 @@ test("mostra o erro do backend e mantém o que foi digitado", async () => {
   expect(screen.getByLabelText("Nome")).toHaveValue("Repetido");
 });
 
-test("áreas não implementadas informam o estado e não têm ações", async () => {
+test("as 12 áreas do canal abrem uma tela própria", async () => {
   backend([channel()]);
   const user = userEvent.setup();
-  const { container } = render(<App />);
+  render(<App />);
   await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
-  const planned = AREAS.filter((a) => a.planned);
   expect(AREAS).toHaveLength(12);
-  for (const area of planned) {
+  for (const area of AREAS.slice(1)) {
     await user.click(areaNav(new RegExp(`^${area.label}`)));
-    expect(screen.getByRole("heading", { name: area.label })).toBeInTheDocument();
-    expect(screen.getByText(/Ainda não disponível/)).toBeInTheDocument();
-    expect(container.querySelectorAll(".workspace-main button")).toHaveLength(0);
+    expect(await screen.findByRole("heading", { level: 1, name: area.label })).toBeInTheDocument();
   }
 });
 
@@ -93,6 +93,7 @@ test("pasta ausente bloqueia a criação de vídeo e oferece localizar", async (
   expect(screen.getByRole("alert")).toHaveTextContent("Pasta não encontrada");
   expect(screen.getByRole("button", { name: "Localizar pasta" })).toBeEnabled();
   await user.click(areaNav(/^Produção/));
+  await user.click(screen.getByText("Criar um vídeo sem roteiro"));
   await user.type(screen.getByLabelText("Título do vídeo"), "Teste");
   expect(screen.getByRole("button", { name: "Criar vídeo" })).toBeDisabled();
 });
@@ -367,4 +368,76 @@ test("análise mostra medidas, um item por plano e pede o Blueprint", async () =
   await user.click(screen.getByLabelText("4. Referência"));
   await user.click(ask);
   expect(asked).toContain("a referência 4 com a Skill video-blueprint");
+});
+
+const project: Project = { id: "p1", channel_id: "c1", number: 1, title: "Ártico", format: "16:9", dir_name: "Video-001", created_at: 0 };
+
+const production = (over: Partial<ProductionView> = {}): ProductionView => ({
+  version: 1, current: 1, findings: [], renders: [], script_version: 1,
+  versions: [{ number: 1, author: "app", notes: "", created_at: 0 }],
+  plan: {
+    schema: "vortex.production/1", title: "Ártico", format: "16:9", script_version: 1, captions: true, music: null,
+    style: { background: "#000000", text: "#ffffff", accent: "#ff0000" },
+    scenes: [{ number: 1, duration_seconds: 5, narration: "O gelo recuou.", narration_file: null, transition: "cut", layers: [{ type: "fill" }], sound_effects: [] }],
+  },
+  ...over,
+});
+
+const pack = { version: null, doc: { schema: "", title: "Ártico", alternatives: [], description: "", tags: [], chapters: [], thumbnail: { layers: [] } } };
+
+async function openVideo(user: ReturnType<typeof userEvent.setup>) {
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  await user.click(areaNav(/^Produção/));
+  await user.click(await screen.findByRole("button", { name: "Produzir Ártico" }));
+}
+
+test("instalar o motor exige confirmar a licença e libera a renderização", async () => {
+  let status: EngineStatus = "not_installed";
+  let license: unknown = null;
+  backend([channel()], {
+    engine_status: () => status,
+    get_production: () => production(),
+    get_package: () => pack,
+    install_engine: (args) => {
+      license = args.license;
+      status = "ready";
+    },
+  }, [project]);
+  const user = userEvent.setup();
+  await openVideo(user);
+  expect(await screen.findByRole("button", { name: "Renderizar vídeo" })).toBeDisabled();
+  const install = await screen.findByRole("button", { name: "Instalar motor" });
+  expect(install).toBeDisabled();
+  await user.click(screen.getByLabelText(/Sou pessoa física/));
+  await user.click(install);
+  expect(license).toBe(true);
+  await vi.waitFor(() => expect(screen.getByRole("button", { name: "Renderizar vídeo" })).toBeEnabled());
+  expect(screen.queryByRole("button", { name: "Instalar motor" })).not.toBeInTheDocument();
+});
+
+test("vídeo reprovado mostra os problemas, e JSON inválido não é salvo", async () => {
+  let saved: any = null;
+  backend([channel()], {
+    get_production: () =>
+      production({
+        renders: [{
+          id: 9, plan_version: 1, format: "16:9", height: 1080, file: "renders/render-001-16x9-1080p.mp4", seconds: 5, created_at: 0,
+          report: { approved: false, findings: [{ level: "error", scene: 1, message: "O texto não cabe na área e sai cortado." }] },
+        }],
+      }),
+    get_package: () => pack,
+    save_production: (args) => ((saved = args.plan), 2),
+  }, [project]);
+  const user = userEvent.setup();
+  await openVideo(user);
+  expect(await screen.findByText("Reprovado na inspeção")).toBeInTheDocument();
+  expect(screen.getByText("Cena 1: O texto não cabe na área e sai cortado.")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Editar cena 1" }));
+  await user.click(screen.getByRole("button", { name: "Adicionar texto" }));
+  const layers = screen.getByLabelText("Camadas, de trás para a frente");
+  await user.type(layers, "x");
+  expect(screen.getByRole("alert")).toHaveTextContent("JSON incompleto ou inválido");
+  await user.click(screen.getByRole("button", { name: "Salvar plano" }));
+  expect(saved.scenes[0].layers.map((l: { type: string }) => l.type)).toEqual(["fill", "text"]);
 });

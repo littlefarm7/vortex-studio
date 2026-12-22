@@ -219,6 +219,33 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (blueprint_id, number)
     ) STRICT;
 ",
+    "
+    -- Documentos com versões de cada vídeo: plano de produção e pacote de publicação.
+    CREATE TABLE project_docs (
+        project_id TEXT NOT NULL REFERENCES projects(id),
+        kind       TEXT NOT NULL CHECK (kind IN ('plan', 'package')),
+        number     INTEGER NOT NULL,
+        author     TEXT NOT NULL CHECK (author IN ('user', 'agent', 'app')),
+        notes      TEXT NOT NULL,
+        content    TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (project_id, kind, number)
+    ) STRICT;
+
+    CREATE TABLE renders (
+        id           INTEGER PRIMARY KEY,
+        project_id   TEXT NOT NULL REFERENCES projects(id),
+        plan_version INTEGER NOT NULL,
+        format       TEXT NOT NULL CHECK (format IN ('16:9', '9:16')),
+        height       INTEGER NOT NULL,
+        -- Relativo à pasta do vídeo.
+        file         TEXT NOT NULL,
+        seconds      REAL NOT NULL,
+        report       TEXT NOT NULL,
+        created_at   INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX renders_by_project ON renders (project_id, id DESC);
+",
 ];
 
 pub(crate) fn open(path: &Path) -> Result<Connection> {

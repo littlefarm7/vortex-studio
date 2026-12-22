@@ -1,0 +1,450 @@
+//! Narração e mixagem.
+
+use crate::{fail, plan::PlanDoc, Progress, Result};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+use vortex_native_tools::{run, CommandOutput, CommandSpec};
+
+const TIMEOUT: Duration = Duration::from_secs(1800);
+/// Respiro antes e depois da fala, em segundos.
+pub(crate) const LEAD: f64 = 0.15;
+const TAIL: f64 = 0.35;
+/// Volume final, o valor usado pelas principais plataformas.
+pub(crate) const TARGET_LUFS: f64 = -14.0;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceEngine {
+    /// A voz do sistema: SAPI, `say` ou eSpeak NG.
+    #[default]
+    System,
+    /// Piper, com um modelo de voz escolhido pelo usuário.
+    Piper,
+    /// Sem voz sintética: só gravações.
+    None,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Voice {
+    pub engine: VoiceEngine,
+    /// Caminho do arquivo .onnx do Piper.
+    pub model: String,
+}
+
+/// Fala pronta de uma cena.
+#[derive(Debug, Clone)]
+pub(crate) struct Speech {
+    pub file: PathBuf,
+    pub seconds: f64,
+}
+
+/// Fala de cada cena, na ordem. `None` se a cena não tem narração ou voz.
+/// Com `generate` falso, usa só o que já foi gerado.
+pub(crate) async fn speeches(
+    plan: &PlanDoc,
+    channel_dir: &Path,
+    audio_dir: &Path,
+    voice: &Voice,
+    generate: bool,
+    progress: &Progress,
+) -> Result<Vec<Option<Speech>>> {
+    fs::create_dir_all(audio_dir)?;
+    let total = plan.scenes.len();
+    let mut out = Vec::with_capacity(total);
+    for (i, scene) in plan.scenes.iter().enumerate() {
+        let recorded = scene.narration_file.as_ref().map(|f| channel_dir.join(f));
+        let text = scene.narration.trim();
+        if recorded.is_none() && (text.is_empty() || voice.engine == VoiceEngine::None) {
+            out.push(None);
+            continue;
+        }
+        // O nome muda com o texto e a voz: só o que mudou é gerado de novo.
+        let source = match &recorded {
+            Some(path) => {
+                let modified = fs::metadata(path)?.modified().ok();
+                format!("{}|{modified:?}", path.display())
+            }
+            None => format!("{text}|{:?}|{}", voice.engine, voice.model),
+        };
+        let digest = Sha256::digest(source.as_bytes());
+        let id: String = digest[..6].iter().map(|b| format!("{b:02x}")).collect();
+        let file = audio_dir.join(format!("scene-{:03}-{id}.wav", scene.number));
+        if !file.is_file() {
+            if !generate {
+                out.push(None);
+                continue;
+            }
+            progress(
+                &format!("Preparando a narração da cena {} de {total}", i + 1),
+                None,
+            );
+            let tmp = tempfile::TempDir::new()?;
+            let raw = match &recorded {
+                Some(path) => path.clone(),
+                None => synthesize(text, voice, tmp.path()).await?,
+            };
+            clean(&raw, &file).await?;
+        }
+        let seconds = duration(&file).await?;
+        out.push(Some(Speech { file, seconds }));
+    }
+    Ok(out)
+}
+
+/// Duração da cena: a do plano, ou a da fala com respiro, se for maior.
+pub(crate) fn scene_seconds(planned: f64, speech: Option<&Speech>) -> f64 {
+    speech.map_or(planned, |s| planned.max(LEAD + s.seconds + TAIL))
+}
+
+/// Gera uma frase de amostra e devolve o WAV.
+pub async fn speak_sample(voice: &Voice) -> Result<Vec<u8>> {
+    if voice.engine == VoiceEngine::None {
+        return fail("invalid", "Escolha uma voz para ouvir a amostra.");
+    }
+    let tmp = tempfile::TempDir::new()?;
+    let text = "Esta é a voz que vai narrar os seus vídeos.";
+    let raw = synthesize(text, voice, tmp.path()).await?;
+    let file = tmp.path().join("amostra.wav");
+    clean(&raw, &file).await?;
+    Ok(fs::read(file)?)
+}
+
+async fn synthesize(text: &str, voice: &Voice, dir: &Path) -> Result<PathBuf> {
+    let input = dir.join("fala.txt");
+    fs::write(&input, text)?;
+    let path = |p: &Path| p.display().to_string();
+    let mut env = vec![];
+    let (program, args, output) = match voice.engine {
+        VoiceEngine::Piper => {
+            if !Path::new(&voice.model).is_file() {
+                return fail(
+                    "voice",
+                    "O arquivo de voz do Piper não foi encontrado. Escolha-o em Configurações.",
+                );
+            }
+            let out = dir.join("fala.wav");
+            let args = ["-m", &voice.model, "-i", &path(&input), "-f", &path(&out)];
+            ("piper", args.map(String::from).to_vec(), out)
+        }
+        _ if cfg!(target_os = "macos") => {
+            let out = dir.join("fala.aiff");
+            let args = ["-f", &path(&input), "-o", &path(&out)];
+            ("say", args.map(String::from).to_vec(), out)
+        }
+        _ if cfg!(windows) => {
+            let out = dir.join("fala.wav");
+            env.push(("VORTEX_SPEECH_IN", path(&input)));
+            env.push(("VORTEX_SPEECH_OUT", path(&out)));
+            let script = "Add-Type -AssemblyName System.Speech; \
+                $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
+                $s.SetOutputToWaveFile($env:VORTEX_SPEECH_OUT); \
+                $s.Speak([IO.File]::ReadAllText($env:VORTEX_SPEECH_IN)); $s.Dispose()";
+            let args = ["-NoProfile", "-NonInteractive", "-Command", script];
+            ("powershell", args.map(String::from).to_vec(), out)
+        }
+        _ => {
+            let out = dir.join("fala.wav");
+            let args = [
+                "-v",
+                "pt-br",
+                "-s",
+                "155",
+                "-f",
+                &path(&input),
+                "-w",
+                &path(&out),
+            ];
+            ("espeak-ng", args.map(String::from).to_vec(), out)
+        }
+    };
+    let result = run(CommandSpec {
+        program: program.into(),
+        args,
+        cwd: dir.into(),
+        env,
+        timeout: TIMEOUT,
+    })
+    .await;
+    let done = match result {
+        Ok(done) => done,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return fail(
+                "voice",
+                format!("{program} não está instalado. Instale-o, escolha outra voz em Configurações ou use gravações."),
+            )
+        }
+        Err(e) => return Err(e.into()),
+    };
+    if done.exit_code != Some(0) || !output.is_file() {
+        let reason = done
+            .stderr
+            .lines()
+            .last()
+            .unwrap_or("sem detalhes")
+            .to_string();
+        return fail("voice", format!("A voz não gerou o áudio: {reason}"));
+    }
+    Ok(output)
+}
+
+/// Corta o silêncio das pontas e padroniza o formato e o volume da fala.
+async fn clean(raw: &Path, file: &Path) -> Result<()> {
+    let trim = "silenceremove=start_periods=1:start_threshold=-50dB";
+    let filter =
+        format!("{trim},areverse,{trim},areverse,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000");
+    let partial = file.with_extension("parcial.wav");
+    let args = [
+        "-i",
+        &raw.display().to_string(),
+        "-vn",
+        "-af",
+        &filter,
+        "-ac",
+        "2",
+        "-ar",
+        "48000",
+        &partial.display().to_string(),
+    ];
+    let done = ffmpeg(args.map(String::from).to_vec()).await?;
+    if done.exit_code != Some(0) || duration(&partial).await.unwrap_or(0.0) < 0.05 {
+        let _ = fs::remove_file(&partial);
+        return fail(
+            "voice",
+            "O áudio da narração está vazio ou não pôde ser lido.",
+        );
+    }
+    fs::rename(partial, file)?;
+    Ok(())
+}
+
+pub(crate) async fn duration(file: &Path) -> Result<f64> {
+    let args = [
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "csv=p=0",
+    ];
+    let mut args: Vec<String> = args.map(String::from).to_vec();
+    args.push(file.display().to_string());
+    let out = tool("ffprobe", args).await?;
+    match out.stdout.trim().parse::<f64>() {
+        Ok(seconds) => Ok(seconds),
+        Err(_) => fail(
+            "invalid_audio",
+            format!("Não foi possível ler {}.", file.display()),
+        ),
+    }
+}
+
+/// Junta narração, trilha e efeitos e coloca o som no vídeo mudo. Devolve
+/// `false` se não havia nenhum som.
+pub(crate) async fn mix(
+    plan: &PlanDoc,
+    channel_dir: &Path,
+    speeches: &[Option<Speech>],
+    lengths: &[f64],
+    silent: &Path,
+    output: &Path,
+) -> Result<bool> {
+    let total: f64 = lengths.iter().sum();
+    let mut args = vec!["-i".to_string(), silent.display().to_string()];
+    let mut filters = Vec::new();
+    let mut voices = Vec::new();
+    let mut effects = Vec::new();
+    let mut inputs = 1;
+    let mut start = 0.0;
+    for ((scene, speech), length) in plan.scenes.iter().zip(speeches).zip(lengths) {
+        let mut place = |file: &Path, at: f64, volume: f64, list: &mut Vec<String>| {
+            args.extend(["-i".into(), file.display().to_string()]);
+            let ms = (at * 1000.0).round() as u64;
+            let label = format!("[s{inputs}]");
+            filters.push(format!(
+                "[{inputs}:a]aresample=48000,aformat=channel_layouts=stereo,volume={volume},adelay={ms}:all=1{label}"
+            ));
+            list.push(label);
+            inputs += 1;
+        };
+        if let Some(speech) = speech {
+            place(&speech.file, start + LEAD, 1.0, &mut voices);
+        }
+        for effect in &scene.sound_effects {
+            let at = start + effect.at.min(*length);
+            place(
+                &channel_dir.join(&effect.file),
+                at,
+                effect.volume,
+                &mut effects,
+            );
+        }
+        start += length;
+    }
+
+    let join = |labels: &[String], name: &str| {
+        format!(
+            "{}amix=inputs={}:normalize=0:duration=longest,apad,atrim=0:{total}{name}",
+            labels.concat(),
+            labels.len()
+        )
+    };
+    let mut parts = Vec::new();
+    if !voices.is_empty() {
+        filters.push(join(&voices, "[voz]"));
+        parts.push("[voz]".to_string());
+    }
+    if let Some(music) = &plan.music {
+        args.extend([
+            "-stream_loop".into(),
+            "-1".into(),
+            "-i".into(),
+            channel_dir.join(&music.file).display().to_string(),
+        ]);
+        let fade = (total - 1.5).max(0.0);
+        filters.push(format!(
+            "[{inputs}:a]aresample=48000,aformat=channel_layouts=stereo,volume={},atrim=0:{total},afade=t=in:d=0.8,afade=t=out:st={fade}:d=1.5[trilha]",
+            music.volume
+        ));
+        if voices.is_empty() {
+            parts.push("[trilha]".into());
+        } else {
+            // A trilha abaixa enquanto há fala.
+            filters.push("[voz]asplit=2[voz1][voz2]".into());
+            filters.push("[trilha][voz2]sidechaincompress=threshold=0.03:ratio=8:attack=80:release=500[baixa]".into());
+            parts = vec!["[voz1]".into(), "[baixa]".into()];
+        }
+    }
+    if !effects.is_empty() {
+        filters.push(join(&effects, "[efeitos]"));
+        parts.push("[efeitos]".into());
+    }
+    if parts.is_empty() {
+        fs::copy(silent, output)?;
+        return Ok(false);
+    }
+    filters.push(format!(
+        "{}amix=inputs={}:normalize=0:duration=longest,atrim=0:{total},loudnorm=I={TARGET_LUFS}:TP=-1.5:LRA=11,aresample=48000[som]",
+        parts.concat(),
+        parts.len()
+    ));
+    args.extend(
+        [
+            "-filter_complex",
+            &filters.join(";"),
+            "-map",
+            "0:v",
+            "-map",
+            "[som]",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-movflags",
+            "+faststart",
+        ]
+        .map(String::from),
+    );
+    args.push(output.display().to_string());
+    let done = ffmpeg(args).await?;
+    if done.exit_code != Some(0) {
+        let reason: String = done
+            .stderr
+            .lines()
+            .rev()
+            .take(3)
+            .collect::<Vec<_>>()
+            .join(" ");
+        return fail("mix", format!("Falha ao juntar o som: {reason}"));
+    }
+    Ok(true)
+}
+
+pub(crate) async fn ffmpeg(args: Vec<String>) -> Result<CommandOutput> {
+    let mut all: Vec<String> = ["-y", "-hide_banner", "-nostdin", "-v", "error"]
+        .map(String::from)
+        .to_vec();
+    all.extend(args);
+    tool("ffmpeg", all).await
+}
+
+pub(crate) async fn tool(program: &str, args: Vec<String>) -> Result<CommandOutput> {
+    let result = run(CommandSpec {
+        program: program.into(),
+        args,
+        cwd: std::env::temp_dir(),
+        env: vec![],
+        timeout: TIMEOUT,
+    })
+    .await;
+    match result {
+        Ok(out) => Ok(out),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => fail(
+            "missing_program",
+            format!("{program} não está instalado. Veja a tela Ferramentas."),
+        ),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Divide a fala em legendas curtas. O tempo de cada uma é proporcional ao
+/// tamanho do texto: uma aproximação, não a posição exata das palavras.
+pub(crate) fn captions(text: &str, seconds: f64, max_chars: usize) -> Vec<(f64, f64, String)> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        // Uma frase nova começa em outra legenda.
+        let fits = lines.last().is_some_and(|l| {
+            l.chars().count() + word.chars().count() < max_chars && !l.ends_with(['.', '!', '?'])
+        });
+        match lines.last_mut() {
+            Some(line) if fits => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.into()),
+        }
+    }
+    let total: usize = lines.iter().map(|l| l.chars().count()).sum();
+    let mut at = LEAD;
+    lines
+        .into_iter()
+        .map(|line| {
+            let start = at;
+            at += seconds * line.chars().count() as f64 / total.max(1) as f64;
+            (start, at, line)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn captions_cover_the_speech_in_order() {
+        let lines = captions(
+            "O gelo recuou. Uma rota apareceu no mapa do mundo inteiro.",
+            4.0,
+            24,
+        );
+        let text: Vec<&str> = lines.iter().map(|l| l.2.as_str()).collect();
+        assert_eq!(
+            text,
+            [
+                "O gelo recuou.",
+                "Uma rota apareceu no",
+                "mapa do mundo inteiro."
+            ]
+        );
+        assert!((lines[2].1 - (LEAD + 4.0)).abs() < 1e-6);
+        assert!(lines.windows(2).all(|w| w[0].1 == w[1].0));
+        assert!(captions("", 1.0, 20).is_empty());
+    }
+}

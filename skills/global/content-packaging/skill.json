@@ -1,0 +1,10 @@
+{
+  "id": "content-packaging",
+  "name": "Content Packaging",
+  "description": "Cria títulos, descrição, tags, capítulos e thumbnail de um vídeo. Use quando pedirem thumbnail, título, descrição ou preparo para publicar.",
+  "quality": [
+    "O título promete algo que o vídeo entrega.",
+    "A thumbnail é legível em tamanho pequeno e não repete o título inteiro.",
+    "A descrição traz as fontes do roteiro."
+  ]
+}

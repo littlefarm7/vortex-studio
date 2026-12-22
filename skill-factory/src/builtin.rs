@@ -15,6 +15,14 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("../../skills/global/video-blueprint/skill.json"),
         include_str!("../../skills/global/video-blueprint/SKILL.md"),
     ),
+    (
+        include_str!("../../skills/global/video-production/skill.json"),
+        include_str!("../../skills/global/video-production/SKILL.md"),
+    ),
+    (
+        include_str!("../../skills/global/content-packaging/skill.json"),
+        include_str!("../../skills/global/content-packaging/SKILL.md"),
+    ),
 ];
 
 pub(crate) fn packages() -> Result<Vec<Package>> {

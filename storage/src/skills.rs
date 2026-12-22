@@ -15,6 +15,14 @@ pub enum Author {
 }
 
 impl Author {
+    pub(crate) fn parse(text: &str) -> Self {
+        match text {
+            "agent" => Self::Agent,
+            "app" => Self::App,
+            _ => Self::User,
+        }
+    }
+
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::User => "user",

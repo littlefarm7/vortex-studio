@@ -153,7 +153,7 @@ fn measurements(reference: &VideoRef) -> Option<Measurements> {
 }
 
 /// Acrescenta `changes` a `base`: objetos se juntam, o resto é substituído.
-fn merge(base: &mut serde_json::Value, changes: serde_json::Value) {
+pub(crate) fn merge(base: &mut serde_json::Value, changes: serde_json::Value) {
     match (base, changes) {
         (serde_json::Value::Object(base), serde_json::Value::Object(changes)) => {
             for (key, value) in changes {

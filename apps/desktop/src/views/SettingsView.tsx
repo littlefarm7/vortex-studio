@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, pickFolder, type Settings } from "../api";
+import { api, pickFile, pickFolder, type Settings, type Voice } from "../api";
 import { ErrorNote, Page, useAction } from "../ui";
 
 export function SettingsView() {
@@ -31,6 +31,7 @@ export function SettingsView() {
               Alterar diretório
             </button>
           </section>
+          <VoiceSettings />
           <SearchKey />
           <section>
             <h2>Dados do aplicativo</h2>
@@ -99,6 +100,69 @@ function SearchKey() {
           </button>
         )}
       </form>
+      <ErrorNote message={error} />
+    </section>
+  );
+}
+
+const VOICES: Record<Voice["engine"], string> = {
+  system: "Voz do sistema",
+  piper: "Piper",
+  none: "Nenhuma, vou gravar",
+};
+
+function VoiceSettings() {
+  const [voice, setVoice] = useState<Voice | null>(null);
+  const [sample, setSample] = useState("");
+  const { busy, error, run } = useAction();
+  useEffect(() => void run(async () => setVoice(await api.getVoice())), []);
+  if (!voice) return null;
+  const change = (next: Voice) =>
+    run(async () => {
+      setSample("");
+      await api.setVoice(next);
+      setVoice(next);
+    });
+  return (
+    <section aria-label="Narração">
+      <h2>Narração</h2>
+      <p className="muted">
+        A voz é gerada neste computador. A do sistema soa artificial; no Linux, exige o eSpeak NG. O Piper soa mais
+        natural: instale o pacote Python piper-tts e baixe uma voz em português. Você também pode gravar cada cena.
+      </p>
+      <div className="provider">
+        <label className="field">
+          Voz
+          <select
+            value={voice.engine}
+            disabled={busy}
+            onChange={(e) => change({ ...voice, engine: e.target.value as Voice["engine"] })}
+          >
+            {Object.entries(VOICES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        {voice.engine === "piper" && (
+          <button
+            className="button"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                const model = await pickFile("Voz do Piper", "Modelo de voz", ["onnx"]);
+                if (model) await change({ ...voice, model });
+              })
+            }
+          >
+            Escolher arquivo da voz
+          </button>
+        )}
+        {voice.engine !== "none" && (
+          <button className="button" disabled={busy} onClick={() => run(async () => setSample(await api.speakSample(voice)))}>
+            Ouvir amostra
+          </button>
+        )}
+      </div>
+      {voice.engine === "piper" && voice.model && <p className="path">{voice.model}</p>}
+      {sample && <audio controls autoPlay src={sample} />}
       <ErrorNote message={error} />
     </section>
   );

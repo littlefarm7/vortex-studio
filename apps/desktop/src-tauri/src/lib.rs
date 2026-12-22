@@ -3,7 +3,9 @@
 mod agent;
 mod commands;
 mod editorial;
+mod media;
 mod models;
+mod production;
 mod skills;
 mod video;
 
@@ -40,6 +42,10 @@ pub fn run() {
                     tracing::error!(code = e.code, "Skills do aplicativo: {}", e.message);
                 }
             }
+            let media = media::start(app.handle())
+                .inspect_err(|e| tracing::error!("servidor de mídia: {e}"))
+                .ok();
+            app.manage(media);
             app.manage(AppState {
                 store: Mutex::new(store),
                 runs: agent::Runs::default(),
@@ -69,6 +75,24 @@ pub fn run() {
             models::list_models,
             models::get_model,
             models::set_model,
+            media::media_base,
+            production::engine_status,
+            production::install_engine,
+            production::get_voice,
+            production::set_voice,
+            production::speak_sample,
+            production::list_assets,
+            production::import_assets,
+            production::get_production,
+            production::save_production,
+            production::refresh_production,
+            production::preview_scenes,
+            production::render_video,
+            production::cancel_production,
+            production::get_package,
+            production::save_package,
+            production::draw_thumbnail,
+            production::export_video,
             video::list_references,
             video::add_reference_link,
             video::add_reference_file,

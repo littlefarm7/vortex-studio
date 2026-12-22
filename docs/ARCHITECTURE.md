@@ -5,6 +5,8 @@
 ```
 apps/desktop/            interface React + TypeScript
 apps/desktop/src-tauri/  ponte Tauri: comandos, log, janela
+production/engine/       plano, narração, renderização, inspeção e pacote
+production/remotion/     motor que desenha as camadas (TypeScript)
 intelligence/video-analysis/  medição de vídeos, transcrição e Blueprint
 intelligence/research/   busca na internet e leitura de páginas
 intelligence/editorial/  formato do roteiro, verificação e exportação
@@ -16,14 +18,7 @@ core/agent/              agente único: contexto, ferramentas e permissões
 core/native-tools/       arquivos, processos e detecção de programas
 ```
 
-Pastas de módulos futuros são criadas quando o módulo existir. A interface só fala com `src/api.ts`, que chama os comandos em `src-tauri/src/commands.rs`. Os comandos não têm regra de negócio. `storage` não conhece Tauri nem IA.
-
-## Módulos previstos
-
-```
-intelligence/        controle de qualidade do resultado   fase 6
-production/          Remotion, FFmpeg e inspeção          fase 6
-```
+A interface só fala com `src/api.ts`, que chama os comandos em `src-tauri/src/commands.rs`. Os comandos não têm regra de negócio. `storage` não conhece Tauri nem IA.
 
 ## Regras de armazenamento
 
@@ -69,6 +64,17 @@ production/          Remotion, FFmpeg e inspeção          fase 6
 4. **Trabalhos longos** usam conexão própria com o banco, um por referência, e podem ser interrompidos.
 5. **O molde é um Blueprint escolhido.** Cada canal tem no máximo um. A Skill gerada guarda a versão de origem nas notas.
 
+## Produção
+
+1. **Plano, não código.** Cada cena é uma lista de camadas em JSON. O agente nunca escreve código que será executado (ADR 0003).
+2. **Três etapas.** O Remotion desenha o vídeo mudo; o FFmpeg junta narração, trilha e efeitos; a inspeção confere o resultado.
+3. **O roteiro manda na narração.** O plano guarda de qual versão do roteiro veio. Atualizar mantém o visual das cenas.
+4. **A cena se ajusta à fala.** A duração cresce se a narração for maior que o previsto, sempre em quadros inteiros.
+5. **Só um vídeo aprovado vira final.** Os reprovados ficam em `renders/`, com o relatório.
+6. **Avisos do motor.** Ao desenhar, ele mede os textos e avisa o que não coube.
+7. **Mídia na janela.** Um servidor em 127.0.0.1, com endereço secreto por sessão, entrega só materiais e renderizações do canal.
+8. **Motor versionado.** A pasta instalada guarda a impressão digital dos arquivos. Uma versão nova do aplicativo pede nova instalação.
+
 ## Banco
 
 SQLite em modo WAL. As migrações ficam em `storage/src/db.rs`; `user_version` conta as aplicadas. Nunca edite uma migração publicada: acrescente outra. Um banco mais novo que o app é recusado.
@@ -86,9 +92,9 @@ SQLite em modo WAL. As migrações ficam em `storage/src/db.rs`; `user_version` 
 | Risco | Tratamento |
 |---|---|
 | Modelos locais pequenos erram chamadas de ferramenta e roteiros longos | Erros voltam ao modelo para correção; os limites de cada modelo estão no README |
-| Código gerado pelo agente roda no computador do usuário | Autorização por comando, limite de tempo e remoção de chaves do ambiente; ainda sem isolamento (ADR 0002) |
+| Código gerado pelo agente roda no computador do usuário | Vídeos não usam código gerado (ADR 0003). Comandos e scripts de Skill exigem autorização, com limite de tempo e sem chaves no ambiente |
 | Baixar vídeos por link pode violar termos ou direitos autorais | Arquivo local é o caminho principal; baixar exige yt-dlp instalado e confirmação de permissão a cada vez |
 | Entre a conferência do endereço e a conexão, o DNS pode mudar | Risco aceito: exige um site malicioso ativo e só expõe texto ao agente |
 | O GDELT e a Wikipédia podem mudar regras ou limites | Cada serviço fica isolado em uma função; o app respeita 5 s entre pedidos ao GDELT |
-| Remotion exige licença paga para algumas empresas | Conferir a licença antes da fase 6; FFmpeg e Motion Canvas são alternativas |
+| Remotion exige licença paga para algumas empresas | O usuário confirma a licença antes de instalar; o motor fica isolado em `production/remotion` |
 | No macOS, apps abertos pelo Finder podem não enxergar programas do terminal | Pendente: permitir informar o caminho do programa |

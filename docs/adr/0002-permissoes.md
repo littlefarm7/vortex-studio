@@ -20,6 +20,8 @@
 | Baixar vídeo por link | O agente não pode; só o usuário, com confirmação |
 | Gravar Blueprint | Não pede; tem versões |
 | Gerar Skill de produção | Pede; mostra o Blueprint |
+| Gravar plano ou pacote, desenhar cenas e renderizar | Não pede; usa só o motor do aplicativo |
+| Instalar o motor de vídeo | O agente não pode; só o usuário, que confirma a licença |
 | Arquivos fora do canal, marcador e identidade | Recusado |
 
 Não há ferramenta para apagar arquivos nem para instalar dependências. Instalar exige `run_command`, que sempre pede autorização.
@@ -28,7 +30,7 @@ Não há ferramenta para apagar arquivos nem para instalar dependências. Instal
 
 Um programa autorizado roda com as permissões do usuário e pode ler ou alterar qualquer arquivo dele. O aplicativo informa isso no pedido. Ele não usa shell, tem limite de tempo, é encerrado com seus filhos e não recebe variáveis de ambiente que pareçam chaves ou senhas.
 
-Isolamento de verdade depende do sistema: bubblewrap ou Landlock no Linux, sandbox no macOS e AppContainer no Windows. Deve ser avaliado antes da fase 6, quando o agente passará a executar código que ele mesmo escreveu.
+Isolamento de verdade depende do sistema: bubblewrap ou Landlock no Linux, sandbox no macOS e AppContainer no Windows. A produção de vídeo dispensou esse passo: o agente descreve camadas e não executa código (ADR 0003). O limite continua valendo para comandos e scripts de Skill.
 
 ## Alternativas descartadas
 

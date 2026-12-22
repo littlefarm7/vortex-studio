@@ -7,8 +7,11 @@
 
 mod context;
 mod editorial;
+mod production;
 mod tools;
 mod video;
+
+pub use production::Studio;
 
 use async_trait::async_trait;
 use serde::Serialize;
@@ -103,6 +106,8 @@ pub struct Agent {
     model: Box<dyn ChatModel>,
     /// Descreve quadros. Sem ele, usa `model`.
     vision: Option<Box<dyn ChatModel>>,
+    /// Sem ele, o agente planeja, mas não renderiza.
+    studio: Option<Studio>,
     permissions: Arc<dyn Permissions>,
     emit: EventSink,
 }
@@ -123,6 +128,7 @@ impl Agent {
             user_text: Mutex::default(),
             model,
             vision: None,
+            studio: None,
             permissions,
             emit,
         }
@@ -131,6 +137,11 @@ impl Agent {
     /// Usa outro modelo para ver imagens.
     pub fn with_vision(mut self, model: Option<Box<dyn ChatModel>>) -> Self {
         self.vision = model;
+        self
+    }
+
+    pub fn with_studio(mut self, studio: Studio) -> Self {
+        self.studio = Some(studio);
         self
     }
 

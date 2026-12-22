@@ -7,27 +7,20 @@
 | 3. Skill System | Registro, criação, versões e validação de Skills | Concluída |
 | 4. Editorial | Channel Research, Scriptwriting, pautas, roteiros em cenas | Concluída |
 | 5. Video Intelligence | Referências, quadros, análise, Video Blueprint | Concluída |
-| 6. Production | Cenas, Remotion, FFmpeg, inspeção, thumbnails, metadados | Próxima |
-
-## Plano da fase 6
-
-1. `production`: projeto Remotion por vídeo, a partir de `storyboard.json` e da Skill de produção.
-2. Isolamento do código gerado, conforme o ADR 0002, antes de executar qualquer projeto escrito pelo agente.
-3. Narração por voz local, importação de áudio, trilha e legendas.
-4. Renderização em 16:9 e 9:16, com progresso, cancelamento e exportação para `final/` e `Exports/`.
-5. Inspeção: quadros do resultado, texto cortado, elementos ausentes, duração e volume.
-6. Assets do canal.
-7. Content Packaging: thumbnails, títulos, descrição, capítulos e metadados.
-8. Player do resultado no aplicativo e o teste de aceitação completo.
+| 6. Production | Cenas, Remotion, FFmpeg, inspeção, thumbnails, metadados | Concluída |
 
 ## Teste de aceitação da versão 0.1
 
-Etapas 1 a 11 funcionam: abrir, criar o canal, configurar, escolher o modelo, adicionar referência, analisar, gerar Blueprint, criar a Skill de produção, pedir e gerar o roteiro, usar a Skill do canal. Faltam as etapas 12 a 14: criar, renderizar e ver o vídeo. A 15 funciona para tudo o que já existe.
+As 15 etapas estão implementadas e passam no teste ponta a ponta, no Linux, com renderização real. Nesse teste, as respostas da IA são simuladas: ele prova que o aplicativo funciona, não a qualidade do conteúdo gerado.
+
+O que falta para considerar a versão 0.1 aprovada:
+
+1. Fazer o percurso completo com um modelo de IA real e avaliar roteiro, Blueprint e visual.
+2. Testar no Windows e no macOS.
+3. Conferir no computador do usuário os serviços que a rede de desenvolvimento bloqueia: GDELT, download com yt-dlp e o navegador do Remotion.
 
 ## Pendências da fase 1
 
-- Histórico de versões dos vídeos: depende dos arquivos de produção da fase 6.
-- Exportação em várias resoluções: fase 6.
 - Testado só no Linux. Falta verificar no Windows e no macOS.
 - O seletor de pastas do sistema e a abertura no gerenciador de arquivos não têm teste automático.
 
@@ -65,3 +58,14 @@ Etapas 1 a 11 funcionam: abrir, criar o canal, configurar, escolher o modelo, ad
 - **Trilha, efeitos e ambiência:** só podem ser descritos pelo usuário.
 - **Limites de movimento:** os valores que separam baixo, médio e alto foram escolhidos por estimativa.
 - **Exclusão** de referências e Blueprints: ainda não existe.
+
+## Pendências da fase 6
+
+- **Navegador do Remotion:** a instalação foi testada com um navegador já existente. O download automático não foi testado.
+- **Vozes:** a do Linux (eSpeak NG) foi testada. Windows (SAPI), macOS (say) e Piper seguem a documentação, sem teste.
+- **Legendas:** o tempo é proporcional ao tamanho do texto. Pode adiantar ou atrasar alguns décimos de segundo.
+- **Edição visual das camadas:** é feita em JSON. Falta um editor com controles.
+- **Geração de imagens por IA:** não há integração. O usuário adiciona as imagens em Assets.
+- **Fontes importadas** em Assets ainda não são usadas nos vídeos.
+- **Manim, Motion Canvas, WebGL e cenas em código:** fora da versão 0.1, conforme o ADR 0003.
+- **Publicação automática** nas plataformas: não existe.

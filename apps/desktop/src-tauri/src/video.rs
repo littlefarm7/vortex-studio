@@ -27,34 +27,38 @@ impl From<VideoError> for CommandError {
     }
 }
 
-/// Trabalhos longos por referência: baixar, analisar e transcrever.
+/// Trabalhos longos: um de cada vez por referência, vídeo ou motor.
 #[derive(Default)]
-pub struct Jobs(Mutex<HashMap<i64, Arc<Notify>>>);
+pub struct Jobs(Mutex<HashMap<String, Arc<Notify>>>);
 
 impl Jobs {
-    /// Executa um trabalho por referência de cada vez e permite cancelar.
-    /// Cancelar descarta o futuro, o que também encerra o programa externo.
-    async fn run<T>(
+    /// Executa o trabalho e permite cancelar. Cancelar descarta o futuro, o que
+    /// também encerra o programa externo.
+    pub(crate) async fn run<T, E>(
         &self,
-        id: i64,
-        job: impl Future<Output = Result<T, VideoError>>,
-    ) -> CmdResult<T> {
+        id: &str,
+        job: impl Future<Output = Result<T, E>>,
+    ) -> CmdResult<T>
+    where
+        CommandError: From<E>,
+    {
         let cancel = Arc::new(Notify::new());
         {
             let mut jobs = self.0.lock().unwrap_or_else(|e| e.into_inner());
-            if jobs.contains_key(&id) {
+            if jobs.contains_key(id) {
                 return Err(CommandError {
                     code: "busy",
-                    message: "Esta referência já está sendo processada.".into(),
+                    message: "Este item já está sendo processado.".into(),
                 });
             }
-            jobs.insert(id, cancel.clone());
+            jobs.insert(id.into(), cancel.clone());
         }
-        let _guard = JobGuard(self, id);
+        let _guard = JobGuard(self, id.into());
         tokio::select! {
             result = job => result.map_err(|e| {
-                tracing::warn!(reference = id, code = e.code(), "referência: {e}");
-                e.into()
+                let e = CommandError::from(e);
+                tracing::warn!(job = id, code = e.code, "{}", e.message);
+                e
             }),
             () = cancel.notified() => Err(CommandError {
                 code: "cancelled",
@@ -62,9 +66,16 @@ impl Jobs {
             }),
         }
     }
+
+    pub(crate) fn cancel(&self, id: &str) {
+        let jobs = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(cancel) = jobs.get(id) {
+            cancel.notify_one();
+        }
+    }
 }
 
-struct JobGuard<'a>(&'a Jobs, i64);
+struct JobGuard<'a>(&'a Jobs, String);
 
 impl Drop for JobGuard<'_> {
     fn drop(&mut self) {
@@ -73,8 +84,13 @@ impl Drop for JobGuard<'_> {
     }
 }
 
+/// Identificador do trabalho de uma referência.
+fn job_id(id: i64) -> String {
+    format!("ref-{id}")
+}
+
 /// Conexão própria: um trabalho longo não bloqueia o resto do aplicativo.
-fn own_store(app: &AppHandle) -> CmdResult<Mutex<Store>> {
+pub(crate) fn own_store(app: &AppHandle) -> CmdResult<Mutex<Store>> {
     Ok(Mutex::new(Store::open(&database_path(app)?)?))
 }
 
@@ -114,7 +130,7 @@ pub async fn attach_reference_file(
 ) -> CmdResult<VideoRef> {
     let store = own_store(&app)?;
     let job = video::attach_file(&store, &channel_id, id, &path);
-    state.jobs.run(id, job).await
+    state.jobs.run(&job_id(id), job).await
 }
 
 /// `rights` confirma que o usuário pode usar o vídeo. Sem isso, nada é baixado.
@@ -135,7 +151,7 @@ pub async fn download_reference(
     let store = own_store(&app)?;
     state
         .jobs
-        .run(id, video::download(&store, &channel_id, id))
+        .run(&job_id(id), video::download(&store, &channel_id, id))
         .await
 }
 
@@ -153,17 +169,17 @@ pub async fn analyze_reference(
     };
     state
         .jobs
-        .run(id, video::analyze(&store, &channel_id, id, &progress))
+        .run(
+            &job_id(id),
+            video::analyze(&store, &channel_id, id, &progress),
+        )
         .await?;
     Ok(())
 }
 
 #[tauri::command]
 pub fn cancel_reference_job(state: State<AppState>, id: i64) {
-    let jobs = state.jobs.0.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(cancel) = jobs.get(&id) {
-        cancel.notify_one();
-    }
+    state.jobs.cancel(&job_id(id));
 }
 
 #[tauri::command]
@@ -176,7 +192,7 @@ pub async fn transcribe_reference(
     let store = own_store(&app)?;
     state
         .jobs
-        .run(id, video::transcribe(&store, &channel_id, id))
+        .run(&job_id(id), video::transcribe(&store, &channel_id, id))
         .await?;
     Ok(())
 }

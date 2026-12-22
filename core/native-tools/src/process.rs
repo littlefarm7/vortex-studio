@@ -92,8 +92,19 @@ fn kill_tree(pid: u32) {
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+pub type LineSink = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Como [`run`], mas entrega cada linha da saída padrão assim que ela chega.
+pub async fn run_with(spec: CommandSpec, on_line: LineSink) -> std::io::Result<CommandOutput> {
+    execute(spec, Some(on_line)).await
+}
+
 /// Executa o programa diretamente, sem shell: `;`, `|` e `$()` são texto comum.
 pub async fn run(spec: CommandSpec) -> std::io::Result<CommandOutput> {
+    execute(spec, None).await
+}
+
+async fn execute(spec: CommandSpec, on_line: Option<LineSink>) -> std::io::Result<CommandOutput> {
     let mut command = Command::new(&spec.program);
     command
         .args(&spec.args)
@@ -116,8 +127,8 @@ pub async fn run(spec: CommandSpec) -> std::io::Result<CommandOutput> {
     let started = Instant::now();
     let mut child = command.spawn()?;
     let tree = child.id().map(Tree::new);
-    let stdout = capture(child.stdout.take());
-    let stderr = capture(child.stderr.take());
+    let stdout = capture(child.stdout.take(), on_line);
+    let stderr = capture(child.stderr.take(), None);
 
     let status = tokio::time::timeout(spec.timeout, child.wait()).await;
     let timed_out = status.is_err();
@@ -185,15 +196,31 @@ impl Buffer {
     }
 }
 
-fn capture(stream: Option<impl AsyncRead + Unpin + Send + 'static>) -> Capture {
+fn capture(
+    stream: Option<impl AsyncRead + Unpin + Send + 'static>,
+    on_line: Option<LineSink>,
+) -> Capture {
     let buffer = Arc::new(Mutex::new(Buffer::default()));
     let shared = buffer.clone();
     let task = tokio::spawn(async move {
         let Some(mut stream) = stream else { return };
         let mut chunk = [0u8; 8192];
+        let mut line = Vec::new();
         while let Ok(n @ 1..) = stream.read(&mut chunk).await {
             if let Ok(mut buffer) = shared.lock() {
                 buffer.push(&chunk[..n]);
+            }
+            let Some(on_line) = &on_line else { continue };
+            for &byte in &chunk[..n] {
+                match byte {
+                    b'\n' => {
+                        on_line(String::from_utf8_lossy(&line).trim_end());
+                        line.clear();
+                    }
+                    // Uma linha sem fim não pode ocupar a memória toda.
+                    _ if line.len() < OUTPUT_LIMIT => line.push(byte),
+                    _ => {}
+                }
             }
         }
     });
@@ -281,6 +308,24 @@ mod tests {
         assert!(out.stdout.starts_with("inicio"));
         assert!(out.stdout.trim_end().ends_with("fim"));
         assert!(out.stdout.len() < 2 * OUTPUT_LIMIT);
+    }
+
+    #[tokio::test]
+    async fn lines_arrive_while_running() {
+        let seen = Arc::new(Mutex::new(vec![]));
+        let sink = seen.clone();
+        let started = Instant::now();
+        let on_line = Arc::new(move |l: &str| {
+            sink.lock()
+                .unwrap()
+                .push((l.to_string(), started.elapsed()));
+        });
+        let spec = sh("echo um; sleep 0.4; printf 'ação\\nfim'", 5000);
+        let out = run_with(spec, on_line).await.unwrap();
+        let seen = seen.lock().unwrap();
+        assert_eq!((seen[0].0.as_str(), seen[1].0.as_str()), ("um", "ação"));
+        assert!(seen[0].1 < Duration::from_millis(300));
+        assert!(out.stdout.ends_with("fim"));
     }
 
     #[test]

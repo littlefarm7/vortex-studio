@@ -16,6 +16,7 @@ vortex-model-router = { path = "../model-router" }
 vortex-editorial = { path = "../../intelligence/editorial" }
 vortex-research = { path = "../../intelligence/research" }
 vortex-video-analysis = { path = "../../intelligence/video-analysis" }
+vortex-production = { path = "../../production/engine" }
 vortex-skill-factory = { path = "../../skill-factory" }
 vortex-native-tools = { path = "../native-tools" }
 vortex-storage = { path = "../../storage" }
