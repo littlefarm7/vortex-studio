@@ -1,0 +1,80 @@
+//! Abertura do banco e migrações. Cada item de `MIGRATIONS` roda uma única vez,
+//! na ordem, e `PRAGMA user_version` guarda quantas já foram aplicadas.
+
+use crate::{Result, StorageError};
+use rusqlite::Connection;
+use std::{path::Path, time::Duration};
+
+const MIGRATIONS: &[&str] = &["
+    CREATE TABLE settings (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    ) STRICT;
+
+    CREATE TABLE channels (
+        id           TEXT PRIMARY KEY,
+        name         TEXT NOT NULL,
+        -- Nome em minúsculas (Unicode), para impedir duplicatas como 'Ação' e 'AÇÃO'.
+        name_key     TEXT NOT NULL UNIQUE,
+        description  TEXT NOT NULL,
+        niche        TEXT NOT NULL,
+        audience     TEXT NOT NULL,
+        platforms    TEXT NOT NULL,
+        guidelines   TEXT NOT NULL,
+        visual_style TEXT NOT NULL,
+        language     TEXT NOT NULL,
+        dir_path     TEXT NOT NULL UNIQUE,
+        created_at   INTEGER NOT NULL,
+        updated_at   INTEGER NOT NULL,
+        archived_at  INTEGER
+    ) STRICT;
+
+    CREATE TABLE projects (
+        id         TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL REFERENCES channels(id),
+        number     INTEGER NOT NULL,
+        title      TEXT NOT NULL,
+        format     TEXT NOT NULL CHECK (format IN ('16:9', '9:16')),
+        -- Relativo à pasta do canal: mover o canal não invalida os vídeos.
+        dir_name   TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        UNIQUE (channel_id, number)
+    ) STRICT;
+
+    CREATE TABLE events (
+        id         INTEGER PRIMARY KEY,
+        channel_id TEXT NOT NULL REFERENCES channels(id),
+        project_id TEXT REFERENCES projects(id),
+        kind       TEXT NOT NULL,
+        message    TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX events_by_channel ON events (channel_id, id DESC);
+"];
+
+pub(crate) fn open(path: &Path) -> Result<Connection> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(StorageError::io(parent))?;
+    }
+    let mut conn = Connection::open(path)?;
+    conn.busy_timeout(Duration::from_secs(5))?;
+    conn.pragma_update(None, "journal_mode", "WAL")?;
+    conn.pragma_update(None, "foreign_keys", true)?;
+    migrate(&mut conn)?;
+    Ok(conn)
+}
+
+fn migrate(conn: &mut Connection) -> Result<()> {
+    // Immediate: duas instâncias abertas juntas não aplicam a mesma migração.
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let applied: usize = tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? as usize;
+    if applied > MIGRATIONS.len() {
+        return Err(StorageError::DatabaseTooNew);
+    }
+    for sql in &MIGRATIONS[applied..] {
+        tx.execute_batch(sql)?;
+    }
+    tx.pragma_update(None, "user_version", MIGRATIONS.len() as i64)?;
+    tx.commit()?;
+    Ok(())
+}

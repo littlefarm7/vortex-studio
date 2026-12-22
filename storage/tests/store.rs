@@ -1,0 +1,216 @@
+use std::{fs, path::Path};
+use tempfile::TempDir;
+use vortex_storage::*;
+
+fn setup() -> (TempDir, Store) {
+    let tmp = TempDir::new().unwrap();
+    let store = Store::open(&tmp.path().join("db/vortex.db")).unwrap();
+    (tmp, store)
+}
+
+fn identity(name: &str) -> ChannelIdentity {
+    ChannelIdentity {
+        name: name.into(),
+        niche: "Geopolítica e documentários".into(),
+        platforms: vec!["YouTube".into(), "TikTok".into(), "YouTube".into()],
+        ..Default::default()
+    }
+}
+
+fn entries(dir: &Path) -> usize {
+    fs::read_dir(dir).map_or(0, |d| d.count())
+}
+
+#[test]
+fn channel_survives_reopening_with_its_folder() {
+    let (tmp, mut store) = setup();
+    let ch = store
+        .create_channel(
+            &identity(" Geopolítica Oculta "),
+            &tmp.path().join("Channels"),
+        )
+        .unwrap();
+    drop(store);
+
+    let store = Store::open(&tmp.path().join("db/vortex.db")).unwrap();
+    let again = store.get_channel(&ch.id).unwrap();
+    assert_eq!(again.identity.name, "Geopolítica Oculta");
+    assert_eq!(again.identity.platforms, ["YouTube", "TikTok"]);
+    assert_eq!(again.folder_status, FolderStatus::Available);
+    assert!(again.dir_path.ends_with("Channels/Geopolitica-Oculta"));
+    for sub in ["Identity", "Assets/Fonts", "Exports/Metadata", "Logs"] {
+        assert!(again.dir_path.join(sub).is_dir(), "{sub}");
+    }
+    let saved: ChannelIdentity =
+        serde_json::from_slice(&fs::read(again.dir_path.join("Identity/identity.json")).unwrap())
+            .unwrap();
+    assert_eq!(saved, again.identity);
+    // A verificação de escrita não deixa resíduos.
+    assert!(!fs::read_dir(&again.dir_path).unwrap().any(|e| e
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .contains("write-test")));
+}
+
+#[test]
+fn invalid_or_duplicate_names_leave_nothing_behind() {
+    let (tmp, mut store) = setup();
+    let root = tmp.path().join("Channels");
+    assert_eq!(
+        store
+            .create_channel(&identity("  "), &root)
+            .unwrap_err()
+            .code(),
+        "invalid"
+    );
+    assert_eq!(
+        store
+            .create_channel(&identity("X"), Path::new("relativo"))
+            .unwrap_err()
+            .code(),
+        "invalid"
+    );
+    store.create_channel(&identity("Ação"), &root).unwrap();
+    let err = store.create_channel(&identity("AÇÃO"), &root).unwrap_err();
+    assert_eq!(err.code(), "duplicate_name");
+    assert_eq!(entries(&root), 1);
+    assert_eq!(store.list_channels().unwrap().len(), 1);
+}
+
+#[test]
+fn existing_folder_is_never_reused() {
+    let (tmp, mut store) = setup();
+    let taken = tmp.path().join("Meu-Canal");
+    fs::create_dir(&taken).unwrap();
+    fs::write(taken.join("importante.txt"), "x").unwrap();
+    let ch = store
+        .create_channel(&identity("Meu Canal"), tmp.path())
+        .unwrap();
+    assert!(ch.dir_path.ends_with("Meu-Canal-2"));
+    assert_eq!(entries(&taken), 1);
+}
+
+#[test]
+fn projects_are_numbered_and_isolated_per_channel() {
+    let (tmp, mut store) = setup();
+    let a = store.create_channel(&identity("A"), tmp.path()).unwrap();
+    let b = store.create_channel(&identity("B"), tmp.path()).unwrap();
+    let a1 = store
+        .create_project(&a.id, "Um", Format::Landscape)
+        .unwrap();
+    // Pasta que o usuário criou por conta própria não é tomada.
+    fs::create_dir(a.dir_path.join("Projects/Video-002")).unwrap();
+    let a3 = store
+        .create_project(&a.id, "Três", Format::Portrait)
+        .unwrap();
+    let b1 = store
+        .create_project(&b.id, "Um", Format::Landscape)
+        .unwrap();
+    assert_eq!((a1.number, a3.number, b1.number), (1, 3, 1));
+
+    let dir = store.project_dir(&a3.id).unwrap();
+    assert!(dir.starts_with(&a.dir_path));
+    assert!(dir.join("final").is_dir());
+    assert_eq!(entries(&b.dir_path.join("Projects")), 1);
+    let events = store.list_events(&b.id, 50).unwrap();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].kind, "project_created");
+}
+
+#[test]
+fn moved_folder_is_reported_and_can_be_located() {
+    let (tmp, mut store) = setup();
+    let ch = store
+        .create_channel(&identity("Canal"), tmp.path())
+        .unwrap();
+    let other = store
+        .create_channel(&identity("Outro"), tmp.path())
+        .unwrap();
+    let project = store
+        .create_project(&ch.id, "V", Format::Landscape)
+        .unwrap();
+
+    let moved = tmp.path().join("outro-disco");
+    fs::rename(&ch.dir_path, &moved).unwrap();
+    assert_eq!(
+        store.get_channel(&ch.id).unwrap().folder_status,
+        FolderStatus::Missing
+    );
+    let err = store
+        .create_project(&ch.id, "W", Format::Landscape)
+        .unwrap_err();
+    assert_eq!(err.code(), "folder_missing");
+    assert!(!ch.dir_path.exists(), "não recria a pasta no lugar antigo");
+
+    // A identidade ainda pode ser editada e chega ao disco depois.
+    let mut edited = ch.identity.clone();
+    edited.niche = "Novo nicho".into();
+    store.update_channel(&ch.id, &edited).unwrap();
+
+    let err = store.relocate_channel(&ch.id, &other.dir_path).unwrap_err();
+    assert_eq!(err.code(), "folder_mismatch");
+    let ok = store.relocate_channel(&ch.id, &moved).unwrap();
+    assert_eq!(ok.folder_status, FolderStatus::Available);
+    assert!(store.project_dir(&project.id).unwrap().starts_with(&moved));
+    let json = fs::read_to_string(moved.join("Identity/identity.json")).unwrap();
+    assert!(json.contains("Novo nicho"));
+}
+
+#[test]
+fn renaming_keeps_folder_and_rejects_taken_name() {
+    let (tmp, mut store) = setup();
+    let ch = store
+        .create_channel(&identity("Antigo"), tmp.path())
+        .unwrap();
+    store
+        .create_channel(&identity("Ocupado"), tmp.path())
+        .unwrap();
+    let renamed = store.update_channel(&ch.id, &identity("Novo")).unwrap();
+    assert_eq!(renamed.dir_path, ch.dir_path);
+    let err = store
+        .update_channel(&ch.id, &identity("ocupado"))
+        .unwrap_err();
+    assert_eq!(err.code(), "duplicate_name");
+    // Mudar só maiúsculas do próprio nome é permitido.
+    store.update_channel(&ch.id, &identity("NOVO")).unwrap();
+}
+
+#[test]
+fn archiving_deletes_nothing() {
+    let (tmp, mut store) = setup();
+    let ch = store
+        .create_channel(&identity("Canal"), tmp.path())
+        .unwrap();
+    assert!(store
+        .set_archived(&ch.id, true)
+        .unwrap()
+        .archived_at
+        .is_some());
+    assert!(ch.dir_path.join(MARKER).is_file());
+    assert!(store
+        .set_archived(&ch.id, false)
+        .unwrap()
+        .archived_at
+        .is_none());
+}
+
+#[test]
+fn storage_root_persists_and_newer_database_is_refused() {
+    let (tmp, store) = setup();
+    assert!(store.storage_root().unwrap().is_none());
+    let root = tmp.path().join("HD Externo");
+    store.set_storage_root(&root).unwrap();
+    drop(store);
+    let db = tmp.path().join("db/vortex.db");
+    assert_eq!(
+        Store::open(&db).unwrap().storage_root().unwrap(),
+        Some(root)
+    );
+
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .pragma_update(None, "user_version", 999)
+        .unwrap();
+    assert_eq!(Store::open(&db).err().unwrap().code(), "database_too_new");
+}
