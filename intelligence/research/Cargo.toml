@@ -1,0 +1,17 @@
+[package]
+name = "vortex-research"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Busca na internet e leitura de páginas."
+
+[dependencies]
+dom_smoothie = "0.20"
+encoding_rs = "0.8"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net"] }

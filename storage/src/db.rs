@@ -113,6 +113,73 @@ const MIGRATIONS: &[&str] = &[
         created_at INTEGER NOT NULL
     ) STRICT;
 ",
+    "
+    -- Recria a tabela para aceitar Skills que vêm com o aplicativo.
+    CREATE TABLE skill_versions_new (
+        skill_id   TEXT NOT NULL REFERENCES skills(id),
+        number     INTEGER NOT NULL,
+        author     TEXT NOT NULL CHECK (author IN ('user', 'agent', 'app')),
+        notes      TEXT NOT NULL,
+        status     TEXT NOT NULL CHECK (status IN ('pending', 'valid', 'invalid')),
+        hash       TEXT NOT NULL,
+        report     TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (skill_id, number)
+    ) STRICT;
+    INSERT INTO skill_versions_new SELECT * FROM skill_versions;
+    DROP TABLE skill_versions;
+    ALTER TABLE skill_versions_new RENAME TO skill_versions;
+
+    CREATE TABLE sources (
+        id          INTEGER PRIMARY KEY,
+        channel_id  TEXT NOT NULL REFERENCES channels(id),
+        url         TEXT NOT NULL,
+        title       TEXT NOT NULL,
+        publisher   TEXT NOT NULL,
+        date        TEXT NOT NULL,
+        -- result: só apareceu em uma busca. page: o aplicativo leu a página.
+        kind        TEXT NOT NULL CHECK (kind IN ('result', 'page')),
+        content     TEXT NOT NULL,
+        accessed_at INTEGER NOT NULL,
+        UNIQUE (channel_id, url)
+    ) STRICT;
+
+    CREATE TABLE topics (
+        id         INTEGER PRIMARY KEY,
+        channel_id TEXT NOT NULL REFERENCES channels(id),
+        title      TEXT NOT NULL,
+        angle      TEXT NOT NULL,
+        summary    TEXT NOT NULL,
+        status     TEXT NOT NULL CHECK (status IN ('idea', 'approved', 'discarded')),
+        priority   INTEGER NOT NULL CHECK (priority BETWEEN 1 AND 3),
+        sources    TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX topics_by_channel ON topics (channel_id);
+
+    CREATE TABLE scripts (
+        id         INTEGER PRIMARY KEY,
+        channel_id TEXT NOT NULL REFERENCES channels(id),
+        topic_id   INTEGER REFERENCES topics(id),
+        project_id TEXT REFERENCES projects(id),
+        title      TEXT NOT NULL,
+        dir_name   TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX scripts_by_channel ON scripts (channel_id);
+
+    CREATE TABLE script_versions (
+        script_id  INTEGER NOT NULL REFERENCES scripts(id),
+        number     INTEGER NOT NULL,
+        author     TEXT NOT NULL CHECK (author IN ('user', 'agent')),
+        notes      TEXT NOT NULL,
+        content    TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (script_id, number)
+    ) STRICT;
+",
 ];
 
 pub(crate) fn open(path: &Path) -> Result<Connection> {

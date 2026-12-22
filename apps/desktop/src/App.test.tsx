@@ -3,7 +3,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 import { App } from "./App";
-import type { AgentEvent, Channel, Project, Skill } from "./api";
+import type { AgentEvent, Channel, Project, Scene, ScriptView, Skill, Topic } from "./api";
 import { AREAS } from "./areas";
 import { resetChats, toItems } from "./assistant";
 
@@ -24,7 +24,7 @@ function backend(channels: Channel[], handlers: Record<string, (args: any) => un
     if (cmd === "list_projects") return [...projects];
     if (cmd === "get_settings") return { storage_root: "/docs/VortexStudio", database: "", logs: null, version: "0.1.0" };
     if (cmd === "get_agent_model") return { provider: "ollama", model: "modelo-local" };
-    if (cmd === "list_conversations" || cmd === "list_memories" || cmd === "list_skills") return [];
+    if (cmd === "list_conversations" || cmd === "list_memories" || cmd === "list_skills" || cmd === "list_sources") return [];
     throw new Error(`comando inesperado: ${cmd}`);
   });
 }
@@ -241,4 +241,68 @@ test("reprovação da Skill criada aparece na tela dela", async () => {
   expect(await screen.findByText("Erro de sintaxe")).toBeInTheDocument();
   expect(sent.channelId).toBe("c1");
   expect(sent.draft.dependencies.programs).toEqual(["ffmpeg", "node"]);
+});
+
+const scene = (over: Partial<Scene> = {}): Scene => ({
+  number: 1, section: "hook", narration: "O gelo recuou.", on_screen_text: "", visual: "Mapa", direction: "",
+  duration_seconds: 5, sound_effects: [], music: "", assets: [], claims: [], ...over,
+});
+
+test("edita uma cena e salva uma nova versão do roteiro", async () => {
+  const script = { id: 7, topic_id: 3, project_id: null, title: "Ártico", dir_name: "007-Artico", version: 1, created_at: 0, updated_at: 0 };
+  const view: ScriptView = {
+    script, version: 1, issues: [{ severity: "warning", scene: 2, message: "Falta a descrição visual." }],
+    doc: { title: "Ártico", format: "9:16", target_seconds: 60, summary: "", scenes: [scene(), scene({ number: 2, section: "ending", narration: "Fim." })] },
+    versions: [{ number: 1, author: "agent", notes: "", created_at: 0 }],
+  };
+  let sent: any;
+  backend([channel()], {
+    list_scripts: () => [script],
+    get_script: () => view,
+    save_script: (args) => {
+      if (args.input.doc.scenes.some((s: Scene) => s.claims.some((c) => c.sources.includes(9)))) throw { message: "Cena 1: A fonte 9 não existe neste canal." };
+      sent = args.input;
+      return { script: { ...script, version: 2 }, issues: [] };
+    },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  await user.click(areaNav(/^Roteiros/));
+  await user.click(await screen.findByRole("button", { name: "Abrir Ártico" }));
+  expect(await screen.findByText(/Falta a descrição visual/)).toBeInTheDocument();
+  expect(screen.getByText(/2 cenas, 0:10 de 1:00/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Editar cena 1" }));
+  await user.type(screen.getByLabelText("Efeitos sonoros"), "vento, gelo");
+  await user.click(screen.getByRole("button", { name: "Adicionar fato" }));
+  await user.type(screen.getByLabelText("Afirmação"), "Recuou");
+  await user.type(screen.getByLabelText("Nº das fontes"), "1, 9");
+  await user.click(screen.getByRole("button", { name: "Salvar nova versão" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("A fonte 9 não existe");
+  expect(screen.getByLabelText("Afirmação")).toHaveValue("Recuou");
+  await user.type(screen.getByLabelText("Nº das fontes"), "{Backspace}2");
+  await user.click(screen.getByRole("button", { name: "Descer cena 1" }));
+  await user.click(screen.getByRole("button", { name: "Salvar nova versão" }));
+  expect(await screen.findByText("Nova versão salva")).toBeInTheDocument();
+  expect(sent).toMatchObject({ id: 7, topic_id: 3 });
+  expect(sent.doc.scenes[1]).toMatchObject({ sound_effects: ["vento", "gelo"], claims: [{ sources: [1, 2] }] });
+});
+
+test("pauta aprovada pode virar pedido de roteiro ao assistente", async () => {
+  const topic: Topic = { id: 3, title: "Gelo", angle: "Rotas", summary: "", status: "idea", priority: 1, sources: [], created_at: 0, updated_at: 0 };
+  let asked = "";
+  backend([channel()], {
+    list_topics: () => [topic],
+    save_topic: (args) => Object.assign(topic, args.input),
+    send_message: (args) => { asked = args.text; return true; },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  await user.click(areaNav(/^Banco de pautas/));
+  expect(await screen.findByText("Prioridade alta")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Pedir roteiro ao assistente" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Aprovar" }));
+  await user.click(await screen.findByRole("button", { name: "Pedir roteiro ao assistente" }));
+  expect(asked).toContain('pauta 3, "Gelo"');
 });

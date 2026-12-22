@@ -59,6 +59,13 @@ function savedSummary(name: string, input: Record<string, unknown>): string {
   if (name === "read_skill_file") return `Ler ${value("path")} da Skill ${value("skill")}`;
   if (name === "run_skill_script") return `Executar ${value("script")} da Skill ${value("skill")}`;
   if (name === "save_skill") return `Salvar Skill ${value("skill")}`;
+  if (name === "web_search") return `Buscar: ${value("query")}`;
+  if (name === "fetch_page") return `Ler ${value("url")}`;
+  if (name === "list_topics") return "Consultar o banco de pautas";
+  if (name === "save_topic") return "id" in input ? "Atualizar pauta" : `Criar pauta: ${value("title")}`;
+  if (name === "get_script") return "Consultar roteiros";
+  if (name === "save_script") return "id" in input ? "Gravar nova versão do roteiro" : `Gravar roteiro: ${value("title")}`;
+  if (name === "create_video_from_script") return "Criar o vídeo do roteiro";
   return name;
 }
 

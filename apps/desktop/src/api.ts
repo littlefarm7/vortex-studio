@@ -118,7 +118,7 @@ export interface SkillDetail {
   skill: Skill;
   versions: {
     number: number;
-    author: "user" | "agent";
+    author: "user" | "agent" | "app";
     notes: string;
     status: VersionStatus;
     report: SkillCheck[];
@@ -147,6 +147,90 @@ export interface SavedSkill {
   version: number;
   status: VersionStatus;
   report: SkillCheck[];
+}
+
+export type SearchKind = "news" | "encyclopedia" | "web";
+
+export interface Source {
+  id: number;
+  url: string;
+  title: string;
+  publisher: string;
+  date: string;
+  kind: "result" | "page";
+  accessed_at: number;
+}
+
+export type TopicStatus = "idea" | "approved" | "discarded";
+
+export interface TopicInput {
+  title: string;
+  angle: string;
+  summary: string;
+  status: TopicStatus;
+  priority: number;
+  sources: number[];
+}
+
+export interface Topic extends TopicInput {
+  id: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export type Section = "hook" | "intro" | "development" | "climax" | "ending";
+
+export interface Claim {
+  text: string;
+  status: "confirmed" | "uncertain";
+  sources: number[];
+}
+
+export interface Scene {
+  number: number;
+  section: Section;
+  narration: string;
+  on_screen_text: string;
+  visual: string;
+  direction: string;
+  duration_seconds: number;
+  sound_effects: string[];
+  music: string;
+  assets: string[];
+  claims: Claim[];
+}
+
+export interface ScriptDoc {
+  title: string;
+  format: Format;
+  target_seconds: number;
+  summary: string;
+  scenes: Scene[];
+}
+
+export interface Script {
+  id: number;
+  topic_id: number | null;
+  project_id: string | null;
+  title: string;
+  dir_name: string;
+  version: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ScriptIssue {
+  severity: "error" | "warning";
+  scene: number | null;
+  message: string;
+}
+
+export interface ScriptView {
+  script: Script;
+  version: number;
+  doc: ScriptDoc;
+  issues: ScriptIssue[];
+  versions: { number: number; author: "user" | "agent"; notes: string; created_at: number }[];
 }
 
 export type AgentEvent =
@@ -199,6 +283,23 @@ export const api = {
   setSkillEnabled: (id: string, enabled: boolean) => invoke<void>("set_skill_enabled", { id, enabled }),
   copySkill: (id: string, channelId: string | null) => invoke<SavedSkill>("copy_skill", { id, channelId }),
   openSkillFolder: (id: string) => invoke<void>("open_skill_folder", { id }),
+  webSearch: (channelId: string, text: string, kind: SearchKind, language: string, days: number) =>
+    invoke<(Source & { snippet: string })[]>("web_search", { channelId, text, kind, language, days }),
+  readPage: (channelId: string, url: string) => invoke<Source>("read_page", { channelId, url }),
+  listSources: (channelId: string) => invoke<Source[]>("list_sources", { channelId }),
+  sourceContent: (channelId: string, id: number) => invoke<string>("source_content", { channelId, id }),
+  listTopics: (channelId: string) => invoke<Topic[]>("list_topics", { channelId }),
+  saveTopic: (channelId: string, id: number | null, input: TopicInput) =>
+    invoke<Topic>("save_topic", { channelId, id, input }),
+  listScripts: (channelId: string) => invoke<Script[]>("list_scripts", { channelId }),
+  getScript: (channelId: string, id: number, version: number | null) =>
+    invoke<ScriptView>("get_script", { channelId, id, version }),
+  saveScript: (channelId: string, input: { id: number | null; topic_id: number | null; doc: ScriptDoc; notes: string }) =>
+    invoke<{ script: Script; issues: ScriptIssue[] }>("save_script", { channelId, input }),
+  createScriptVideo: (channelId: string, id: number) => invoke<Project>("create_script_video", { channelId, id }),
+  getSearchKey: () => invoke<boolean>("get_search_key"),
+  saveSearchKey: (key: string) => invoke<void>("save_search_key", { key }),
+  removeSearchKey: () => invoke<void>("remove_search_key"),
   listConversations: (channelId: string) => invoke<Conversation[]>("list_conversations", { channelId }),
   listMessages: (channelId: string, conversationId: string) =>
     invoke<{ id: number; content: ChatMessage; created_at: number }[]>("list_messages", { channelId, conversationId }),

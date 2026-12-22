@@ -300,7 +300,7 @@ function SkillPage({ id, channel, channels, onBack }: {
               <div className="row-main">
                 <strong>Versão {v.number}{v.number === skill.active_version ? ", em uso" : ""}</strong>
                 <span className="muted">
-                  {v.author === "agent" ? "Criada pelo agente" : "Criada por você"} em {formatDate(v.created_at)}
+                  {{ agent: "Criada pelo agente", user: "Criada por você", app: "Veio com o aplicativo" }[v.author]} em {formatDate(v.created_at)}
                 </span>
                 {v.notes && <span>{v.notes}</span>}
                 <span className={`state ${STATUS[v.status].tone}`}>{STATUS[v.status].text}</span>

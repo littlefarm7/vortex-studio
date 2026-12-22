@@ -6,6 +6,7 @@
 mod channels;
 mod conversations;
 mod db;
+mod editorial;
 mod error;
 mod history;
 mod layout;
@@ -16,6 +17,9 @@ mod skills;
 
 pub use channels::{Channel, ChannelIdentity};
 pub use conversations::{Conversation, StoredMessage};
+pub use editorial::{
+    NewSource, Script, ScriptVersion, Source, SourceKind, Topic, TopicInput, TopicStatus,
+};
 pub use error::{Result, StorageError};
 pub use history::Event;
 pub use layout::{folder_name, FolderStatus, MARKER};

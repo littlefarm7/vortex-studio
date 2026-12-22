@@ -58,25 +58,9 @@ export const AREA_GROUPS: { label: string; areas: Area[] }[] = [
   {
     label: "Planejar",
     areas: [
-      {
-        id: "research",
-        label: "Pesquisa editorial",
-        planned: { phase: 4, summary: "Pesquisar temas com fontes, usando a identidade do canal." },
-      },
-      {
-        id: "topics",
-        label: "Banco de pautas",
-        planned: { phase: 4, summary: "Guardar e priorizar as pautas do canal." },
-      },
-      {
-        id: "scripts",
-        label: "Roteiros",
-        planned: {
-          phase: 4,
-          summary: "Escrever roteiros divididos em cenas, com fontes e direção audiovisual.",
-          folder: "Scripts",
-        },
-      },
+      { id: "research", label: "Pesquisa editorial" },
+      { id: "topics", label: "Banco de pautas" },
+      { id: "scripts", label: "Roteiros" },
     ],
   },
   {

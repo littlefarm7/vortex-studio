@@ -40,6 +40,10 @@ async fn real_model_uses_a_tool() {
     let agent = Agent::new(
         store,
         Skills::new(Store::open(&db).unwrap(), tmp.path().join("global")),
+        Research {
+            web: vortex_research::Web::new().unwrap(),
+            key: None,
+        },
         connection.open(&model).unwrap(),
         Arc::new(Allow),
         Arc::new(move |e| sink.lock().unwrap().push(e)),
@@ -112,6 +116,10 @@ async fn real_model_loads_a_skill() {
     let agent = Agent::new(
         store,
         skills,
+        Research {
+            web: vortex_research::Web::new().unwrap(),
+            key: None,
+        },
         connection.open(&model).unwrap(),
         Arc::new(Allow),
         Arc::new(move |e| sink.lock().unwrap().push(e)),
@@ -130,4 +138,54 @@ async fn real_model_loads_a_skill() {
         e,
         AgentEvent::ToolFinished { ok: true, output, .. } if output.contains("próximo mapa")
     )));
+}
+
+#[tokio::test]
+#[ignore = "exige o Ollama aberto e um modelo com suporte a ferramentas"]
+async fn real_model_writes_a_structured_script() {
+    let model = std::env::var("VORTEX_LIVE_MODEL").expect("defina VORTEX_LIVE_MODEL");
+    let connection = Connection::new(ProviderKind::Ollama, None, None).unwrap();
+    let tmp = tempfile::TempDir::new().unwrap();
+    let db = tmp.path().join("v.db");
+    let mut store = Store::open(&db).unwrap();
+    let identity = ChannelIdentity {
+        name: "Contos do Mar".into(),
+        niche: "Ficção".into(),
+        ..Default::default()
+    };
+    let channel = store.create_channel(&identity, tmp.path()).unwrap();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let sink = events.clone();
+    let agent = Agent::new(
+        store,
+        Skills::new(Store::open(&db).unwrap(), tmp.path().join("global")),
+        Research {
+            web: vortex_research::Web::new().unwrap(),
+            key: None,
+        },
+        connection.open(&model).unwrap(),
+        Arc::new(Allow),
+        Arc::new(move |e| sink.lock().unwrap().push(e)),
+    );
+    agent
+        .run(
+            &channel.id,
+            None,
+            "Use save_script para gravar um roteiro de ficção sobre um farol, em 9:16, com target_seconds 20 e três cenas.",
+        )
+        .await
+        .unwrap();
+    for event in events.lock().unwrap().iter() {
+        if !matches!(event, AgentEvent::Text { .. }) {
+            println!("{event:?}");
+        }
+    }
+    let store = Store::open(&db).unwrap();
+    let scripts = store.list_scripts(&channel.id).unwrap();
+    assert!(!scripts.is_empty(), "o modelo não gravou o roteiro");
+    let folder = channel.dir_path.join("Scripts").join(&scripts[0].dir_name);
+    println!(
+        "{}",
+        std::fs::read_to_string(folder.join("script.md")).unwrap()
+    );
 }

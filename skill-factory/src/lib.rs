@@ -4,6 +4,7 @@
 //! e os arquivos dela. Cada versão fica em `<skill>/v<N>/` e nunca é alterada:
 //! atualizar cria outra versão, restaurar só troca a que está em uso.
 
+mod builtin;
 mod package;
 mod registry;
 mod validate;

@@ -43,8 +43,8 @@ fn url_setting(kind: ProviderKind) -> String {
     format!("provider.{}.url", kind.id())
 }
 
-fn vault_entry(kind: ProviderKind) -> CmdResult<keyring::Entry> {
-    keyring::Entry::new(VAULT_SERVICE, kind.id()).map_err(vault_failure)
+fn vault_entry(name: &str) -> CmdResult<keyring::Entry> {
+    keyring::Entry::new(VAULT_SERVICE, name).map_err(vault_failure)
 }
 
 fn vault_failure(e: keyring::Error) -> CommandError {
@@ -55,14 +55,32 @@ fn vault_failure(e: keyring::Error) -> CommandError {
     }
 }
 
-fn read_key(kind: ProviderKind) -> CmdResult<Option<String>> {
-    if !kind.needs_key() {
-        return Ok(None);
-    }
-    match vault_entry(kind)?.get_password() {
+pub(crate) fn read_secret(name: &str) -> CmdResult<Option<String>> {
+    match vault_entry(name)?.get_password() {
         Ok(key) => Ok(Some(key)),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(e) => Err(vault_failure(e)),
+    }
+}
+
+pub(crate) fn save_secret(name: &str, value: &str) -> CmdResult<()> {
+    vault_entry(name)?
+        .set_password(value.trim())
+        .map_err(vault_failure)
+}
+
+pub(crate) fn remove_secret(name: &str) -> CmdResult<()> {
+    match vault_entry(name)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(vault_failure(e)),
+    }
+}
+
+fn read_key(kind: ProviderKind) -> CmdResult<Option<String>> {
+    if kind.needs_key() {
+        read_secret(kind.id())
+    } else {
+        Ok(None)
     }
 }
 
@@ -118,17 +136,12 @@ pub fn save_provider_url(state: State<AppState>, kind: ProviderKind, url: String
 pub fn save_provider_key(kind: ProviderKind, key: String) -> CmdResult<()> {
     // Também recusa chave vazia.
     Connection::new(kind, None, Some(key.clone()))?;
-    vault_entry(kind)?
-        .set_password(key.trim())
-        .map_err(vault_failure)
+    save_secret(kind.id(), &key)
 }
 
 #[tauri::command(async)]
 pub fn remove_provider_key(kind: ProviderKind) -> CmdResult<()> {
-    match vault_entry(kind)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(vault_failure(e)),
-    }
+    remove_secret(kind.id())
 }
 
 /// Consulta o provedor agora. É o teste de conexão da interface.

@@ -15,6 +15,12 @@ pub enum StorageError {
     ConversationNotFound,
     #[error("Skill não encontrada.")]
     SkillNotFound,
+    #[error("Pauta não encontrada neste canal.")]
+    TopicNotFound,
+    #[error("Roteiro não encontrado neste canal.")]
+    ScriptNotFound,
+    #[error("Fonte não encontrada neste canal.")]
+    SourceNotFound,
     #[error("Já existe um canal chamado \"{0}\". Escolha outro nome.")]
     DuplicateName(String),
     #[error("A pasta {} não foi encontrada. Reconecte o disco ou localize a pasta do canal.", .0.display())]
@@ -44,7 +50,10 @@ impl StorageError {
             Self::ChannelNotFound
             | Self::ProjectNotFound
             | Self::ConversationNotFound
-            | Self::SkillNotFound => "not_found",
+            | Self::SkillNotFound
+            | Self::TopicNotFound
+            | Self::ScriptNotFound
+            | Self::SourceNotFound => "not_found",
             Self::DuplicateName(_) => "duplicate_name",
             Self::FolderMissing(_) => "folder_missing",
             Self::FolderNotWritable(_) => "folder_not_writable",

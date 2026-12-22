@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 import { api, pickFolder, type Channel, type ChannelIdentity, type Format, type HistoryEvent, type Memory, type Project } from "../api";
 import { AREA_GROUPS, AREAS } from "../areas";
+import { send } from "../assistant";
 import { ErrorNote, FOLDER_STATUS, FolderState, formatDate, Page, useAction, videoNumber } from "../ui";
 import { AssistantPanel } from "./AssistantPanel";
 import { IdentityFields } from "./IdentityFields";
 import { PlannedView } from "./PlannedView";
+import { ResearchView } from "./ResearchView";
+import { ScriptsView } from "./ScriptsView";
 import { SkillsView } from "./SkillsView";
+import { TopicsView } from "./TopicsView";
 
 interface AreaProps {
   channel: Channel;
@@ -24,6 +28,12 @@ export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }:
   const [draft, setDraft] = useState<ChannelIdentity | null>(null);
   const [assistant, setAssistant] = useState(() => window.innerWidth >= 1200);
 
+  /** Envia um pedido pronto ao assistente, com o painel aberto para acompanhar. */
+  const ask = (text: string) => {
+    setAssistant(true);
+    void send(channel.id, text, () => void props.onChanged());
+  };
+
   function content() {
     switch (area) {
       case "overview":
@@ -32,6 +42,12 @@ export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }:
         return <IdentityArea {...props} draft={draft} onDraft={setDraft} />;
       case "skills":
         return <SkillsView channel={channel} channels={channels} />;
+      case "research":
+        return <ResearchView channel={channel} onAsk={ask} />;
+      case "topics":
+        return <TopicsView channel={channel} onAsk={ask} />;
+      case "scripts":
+        return <ScriptsView channel={channel} onChanged={props.onChanged} onAsk={ask} />;
       case "production":
         return <ProductionArea {...props} />;
       case "history":

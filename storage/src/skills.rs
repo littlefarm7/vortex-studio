@@ -10,6 +10,18 @@ use serde_json::Value;
 pub enum Author {
     User,
     Agent,
+    /// Veio com o aplicativo.
+    App,
+}
+
+impl Author {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Agent => "agent",
+            Self::App => "app",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +98,7 @@ fn version(r: &Row) -> rusqlite::Result<SkillVersion> {
         number: r.get(0)?,
         author: match r.get_ref(1)?.as_str()? {
             "agent" => Author::Agent,
+            "app" => Author::App,
             _ => Author::User,
         },
         notes: r.get(2)?,
@@ -169,10 +182,6 @@ impl Store {
     }
 
     pub fn insert_skill_version(&self, skill_id: &str, v: &SkillVersion) -> Result<()> {
-        let author = match v.author {
-            Author::User => "user",
-            Author::Agent => "agent",
-        };
         self.conn.execute(
             "INSERT INTO skill_versions
                  (skill_id, number, author, notes, status, hash, report, created_at)
@@ -180,7 +189,7 @@ impl Store {
             params![
                 skill_id,
                 v.number,
-                author,
+                v.author.as_str(),
                 v.notes,
                 v.status.as_str(),
                 v.hash,

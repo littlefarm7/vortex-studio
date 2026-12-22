@@ -303,3 +303,38 @@ async fn imports_agent_skills_folder() {
     assert_eq!(saved.status, VersionStatus::Valid, "{:?}", saved.report);
     assert!(Package::import(&f.tmp.path().join("global")).is_err());
 }
+
+#[tokio::test]
+async fn builtin_skills_are_installed_once_and_respect_the_user() {
+    let f = setup();
+    f.skills.install_builtin().await.unwrap();
+    f.skills.install_builtin().await.unwrap();
+    let skills = f.skills.list(None).unwrap();
+    let slugs: Vec<_> = skills.iter().map(|s| s.slug.as_str()).collect();
+    assert_eq!(slugs, ["channel-research", "scriptwriting"]);
+    let id = &skills[1].id;
+    let detail = f.skills.detail(id).unwrap();
+    assert_eq!(
+        (detail.versions.len(), detail.versions[0].author),
+        (1, Author::App)
+    );
+    assert_eq!(
+        detail.versions[0].status,
+        VersionStatus::Valid,
+        "{:?}",
+        detail.versions[0].report
+    );
+
+    f.skills
+        .update(
+            id,
+            package("Meu jeito", "Escreva do meu jeito, em três atos."),
+            Author::User,
+            "",
+            false,
+        )
+        .await
+        .unwrap();
+    f.skills.install_builtin().await.unwrap();
+    assert_eq!(f.skills.load(&f.a, "scriptwriting").unwrap().version, 2);
+}

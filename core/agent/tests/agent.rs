@@ -12,6 +12,7 @@ use std::{
 use tempfile::TempDir;
 use vortex_agent::*;
 use vortex_model_router::*;
+use vortex_research::{Endpoints, Web};
 use vortex_skill_factory::Skills;
 use vortex_storage::{ChannelIdentity, Store};
 
@@ -83,6 +84,7 @@ struct Fixture {
     dir: PathBuf,
     seen: Seen,
     events: Arc<Mutex<Vec<AgentEvent>>>,
+    endpoints: Endpoints,
 }
 
 impl Fixture {
@@ -101,6 +103,7 @@ impl Fixture {
             tmp,
             seen: Default::default(),
             events: Default::default(),
+            endpoints: Endpoints::default(),
         }
     }
     fn store(&self) -> Store {
@@ -111,10 +114,14 @@ impl Fixture {
         Agent::new(
             self.store(),
             Skills::new(self.store(), self.tmp.path().join("global")),
+            Research {
+                web: Web::for_tests(self.endpoints.clone()).unwrap(),
+                key: None,
+            },
             Box::new(Script {
                 steps: Mutex::new(steps.into()),
                 seen: self.seen.clone(),
-                context: 8192,
+                context: 16384,
             }),
             Arc::new(permissions),
             Arc::new(move |e| events.lock().unwrap().push(e)),
@@ -284,7 +291,7 @@ async fn failed_model_keeps_the_message_and_retry_merges_it() {
 #[tokio::test]
 async fn old_messages_are_trimmed_with_a_notice() {
     let f = Fixture::new();
-    f.run(vec![say(&"a".repeat(20_000))], true).await;
+    f.run(vec![say(&"a".repeat(60_000))], true).await;
     let id = f.conversation();
     f.agent(vec![say("ok")], Answer(true))
         .run(&f.channel, Some(&id), "Nova")
@@ -416,4 +423,153 @@ async fn skill_tools_stay_inside_the_skill() {
         assert!(f.last_result().is_error);
     }
     assert!(!f.dir.join("x").exists());
+}
+
+/// Serve uma busca de notícias com um resultado e a página dele.
+async fn news_site() -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let url = base.clone();
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = [0; 4096];
+            let n = socket.read(&mut buffer).await.unwrap();
+            let request = String::from_utf8_lossy(&buffer[..n]).into_owned();
+            let (kind, body) = if request.starts_with("GET /news") {
+                let body = json!({"articles": [{"url": format!("{url}/artigo"), "title": "Gelo recua", "seendate": "20261220T000000Z", "domain": "ex.org"}]});
+                ("application/json", body.to_string())
+            } else {
+                let text =
+                    "O gelo recuou neste ano, segundo este texto fictício de teste. ".repeat(8);
+                ("text/html", format!("<html><head><title>Gelo recua</title></head><body><article><p>{text}</p><p>{text}</p></article></body></html>"))
+            };
+            let head = format!("HTTP/1.1 200 OK\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len());
+            socket.write_all((head + &body).as_bytes()).await.unwrap();
+        }
+    });
+    base
+}
+
+#[tokio::test]
+async fn research_becomes_topic_script_and_video() {
+    let mut f = Fixture::new();
+    let base = news_site().await;
+    f.endpoints.news = format!("{base}/news");
+    let scene = |status: &str| {
+        json!({
+            "section": "hook", "narration": "O gelo recuou.", "visual": "Mapa", "duration_seconds": 5,
+            "claims": [{"text": "O gelo recuou", "status": status, "sources": [1]}]
+        })
+    };
+    let script = |status: &str| {
+        call(
+            "save_script",
+            json!({"title": "Ártico", "format": "9:16", "target_seconds": 10, "topic_id": 1, "scenes": [scene(status), scene(status)]}),
+        )
+    };
+
+    f.run(
+        vec![
+            call("web_search", json!({"query": "ártico", "kind": "news"})),
+            say("ok"),
+        ],
+        false,
+    )
+    .await;
+    assert!(
+        f.last_result().content.contains("[1] Gelo recua"),
+        "{}",
+        f.last_result().content
+    );
+    f.run(
+        vec![
+            call("save_topic", json!({"title": "Gelo", "sources": [1]})),
+            script("confirmed"),
+            say("ok"),
+        ],
+        false,
+    )
+    .await;
+    assert!(f
+        .last_result()
+        .content
+        .contains("nenhuma fonte dela foi lida"));
+
+    // O endereço veio da busca: não precisa de autorização.
+    f.run(
+        vec![
+            call("fetch_page", json!({"url": format!("{base}/artigo")})),
+            script("confirmed"),
+            say("ok"),
+        ],
+        false,
+    )
+    .await;
+    assert!(!f.last_result().is_error, "{}", f.last_result().content);
+    assert_eq!(f.asked(), 0);
+
+    // Um id inventado não impede criar, mas não serve para editar.
+    f.run(
+        vec![
+            call("save_script", json!({"id": 99, "notes": "x"})),
+            say("ok"),
+        ],
+        false,
+    )
+    .await;
+    assert!(f.last_result().content.contains("sem id"));
+    let invented = json!({"id": 99, "title": "Novo", "format": "16:9", "target_seconds": 5, "scenes": [scene("uncertain")]});
+    f.run(vec![call("save_script", invented), say("ok")], false)
+        .await;
+    assert!(f
+        .last_result()
+        .content
+        .contains("Roteiro 2 gravado, versão 1"));
+
+    let edit = json!({"id": 1, "scenes": [{"number": 2, "section": "ending", "narration": "Fim.", "visual": "Mar", "duration_seconds": 5}, {"section": "ending", "narration": "Extra.", "visual": "Céu", "duration_seconds": 2}], "remove_scenes": [1]});
+    f.run(
+        vec![
+            call("save_script", edit),
+            call("create_video_from_script", json!({"script_id": 1})),
+            say("ok"),
+        ],
+        false,
+    )
+    .await;
+    assert!(!f.last_result().is_error, "{}", f.last_result().content);
+    let board = fs::read_to_string(f.dir.join("Projects/Video-001/storyboard.json")).unwrap();
+    let board: serde_json::Value = serde_json::from_str(&board).unwrap();
+    let narration: Vec<_> = board["scenes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["narration"].as_str().unwrap())
+        .collect();
+    assert_eq!(narration, ["Fim.", "Extra."]);
+}
+
+#[tokio::test]
+async fn unknown_addresses_need_permission() {
+    let f = Fixture::new();
+    let base = news_site().await;
+    let url = format!("{base}/artigo?dados=segredo");
+    f.run(
+        vec![call("fetch_page", json!({"url": url})), say("ok")],
+        false,
+    )
+    .await;
+    assert!(f.last_result().content.contains("não autorizou"));
+    assert_eq!(f.asked(), 1);
+    let agent = f.agent(
+        vec![call("fetch_page", json!({"url": url})), say("ok")],
+        Answer(false),
+    );
+    agent
+        .run(&f.channel, None, &format!("Leia ({url})."))
+        .await
+        .unwrap();
+    assert!(!f.last_result().is_error, "o usuário escreveu o endereço");
+    assert_eq!(f.asked(), 1);
 }

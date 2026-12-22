@@ -6,6 +6,7 @@
 //! concluído fica gravado.
 
 mod context;
+mod editorial;
 mod tools;
 
 use async_trait::async_trait;
@@ -84,11 +85,20 @@ impl AgentError {
     }
 }
 
+/// Acesso à internet. `key` é a chave da busca geral, se o usuário tiver uma.
+pub struct Research {
+    pub web: vortex_research::Web,
+    pub key: Option<String>,
+}
+
 pub type EventSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
 
 pub struct Agent {
     store: Mutex<Store>,
     skills: Skills,
+    research: Research,
+    /// O que o usuário escreveu na conversa atual.
+    user_text: Mutex<String>,
     model: Box<dyn ChatModel>,
     permissions: Arc<dyn Permissions>,
     emit: EventSink,
@@ -98,6 +108,7 @@ impl Agent {
     pub fn new(
         store: Store,
         skills: Skills,
+        research: Research,
         model: Box<dyn ChatModel>,
         permissions: Arc<dyn Permissions>,
         emit: EventSink,
@@ -105,6 +116,8 @@ impl Agent {
         Self {
             store: Mutex::new(store),
             skills,
+            research,
+            user_text: Mutex::default(),
             model,
             permissions,
             emit,
@@ -144,9 +157,22 @@ impl Agent {
         let skills = self.skills.available(channel_id)?;
         let system = context::system_prompt(&self.store(), channel_id, &skills)?;
         let tools = tools::specs();
-        let budget = context::Budget::new(self.model.context_tokens().await, &system);
+        let fixed = system.len()
+            + tools
+                .iter()
+                .map(|t| t.name.len() + t.description.len() + t.schema.to_string().len())
+                .sum::<usize>();
+        let budget = context::Budget::new(self.model.context_tokens().await, fixed);
         let stored = self.store().list_messages(channel_id, conversation)?;
         let (mut messages, trimmed) = context::prepare(stored, budget.history_chars)?;
+        *self.user_text.lock().unwrap_or_else(|e| e.into_inner()) = messages
+            .iter()
+            .filter_map(|m| match m {
+                ChatMessage::User { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
         if trimmed {
             self.notice(
                 "Esta conversa ficou maior que o contexto do modelo. As mensagens mais antigas não foram enviadas.",

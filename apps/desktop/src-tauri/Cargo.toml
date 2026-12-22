@@ -25,6 +25,8 @@ tracing-subscriber = "0.3"
 vortex-storage = { path = "../../../storage" }
 vortex-native-tools = { path = "../../../core/native-tools" }
 vortex-agent = { path = "../../../core/agent" }
+vortex-editorial = { path = "../../../intelligence/editorial" }
+vortex-research = { path = "../../../intelligence/research" }
 vortex-skill-factory = { path = "../../../skill-factory" }
 vortex-model-router = { path = "../../../core/model-router" }
 keyring = "4.2"

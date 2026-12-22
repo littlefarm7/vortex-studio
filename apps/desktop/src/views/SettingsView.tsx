@@ -31,6 +31,7 @@ export function SettingsView() {
               Alterar diretório
             </button>
           </section>
+          <SearchKey />
           <section>
             <h2>Dados do aplicativo</h2>
             <dl>
@@ -45,5 +46,60 @@ export function SettingsView() {
         </>
       )}
     </Page>
+  );
+}
+
+function SearchKey() {
+  const [saved, setSaved] = useState(false);
+  const [key, setKey] = useState("");
+  const { busy, error, run } = useAction();
+  useEffect(() => void run(async () => setSaved(await api.getSearchKey())), []);
+  return (
+    <section aria-label="Busca na web">
+      <h2>Busca na web</h2>
+      <p className="muted">
+        Opcional. Notícias e enciclopédia funcionam sem chave. A busca geral usa o Brave Search, que cobra por uso.
+        Consulte o preço no site deles antes de criar a chave. Ela fica no cofre de senhas do sistema.
+      </p>
+      <form
+        className="provider"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(async () => {
+            await api.saveSearchKey(key);
+            setKey("");
+            setSaved(true);
+          });
+        }}
+      >
+        <label className="field">
+          Chave do Brave Search
+          <input
+            type="password"
+            autoComplete="off"
+            value={key}
+            placeholder={saved ? "Chave salva. Digite para substituir." : ""}
+            onChange={(e) => setKey(e.target.value)}
+          />
+        </label>
+        <button className="button" disabled={busy || !key.trim()}>Salvar chave</button>
+        {saved && (
+          <button
+            type="button"
+            className="button"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await api.removeSearchKey();
+                setSaved(false);
+              })
+            }
+          >
+            Excluir chave
+          </button>
+        )}
+      </form>
+      <ErrorNote message={error} />
+    </section>
   );
 }

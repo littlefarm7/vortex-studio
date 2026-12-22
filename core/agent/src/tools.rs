@@ -125,7 +125,7 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
     };
     let text = |description: &str| json!({ "type": "string", "description": description });
     let list = |description: &str| json!({ "type": "array", "items": { "type": "string" }, "description": description });
-    vec![
+    let mut specs = vec![
         ToolSpec {
             name: "list_files",
             description: "Lista o conteúdo de uma pasta do canal.",
@@ -266,7 +266,9 @@ A Skill é validada e testada, e só entra em uso se passar. Ao atualizar, envie
                 &["skill"],
             ),
         },
-    ]
+    ];
+    specs.extend(crate::editorial::specs());
+    specs
 }
 
 /// Descrição curta para a interface. Os dados vêm do modelo e podem faltar.
@@ -288,11 +290,14 @@ pub(crate) fn summary(call: &ToolCall) -> String {
         "read_skill_file" => format!("Ler {} da Skill {}", get("path"), get("skill")),
         "run_skill_script" => format!("Executar {} da Skill {}", get("script"), get("skill")),
         "save_skill" => format!("Salvar Skill {}", get("skill")),
+        _ if crate::editorial::summary(call).is_some() => {
+            crate::editorial::summary(call).unwrap_or_default()
+        }
         other => format!("Ferramenta desconhecida: {}", cut(other, 60)),
     }
 }
 
-fn parse<T: DeserializeOwned>(call: &ToolCall) -> Result<T, String> {
+pub(crate) fn parse<T: DeserializeOwned>(call: &ToolCall) -> Result<T, String> {
     serde_json::from_value(call.input.clone())
         .map_err(|e| format!("Argumentos inválidos para {}: {e}", call.name))
 }
@@ -301,7 +306,7 @@ fn text(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-const DENIED: &str = "O usuário não autorizou esta operação. Nada foi alterado.";
+pub(crate) const DENIED: &str = "O usuário não autorizou esta operação. Nada foi alterado.";
 
 impl Agent {
     /// O erro também volta ao modelo, que pode corrigir o pedido.
@@ -395,7 +400,10 @@ impl Agent {
                     .map_err(text)?;
                 Ok("Memória excluída.".into())
             }
-            other => Err(format!("A ferramenta {other} não existe.")),
+            other => match self.run_editorial_tool(channel_id, call, limit).await {
+                Some(result) => result,
+                None => Err(format!("A ferramenta {other} não existe.")),
+            },
         }
     }
 
@@ -702,7 +710,7 @@ impl Agent {
     }
 
     /// O histórico não pode impedir a operação que ele descreve.
-    fn record(&self, channel_id: &str, kind: &str, message: &str) {
+    pub(crate) fn record(&self, channel_id: &str, kind: &str, message: &str) {
         let _ = self.store().record_event(channel_id, kind, message);
     }
 }

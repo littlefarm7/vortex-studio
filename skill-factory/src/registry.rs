@@ -360,6 +360,40 @@ impl Skills {
         })
     }
 
+    /// Instala ou atualiza as Skills que vêm com o aplicativo. Se o usuário tiver
+    /// a própria versão em uso, ela é mantida e nada muda.
+    pub async fn install_builtin(&self) -> Result<()> {
+        for package in crate::builtin::packages()? {
+            let slug = package.manifest.id.clone();
+            let Some(skill) = self.find(None, &slug)? else {
+                self.create(None, package, Author::App, "Incluída no aplicativo", false)
+                    .await?;
+                continue;
+            };
+            let versions = self.store().list_skill_versions(&skill.id)?;
+            let customized = versions
+                .iter()
+                .any(|v| Some(v.number) == skill.active_version && v.author != Author::App);
+            let Some(latest) = versions.iter().find(|v| v.author == Author::App) else {
+                continue; // O usuário já tinha uma Skill com este identificador.
+            };
+            let mut installed = self.package(&skill.id, latest.number).unwrap_or_default();
+            installed.manifest.version = 0;
+            if customized || installed == package {
+                continue;
+            }
+            self.update(
+                &skill.id,
+                package,
+                Author::App,
+                "Atualizada com o aplicativo",
+                false,
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
     pub fn find(&self, channel_id: Option<&str>, slug: &str) -> Result<Option<Skill>> {
         Ok(self.store().find_skill(channel_id, slug)?)
     }

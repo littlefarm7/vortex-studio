@@ -113,6 +113,7 @@ pub async fn send_message(
         // Conexão própria: uma resposta longa não bloqueia o resto do aplicativo.
         Store::open(&database_path(&app)?)?,
         crate::skills::factory(&app)?,
+        crate::editorial::research()?,
         model,
         Arc::new(AskUser {
             pending: state.runs.pending.clone(),

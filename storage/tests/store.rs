@@ -253,7 +253,8 @@ fn phase_one_database_is_upgraded_without_losing_data() {
     rusqlite::Connection::open(&db)
         .unwrap()
         .execute_batch(
-            "DROP TABLE skill_events; DROP TABLE skill_versions; DROP TABLE skills;
+            "DROP TABLE script_versions; DROP TABLE scripts; DROP TABLE topics; DROP TABLE sources;
+             DROP TABLE skill_events; DROP TABLE skill_versions; DROP TABLE skills;
              DROP TABLE messages; DROP TABLE conversations; DROP TABLE memories;
              PRAGMA user_version = 1;",
         )
@@ -261,4 +262,50 @@ fn phase_one_database_is_upgraded_without_losing_data() {
     let store = Store::open(&db).unwrap();
     assert_eq!(store.get_channel(&ch.id).unwrap().identity.name, "Antigo");
     store.create_conversation(&ch.id, "Nova").unwrap();
+}
+
+#[test]
+fn sources_are_never_downgraded_and_stay_in_their_channel() {
+    let (tmp, mut store) = setup();
+    let a = store.create_channel(&identity("A"), tmp.path()).unwrap();
+    let b = store.create_channel(&identity("B"), tmp.path()).unwrap();
+    let new = |kind, title: &str, content: &str| NewSource {
+        url: "https://ex.org/a".into(),
+        title: title.into(),
+        kind,
+        content: content.into(),
+        ..Default::default()
+    };
+    let read = store
+        .save_source(&a.id, &new(SourceKind::Page, "Título", "texto lido"))
+        .unwrap();
+    let again = store
+        .save_source(&a.id, &new(SourceKind::Result, "Outro", "trecho"))
+        .unwrap();
+    assert_eq!((again.id, again.kind), (read.id, SourceKind::Page));
+    assert_eq!(store.source_content(&a.id, read.id).unwrap(), "texto lido");
+    assert!(store.source_content(&b.id, read.id).is_err());
+
+    let topic = TopicInput {
+        title: "Pauta".into(),
+        priority: 2,
+        sources: vec![read.id],
+        ..Default::default()
+    };
+    assert!(
+        store.save_topic(&b.id, None, &topic).is_err(),
+        "fonte de outro canal"
+    );
+    let saved = store.save_topic(&a.id, None, &topic).unwrap();
+    assert!(store
+        .save_topic(
+            &b.id,
+            Some(saved.id),
+            &TopicInput {
+                sources: vec![],
+                ..topic.clone()
+            }
+        )
+        .is_err());
+    assert!(store.list_topics(&b.id).unwrap().is_empty());
 }

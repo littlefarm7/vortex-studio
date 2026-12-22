@@ -5,6 +5,9 @@
 ```
 apps/desktop/            interface React + TypeScript
 apps/desktop/src-tauri/  ponte Tauri: comandos, log, janela
+intelligence/research/   busca na internet e leitura de páginas
+intelligence/editorial/  formato do roteiro, verificação e exportação
+skills/global/           Skills que vêm com o aplicativo
 skill-factory/           criação, validação e versões de Skills
 storage/                 SQLite, pastas dos canais, vídeos e histórico
 core/model-router/       um adaptador por provedor de IA
@@ -17,7 +20,7 @@ Pastas de módulos futuros são criadas quando o módulo existir. A interface s�
 ## Módulos previstos
 
 ```
-intelligence/        pesquisa, roteiro, análise de vídeo  fases 4 e 5
+intelligence/        análise de vídeo e controle de qualidade  fases 5 e 6
 production/          Remotion, FFmpeg e inspeção          fase 6
 ```
 
@@ -49,6 +52,14 @@ production/          Remotion, FFmpeg e inspeção          fase 6
 4. **Integridade.** A impressão digital é conferida a cada carregamento. Arquivo alterado por fora bloqueia a versão.
 5. **Níveis.** Globais ficam na pasta de dados do aplicativo; as do canal, em `Skills/` dentro dele. A do canal substitui a global de mesmo identificador.
 
+## Editorial
+
+1. **Fonte encontrada não é fonte lida.** Resultados de busca ficam como `result`; páginas abertas, como `page`. O roteiro só aceita um fato confirmado com ao menos uma `page`.
+2. **O modelo cita números, não endereços.** Cada fonte tem um número no banco. Uma fonte inexistente impede gravar.
+3. **Roteiro no banco, cópias em disco.** Cada gravação cria uma versão e atualiza `script.md` e `storyboard.json`. Uma edição manual nesses arquivos vai para `History/versions` antes da troca.
+4. **Contrato com a produção.** `storyboard.json` tem o campo `schema`. Mudança incompatível troca o número.
+5. **Rede.** A leitura recusa endereços do computador e da rede local, confere cada redirecionamento, limita a 5 MB e não executa scripts da página.
+
 ## Banco
 
 SQLite em modo WAL. As migrações ficam em `storage/src/db.rs`; `user_version` conta as aplicadas. Nunca edite uma migração publicada: acrescente outra. Um banco mais novo que o app é recusado.
@@ -68,5 +79,7 @@ SQLite em modo WAL. As migrações ficam em `storage/src/db.rs`; `user_version` 
 | Modelos locais pequenos erram chamadas de ferramenta e roteiros longos | Erros voltam ao modelo para correção; os limites de cada modelo estão no README |
 | Código gerado pelo agente roda no computador do usuário | Autorização por comando, limite de tempo e remoção de chaves do ambiente; ainda sem isolamento (ADR 0002) |
 | Baixar vídeos por link pode violar termos ou direitos autorais | Arquivo local é o caminho principal; link é opcional |
+| Entre a conferência do endereço e a conexão, o DNS pode mudar | Risco aceito: exige um site malicioso ativo e só expõe texto ao agente |
+| O GDELT e a Wikipédia podem mudar regras ou limites | Cada serviço fica isolado em uma função; o app respeita 5 s entre pedidos ao GDELT |
 | Remotion exige licença paga para algumas empresas | Conferir a licença antes da fase 6; FFmpeg e Motion Canvas são alternativas |
 | No macOS, apps abertos pelo Finder podem não enxergar programas do terminal | Pendente: permitir informar o caminho do programa |

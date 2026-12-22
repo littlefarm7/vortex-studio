@@ -1,0 +1,17 @@
+[package]
+name = "vortex-editorial"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Formato do roteiro em cenas, verificação de fontes e exportação."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+vortex-native-tools = { path = "../../core/native-tools" }
+vortex-storage = { path = "../../storage" }
+
+[dev-dependencies]
+tempfile.workspace = true

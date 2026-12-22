@@ -2,6 +2,7 @@
 
 mod agent;
 mod commands;
+mod editorial;
 mod models;
 mod skills;
 
@@ -28,6 +29,14 @@ pub fn run() {
                 .and_then(|path| Store::open(&path).map_err(Into::into));
             if let Err(e) = &store {
                 tracing::error!(code = e.code, "banco indisponível: {}", e.message);
+            }
+            if store.is_ok() {
+                let installed = skills::factory(app.handle()).and_then(|skills| {
+                    tauri::async_runtime::block_on(skills.install_builtin()).map_err(Into::into)
+                });
+                if let Err(e) = installed {
+                    tracing::error!(code = e.code, "Skills do aplicativo: {}", e.message);
+                }
             }
             app.manage(AppState {
                 store: Mutex::new(store),
@@ -69,6 +78,19 @@ pub fn run() {
             skills::set_skill_enabled,
             skills::copy_skill,
             skills::open_skill_folder,
+            editorial::web_search,
+            editorial::read_page,
+            editorial::list_sources,
+            editorial::source_content,
+            editorial::list_topics,
+            editorial::save_topic,
+            editorial::list_scripts,
+            editorial::get_script,
+            editorial::save_script,
+            editorial::create_script_video,
+            editorial::get_search_key,
+            editorial::save_search_key,
+            editorial::remove_search_key,
             agent::list_conversations,
             agent::list_messages,
             agent::list_memories,

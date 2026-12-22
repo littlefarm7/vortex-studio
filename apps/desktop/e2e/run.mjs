@@ -18,8 +18,11 @@ if (shots) mkdirSync(shots, { recursive: true });
 const home = mkdtempSync(join(tmpdir(), "vortex-e2e-"));
 const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: join(home, "AppData") };
 for (const k of Object.keys(env)) if (k.startsWith("XDG_") && k !== "XDG_RUNTIME_DIR") delete env[k];
+const startDriver = () => {
 const driver = spawn("tauri-driver", [], { env, stdio: "ignore" });
 driver.on("error", (e) => { console.error(`tauri-driver não iniciou: ${e.message}`); process.exit(1); });
+  return driver;
+};
 
 // Faz o papel do Ollama com respostas fixas: aqui se testa o aplicativo, não a IA.
 const requests = [];
@@ -30,6 +33,13 @@ const llm = createServer((req, res) => {
     const json = (v) => res.setHeader("content-type", "application/json").end(JSON.stringify(v));
     if (req.url === "/api/tags") return json({ models: [{ name: "modelo-teste" }] });
     if (req.url === "/api/ps") return json({ models: [{ name: "modelo-teste", context_length: 8192 }] });
+    if (req.url.startsWith("/news")) {
+      return json({ articles: [{ url: `http://127.0.0.1:${llmPort}/artigo`, title: "Gelo do Ártico recua", seendate: "20261220T000000Z", domain: "exemplo.org" }] });
+    }
+    if (req.url === "/artigo") {
+      const p = "<p>O gelo do Ártico recuou, segundo este texto fictício escrito para o teste automático do aplicativo. Nenhum dado aqui é real.</p>";
+      return res.setHeader("content-type", "text/html; charset=utf-8").end(`<html><head><title>Gelo do Ártico recua</title></head><body><article>${p.repeat(4)}</article></body></html>`);
+    }
     const { messages } = JSON.parse(body);
     requests.push(messages);
     const last = messages.at(-1);
@@ -45,7 +55,19 @@ const llm = createServer((req, res) => {
     if (last.role === "tool") {
       chunk({ content: "Tarefa encerrada." });
       chunk({}, "stop");
-    } else if (prompt.includes("Skill")) {
+    } else if (prompt.includes("cinco temas")) {
+      tool("save_topic", { title: "A corrida pelo Ártico", angle: "Quem ganha com o degelo", summary: "Resumo", priority: 1, sources: [1] });
+    } else if (prompt.includes("roteiro da pauta")) {
+      const scene = (section, narration, duration_seconds) => ({ section, narration, visual: "Mapa do Ártico", duration_seconds });
+      tool("save_script", {
+        title: "A corrida pelo Ártico", format: "9:16", target_seconds: 20, topic_id: 1, summary: "Quem ganha com o degelo?",
+        scenes: [
+          { ...scene("hook", "O gelo recuou, e uma rota apareceu.", 6), music: "Tensa", claims: [{ text: "O gelo recuou", status: "confirmed", sources: [1] }] },
+          scene("development", "Quem chegar primeiro controla a passagem.", 8),
+          scene("ending", "A disputa já começou.", 6),
+        ],
+      });
+    } else if (prompt.includes("Skill de contagem")) {
       tool("save_skill", {
         skill: "contagem", name: "Contagem", description: "Conta palavras.",
         instructions: "Execute scripts/conta.mjs com o texto.",
@@ -67,6 +89,9 @@ const llm = createServer((req, res) => {
   });
 });
 await new Promise((r) => llm.listen(0, "127.0.0.1", r));
+const llmPort = llm.address().port;
+env.VORTEX_TEST_WEB = `http://127.0.0.1:${llmPort}`;
+const driver = startDriver();
 const llmUrl = `http://127.0.0.1:${llm.address().port}`;
 
 const base = "http://127.0.0.1:4444";
@@ -256,6 +281,7 @@ try {
   await click(button("Biblioteca de Skills", '//nav[@aria-label="Principal"]'));
   await sees("Contagem");
 
+  assert.deepEqual((await invoke("list_skills", { channelId: null })).ok.map((s) => s.slug), ["channel-research", "contagem", "scriptwriting"]);
   const source = join(home, "importada");
   mkdirSync(source);
   writeFileSync(join(source, "SKILL.md"), "---\nname: Legendas\ndescription: Cria legendas curtas.\n---\nEscreva uma frase por legenda.");
@@ -263,6 +289,41 @@ try {
   console.log("ok: Skill criada pelo agente, testada, versionada, restaurada, copiada e importada");
 
   await click(button("Geopolítica Oculta", '//nav[@aria-label="Canais"]'));
+  await click(area("Pesquisa editorial"));
+  await type(field("Buscar"), "ártico");
+  await click(button("Buscar"));
+  await sees("vista em 2026-12-20");
+  await click('//button[@aria-label="Ler Gelo do Ártico recua"]');
+  await sees("Ler de novo");
+  await shot("16-pesquisa");
+  await click(button("Pedir temas ao assistente"));
+  await idle();
+  await click(area("Banco de pautas"));
+  await sees("Quem ganha com o degelo");
+  await click(button("Aprovar"));
+  await shot("17-pautas");
+  await click(button("Pedir roteiro ao assistente"));
+  await idle();
+  await click(area("Roteiros"));
+  await click('//button[@aria-label="Abrir A corrida pelo Ártico"]');
+  await sees("3 cenas, 0:20 de 0:20");
+  await sees("Fato confirmado");
+  await shot("18-roteiro");
+  await click('//button[@aria-label="Editar cena 3"]');
+  await type('//article[@id="cena-2"]//label[starts-with(normalize-space(),"Texto na tela")]//input', "Quem chega primeiro?");
+  await shot("19-editar-cena");
+  await click(button("Salvar nova versão"));
+  await sees("Nova versão salva");
+  await click(button("Criar vídeo"));
+  await sees("Vídeo criado em Projects/Video-003");
+  const board = JSON.parse(readFileSync(join(moved, "Projects/Video-003/storyboard.json"), "utf8"));
+  assert.equal(board.script_version, 2);
+  assert.equal(board.scenes[2].on_screen_text, "Quem chega primeiro?");
+  assert.equal(board.scenes[2].start_seconds, 14);
+  assert.equal(board.sources[0].kind, "page");
+  assert.ok(readFileSync(join(moved, "Projects/Video-003/script.md"), "utf8").includes("Confirmado: O gelo recuou [1]"));
+  assert.deepEqual((await invoke("list_scripts", { channelId: second.ok.id })).ok, []);
+  console.log("ok: busca, fonte lida, pauta, roteiro em cenas, edição e vídeo com storyboard");
   await click(area("Histórico"));
   await sees("Skill contagem: versão 1 restaurada");
   await sees("Agente criou Scripts/abertura.md");

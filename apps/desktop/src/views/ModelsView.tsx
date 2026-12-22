@@ -3,7 +3,7 @@ import { api, type AgentModel, type Provider } from "../api";
 import { ErrorNote, Page, useAction } from "../ui";
 
 const ABOUT: Record<Provider["kind"], string> = {
-  ollama: "Roda neste computador, sem custo por uso. O agente precisa de um modelo com suporte a ferramentas e de contexto de 8.192 tokens ou mais (variável OLLAMA_CONTEXT_LENGTH).",
+  ollama: "Roda neste computador, sem custo por uso. O agente precisa de um modelo com suporte a ferramentas e de contexto de 16.384 tokens ou mais (variável OLLAMA_CONTEXT_LENGTH).",
   "llama.cpp": "Roda neste computador, pelo llama-server. Abra o servidor com --jinja para permitir ferramentas.",
   anthropic: "Roda na nuvem, com cobrança por uso. Use uma chave de API do Claude Console; a assinatura do Claude não vale aqui.",
   "opencode-go": "Roda na nuvem, pela assinatura OpenCode Go. Use a chave de API da sua conta OpenCode. Integração ainda não testada com uma conta real.",

@@ -1,0 +1,13 @@
+{
+  "id": "scriptwriting",
+  "name": "Scriptwriting",
+  "description": "Escreve e revisa roteiros em cenas, com narração, visual, som e fontes. Use quando pedirem um roteiro, uma nova versão dele ou ajustes de ritmo e narrativa.",
+  "quality": [
+    "A primeira cena cria uma pergunta ou tensão específica, sem saudação.",
+    "Cada cena acrescenta algo novo e leva à seguinte.",
+    "A narração soa natural quando lida em voz alta.",
+    "O visual mostra o que a narração não diz, em vez de repeti-la.",
+    "Todo fato, número, data e citação tem uma afirmação registrada com fonte.",
+    "A soma das cenas fica perto da duração pedida."
+  ]
+}

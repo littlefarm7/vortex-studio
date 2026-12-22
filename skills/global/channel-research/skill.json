@@ -1,0 +1,11 @@
+{
+  "id": "channel-research",
+  "name": "Channel Research",
+  "description": "Pesquisa temas e acontecimentos para o canal e transforma os melhores em pautas com fontes. Use quando pedirem temas, ideias de vídeo, tendências ou pesquisa sobre um assunto.",
+  "quality": [
+    "Cada pauta tem um recorte próprio, e não só um assunto.",
+    "Cada pauta aponta fontes que foram lidas, não apenas encontradas.",
+    "Nenhuma pauta repete outra do banco.",
+    "O que é incerto está escrito como incerto."
+  ]
+}
