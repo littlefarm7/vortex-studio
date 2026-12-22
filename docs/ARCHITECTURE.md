@@ -6,6 +6,7 @@
 apps/desktop/            interface React + TypeScript
 apps/desktop/src-tauri/  ponte Tauri: comandos, log, janela
 production/engine/       plano, narração, renderização, inspeção e pacote
+production/narrator/     vozes de referência e script dos narradores (Python)
 production/remotion/     motor que desenha as camadas (TypeScript)
 intelligence/video-analysis/  medição de vídeos, transcrição e Blueprint
 intelligence/research/   busca na internet e leitura de páginas
@@ -73,7 +74,8 @@ A interface só fala com `src/api.ts`, que chama os comandos em `src-tauri/src/c
 5. **Só um vídeo aprovado vira final.** Os reprovados ficam em `renders/`, com o relatório.
 6. **Avisos do motor.** Ao desenhar, ele mede os textos e avisa o que não coube.
 7. **Mídia na janela.** Um servidor em 127.0.0.1, com endereço secreto por sessão, entrega só materiais e renderizações do canal.
-8. **Motor versionado.** A pasta instalada guarda a impressão digital dos arquivos. Uma versão nova do aplicativo pede nova instalação.
+8. **Narração local.** Kokoro e Qwen3-TTS rodam em um Python isolado, instalado a pedido (ADR 0004). A voz é escolhida por canal.
+9. **Motor versionado.** A pasta instalada guarda a impressão digital dos arquivos. Uma versão nova do aplicativo pede nova instalação.
 
 ## Banco
 

@@ -3,7 +3,7 @@
 ## Antes do primeiro vídeo
 
 1. Instale o [FFmpeg](https://ffmpeg.org/download.html) e o [Node.js](https://nodejs.org) 22 ou mais novo.
-2. Em **Configurações**, escolha a voz e clique em **Ouvir amostra**. No Linux, a voz do sistema exige o pacote `espeak-ng`.
+2. Em **Configurações**, instale um narrador, escolha a voz e clique em **Ouvir amostra**.
 3. Em **Produção**, instale o motor de vídeo e confirme a licença do Remotion.
 
 ## Do roteiro ao vídeo
@@ -33,8 +33,18 @@ A inspeção não avalia se o visual é bom. Para isso, assista ou peça ao assi
 
 ## Narração
 
-- **Voz do sistema:** pronta para usar, mas artificial.
-- **Piper:** mais natural. Instale com `pip install piper-tts`, baixe uma voz `.onnx` em português com o arquivo `.json` ao lado e escolha-a em Configurações. Confira a licença da voz.
+1. Em **Configurações**, seção Narração, instale o Kokoro ou o Qwen3-TTS.
+2. Escolha o narrador e a voz e clique em **Ouvir amostra**.
+3. Para um canal ter voz própria, abra **Identidade do canal** e escolha em **Voz do canal**.
+4. Na página do vídeo, use **Ouvir narração** em cada cena antes de renderizar.
+5. Se uma fala sair estranha, clique em **Refazer narração** e salve o plano. O botão só aparece com o Qwen: no Kokoro, a fala sai sempre igual, e a saída é mudar o texto no roteiro.
+
+As opções:
+
+- **Qwen3-TTS:** mais expressivo. Sem placa de vídeo NVIDIA, leva de 3 a 4 minutos por minuto de fala. O **Criador de vozes**, opcional, cria vozes a partir de uma descrição.
+- **Kokoro:** natural e rápido em qualquer computador.
+- **Voz do sistema:** robótica. No Linux, exige o pacote `espeak-ng`.
+- **Piper:** para quem já tem uma voz `.onnx`. Instale com `pip install piper-tts`, baixe uma voz `.onnx` em português com o arquivo `.json` ao lado e escolha-a em Configurações. Confira a licença da voz.
 - **Gravação:** adicione o áudio em **Assets** e escolha-o ao editar a cena.
 
 Só as cenas que mudaram são narradas de novo.

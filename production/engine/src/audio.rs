@@ -1,6 +1,11 @@
 //! Narração e mixagem.
 
-use crate::{fail, plan::PlanDoc, Progress, Result};
+use crate::{
+    fail,
+    narrator::{Component, Line, Narrator},
+    plan::PlanDoc,
+    Progress, Result,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -25,6 +30,10 @@ pub enum VoiceEngine {
     System,
     /// Piper, com um modelo de voz escolhido pelo usuário.
     Piper,
+    /// Kokoro: natural e rápido.
+    Kokoro,
+    /// Qwen3-TTS: o mais expressivo; mais lento sem placa de vídeo.
+    Qwen,
     /// Sem voz sintética: só gravações.
     None,
 }
@@ -33,8 +42,18 @@ pub enum VoiceEngine {
 #[serde(default)]
 pub struct Voice {
     pub engine: VoiceEngine,
-    /// Caminho do arquivo .onnx do Piper.
+    /// Arquivo .onnx do Piper, ou o identificador da voz do Kokoro ou do Qwen.
     pub model: String,
+}
+
+impl Voice {
+    fn natural(&self) -> Option<Component> {
+        match self.engine {
+            VoiceEngine::Kokoro => Some(Component::Kokoro),
+            VoiceEngine::Qwen => Some(Component::Qwen),
+            _ => None,
+        }
+    }
 }
 
 /// Fala pronta de uma cena.
@@ -45,54 +64,93 @@ pub(crate) struct Speech {
 }
 
 /// Fala de cada cena, na ordem. `None` se a cena não tem narração ou voz.
-/// Com `generate` falso, usa só o que já foi gerado.
+/// Sem `narrator`, usa só o que já foi gerado.
 pub(crate) async fn speeches(
     plan: &PlanDoc,
     channel_dir: &Path,
     audio_dir: &Path,
     voice: &Voice,
-    generate: bool,
+    narrator: Option<&Narrator>,
     progress: &Progress,
 ) -> Result<Vec<Option<Speech>>> {
     fs::create_dir_all(audio_dir)?;
-    let total = plan.scenes.len();
-    let mut out = Vec::with_capacity(total);
-    for (i, scene) in plan.scenes.iter().enumerate() {
+    let mut files = Vec::with_capacity(plan.scenes.len());
+    // Falas novas das vozes naturais, geradas juntas.
+    let mut lines: Vec<Line> = vec![];
+    let mut missing = vec![];
+    for scene in &plan.scenes {
         let recorded = scene.narration_file.as_ref().map(|f| channel_dir.join(f));
         let text = scene.narration.trim();
         if recorded.is_none() && (text.is_empty() || voice.engine == VoiceEngine::None) {
-            out.push(None);
+            files.push(None);
             continue;
         }
-        // O nome muda com o texto e a voz: só o que mudou é gerado de novo.
+        // O nome muda com o texto, a voz e a tentativa: só o que mudou é gerado de novo.
         let source = match &recorded {
             Some(path) => {
                 let modified = fs::metadata(path)?.modified().ok();
                 format!("{}|{modified:?}", path.display())
             }
+            None if scene.narration_take > 0 => format!(
+                "{text}|{:?}|{}|{}",
+                voice.engine, voice.model, scene.narration_take
+            ),
             None => format!("{text}|{:?}|{}", voice.engine, voice.model),
         };
         let digest = Sha256::digest(source.as_bytes());
         let id: String = digest[..6].iter().map(|b| format!("{b:02x}")).collect();
         let file = audio_dir.join(format!("scene-{:03}-{id}.wav", scene.number));
         if !file.is_file() {
-            if !generate {
-                out.push(None);
+            if narrator.is_none() {
+                files.push(None);
                 continue;
             }
-            progress(
-                &format!("Preparando a narração da cena {} de {total}", i + 1),
-                None,
-            );
-            let tmp = tempfile::TempDir::new()?;
-            let raw = match &recorded {
-                Some(path) => path.clone(),
-                None => synthesize(text, voice, tmp.path()).await?,
-            };
-            clean(&raw, &file).await?;
+            let raw = file.with_extension("bruto.wav");
+            if recorded.is_none() && voice.natural().is_some() && !raw.is_file() {
+                lines.push(Line {
+                    text: text.into(),
+                    output: raw.clone(),
+                    take: scene.narration_take,
+                });
+            }
+            missing.push((files.len(), recorded, raw));
         }
-        let seconds = duration(&file).await?;
-        out.push(Some(Speech { file, seconds }));
+        files.push(Some(file));
+    }
+
+    if let (Some(narrator), Some(component)) = (narrator, voice.natural()) {
+        // Uma parada no meio não perde as falas prontas: cada uma já é um arquivo.
+        narrator
+            .speak(component, &voice.model, &lines, progress)
+            .await?;
+    }
+    let total = missing.len();
+    for (i, (index, recorded, raw)) in missing.into_iter().enumerate() {
+        progress(&format!("Preparando a narração {} de {total}", i + 1), None);
+        let Some(file) = &files[index] else { continue };
+        if let Some(path) = recorded {
+            clean(&path, file).await?;
+        } else if voice.natural().is_some() {
+            let cleaned = clean(&raw, file).await;
+            // Também em caso de erro: uma fala ruim não pode ser reaproveitada.
+            let _ = fs::remove_file(&raw);
+            cleaned?;
+        } else {
+            let tmp = tempfile::TempDir::new()?;
+            let text = plan.scenes[index].narration.trim();
+            clean(&synthesize(text, voice, tmp.path()).await?, file).await?;
+        }
+    }
+
+    let mut out = Vec::with_capacity(files.len());
+    for file in files {
+        out.push(match file {
+            Some(file) => Some(Speech {
+                seconds: duration(&file).await?,
+                file,
+            }),
+            None => None,
+        });
     }
     Ok(out)
 }
@@ -103,13 +161,32 @@ pub(crate) fn scene_seconds(planned: f64, speech: Option<&Speech>) -> f64 {
 }
 
 /// Gera uma frase de amostra e devolve o WAV.
-pub async fn speak_sample(voice: &Voice) -> Result<Vec<u8>> {
+pub async fn speak_sample(
+    voice: &Voice,
+    narrator: &Narrator,
+    progress: &Progress,
+) -> Result<Vec<u8>> {
     if voice.engine == VoiceEngine::None {
         return fail("invalid", "Escolha uma voz para ouvir a amostra.");
     }
     let tmp = tempfile::TempDir::new()?;
     let text = "Esta é a voz que vai narrar os seus vídeos.";
-    let raw = synthesize(text, voice, tmp.path()).await?;
+    let raw = match voice.natural() {
+        Some(component) => {
+            let line = Line {
+                text: text.into(),
+                output: tmp.path().join("fala.wav"),
+                take: 0,
+            };
+            let lines = [line];
+            narrator
+                .speak(component, &voice.model, &lines, progress)
+                .await?;
+            let [line] = lines;
+            line.output
+        }
+        None => synthesize(text, voice, tmp.path()).await?,
+    };
     let file = tmp.path().join("amostra.wav");
     clean(&raw, &file).await?;
     Ok(fs::read(file)?)

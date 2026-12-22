@@ -62,7 +62,7 @@ O que falta para considerar a versão 0.1 aprovada:
 ## Pendências da fase 6
 
 - **Navegador do Remotion:** a instalação foi testada com um navegador já existente. O download automático não foi testado.
-- **Vozes:** a do Linux (eSpeak NG) foi testada. Windows (SAPI), macOS (say) e Piper seguem a documentação, sem teste.
+- **Vozes:** Kokoro, Qwen3-TTS, criador de vozes e eSpeak NG foram testados no Linux, sem placa de vídeo. Faltam placa NVIDIA, Windows, macOS e Piper.
 - **Legendas:** o tempo é proporcional ao tamanho do texto. Pode adiantar ou atrasar alguns décimos de segundo.
 - **Edição visual das camadas:** é feita em JSON. Falta um editor com controles.
 - **Geração de imagens por IA:** não há integração. O usuário adiciona as imagens em Assets.

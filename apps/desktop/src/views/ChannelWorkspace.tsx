@@ -8,6 +8,7 @@ import { IdentityFields } from "./IdentityFields";
 import { AssetsView } from "./AssetsView";
 import { AnalysisView } from "./AnalysisView";
 import { MoldView } from "./MoldView";
+import { ChannelVoice } from "./VoiceSettings";
 import { ProductionArea } from "./ProductionArea";
 import { ReferencesView } from "./ReferencesView";
 import { ResearchView } from "./ResearchView";
@@ -234,6 +235,7 @@ function IdentityArea({ channel, onChanged, draft, onDraft }: AreaProps & {
           </span>
         </div>
       </form>
+      <ChannelVoice channel={channel} />
       <MemorySection channel={channel} />
     </Page>
   );

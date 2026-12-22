@@ -369,6 +369,7 @@ async fn produces_a_real_video() {
         format,
         lines: 540,
         voice,
+        narrator: Narrator::new(f.tmp.path().join("narrator")),
     };
     let voice = Voice::default();
     let first = render(

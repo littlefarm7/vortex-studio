@@ -279,6 +279,14 @@ function Scenes({ channel, project, plan, unsaved, assets, canDraw, readOnly, on
   const [images, setImages] = useState<Record<number, string>>({});
   const [findings, setFindings] = useState<Finding[]>([]);
   const [editing, setEditing] = useState<number | null>(null);
+  // Só o Qwen varia a interpretação do mesmo texto.
+  const [varies, setVaries] = useState(false);
+  useEffect(() => {
+    void (async () => {
+      const voice = (await api.getVoice(channel.id)) ?? (await api.getVoice(null));
+      setVaries(voice?.engine === "qwen");
+    })().catch(() => setVaries(false));
+  }, [channel.id]);
   const { busy, error, run } = useAction();
   const draw = (scenes: number[]) =>
     run(async () => {
@@ -319,6 +327,16 @@ function Scenes({ channel, project, plan, unsaved, assets, canDraw, readOnly, on
               </div>
               <div className="row-main">
                 <p>{scene.narration || <span className="muted">Sem narração</span>}</p>
+                {scene.narration && (
+                  <Narration
+                    channel={channel}
+                    project={project}
+                    scene={scene}
+                    plan={unsaved ?? (readOnly ? plan : null)}
+                    full={plan}
+                    onScene={readOnly || !varies ? undefined : (s) => onScene(i, s)}
+                  />
+                )}
                 {scene.narration_file && <span className="path">Gravação: {scene.narration_file}</span>}
                 <ul className="bullets muted">{scene.layers.map((l, n) => <li key={n}>{describe(l)}</li>)}</ul>
               </div>
@@ -327,6 +345,47 @@ function Scenes({ channel, project, plan, unsaved, assets, canDraw, readOnly, on
           </article>
         ))}
       </div>
+    </>
+  );
+}
+
+function Narration({ channel, project, scene, plan, full, onScene }: {
+  channel: Channel;
+  project: Project;
+  scene: PlanScene;
+  plan: PlanDoc | null;
+  full: PlanDoc;
+  onScene?: (scene: PlanScene) => void;
+}) {
+  const [sound, setSound] = useState("");
+  const [step, setStep] = useState("");
+  const { busy, error, run } = useAction();
+  useEffect(() => setSound(""), [scene.narration, scene.narration_file, scene.narration_take]);
+  const speak = (content: PlanDoc | null) =>
+    run(async () => {
+      setStep("Preparando a voz");
+      setSound(await api.speakScene(channel.id, project.id, content, scene.number, (s) => setStep(s.step)));
+    });
+  const again = async () => {
+    const next = { ...scene, narration_take: (scene.narration_take ?? 0) + 1 };
+    onScene?.(next);
+    await speak({ ...full, scenes: full.scenes.map((s) => (s.number === scene.number ? next : s)) });
+  };
+  return (
+    <>
+      <div className="actions">
+        <button className="button" disabled={busy} aria-label={`Ouvir narração da cena ${scene.number}`} onClick={() => speak(plan)}>
+          Ouvir narração
+        </button>
+        {onScene && !scene.narration_file && (
+          <button className="button" disabled={busy} aria-label={`Refazer narração da cena ${scene.number}`} onClick={again}>
+            Refazer narração
+          </button>
+        )}
+      </div>
+      {busy && <p className="muted" role="status">{step}…</p>}
+      {sound && <audio controls autoPlay src={sound} />}
+      <ErrorNote message={error} />
     </>
   );
 }

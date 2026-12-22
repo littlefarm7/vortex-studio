@@ -6,8 +6,8 @@ use serde_json::{json, Value};
 use std::{fmt::Write, sync::Arc};
 use vortex_model_router::{ToolCall, ToolSpec};
 use vortex_production::{
-    self as production, Chapter, Engine, Layer, Level, Music, PlanDoc, RenderOptions, SoundEffect,
-    Transition, Voice,
+    self as production, Chapter, Engine, Layer, Level, Music, Narrator, PlanDoc, RenderOptions,
+    SoundEffect, Transition, Voice,
 };
 use vortex_storage::{Author, Format, Project};
 
@@ -17,6 +17,7 @@ const MAX_IMAGES: usize = 4;
 pub struct Studio {
     pub engine: Engine,
     pub voice: Voice,
+    pub narrator: Narrator,
 }
 
 #[derive(Deserialize)]
@@ -414,6 +415,7 @@ impl Agent {
             format: args.format,
             lines: 1080,
             voice: studio.voice.clone(),
+            narrator: studio.narrator.clone(),
         };
         let render = production::render(
             &self.store,

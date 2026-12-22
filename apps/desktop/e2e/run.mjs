@@ -402,6 +402,23 @@ try {
     await click('//button[@aria-label="Desenhar cena 1"]');
     await until("cena desenhada", () => js("return document.querySelector('.shot-image img')?.naturalWidth > 0"), 60_000);
     await shot("22-producao");
+    // Voz do canal: a natural, se houver um narrador instalado.
+    if (process.env.VORTEX_NARRATOR_DIR) {
+      const engine = process.env.E2E_VOICE ?? "kokoro";
+      await click(area("Identidade do canal"));
+      await click(`//section[@aria-label="Voz do canal"]//option[@value="${engine}"]`);
+      await until("voz do canal gravada", async () => (await invoke("get_voice", { channelId: ch.id })).ok?.engine === engine);
+      assert.equal((await invoke("get_voice", { channelId: second.ok.id })).ok, null, "a voz não vale para outro canal");
+      await js("document.querySelector('[aria-label=\"Voz do canal\"]').scrollIntoView({ block: 'center' })");
+      await shot("25-voz-do-canal");
+      await click(area("Produção"));
+      await click('//button[@aria-label="Produzir A corrida pelo Ártico"]');
+      await click('//button[@aria-label="Ouvir narração da cena 1"]');
+      const heard = () => js("return document.querySelector('.scene audio')?.duration || 0");
+      await until("narração da cena", async () => (await heard()) > 1, 90_000);
+      await shot("26-ouvir-narracao");
+      console.log("ok: voz natural do canal, com amostra da cena");
+    }
     await click('//option[@value="540"]');
     await click(button("Renderizar vídeo"));
     await until("vídeo aprovado", async () => {

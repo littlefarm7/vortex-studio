@@ -23,6 +23,7 @@ Aplicativo desktop para gerenciar canais de conteúdo, estudar referências, esc
 - Estudar vídeos de referência: cortes, ritmo, cores, movimento e som, medidos com FFmpeg.
 - Video Blueprint com versões, molde do canal e geração de uma Skill de produção.
 - Produzir o vídeo do roteiro: mapas, gráficos, textos, imagens, narração, legendas, trilha e efeitos, em 16:9 e 9:16, até 4K.
+- Narração com voz natural gerada no computador (Qwen3-TTS ou Kokoro), com uma voz por canal.
 - Inspeção automática do resultado, player no aplicativo e exportação.
 - Título, descrição, tags, capítulos e thumbnail.
 - Histórico por canal, registros de execução e detecção de programas instalados.
@@ -73,6 +74,7 @@ Modelos muito pequenos funcionam, mas erram nomes e instruções com frequência
 | Banco, pastas e ferramentas | `cargo test --workspace` | raiz (rode `npm run build` em `apps/desktop` antes) |
 | Análise de vídeo | `cargo test -p vortex-video-analysis` (exige FFmpeg) | raiz |
 | Renderização real | `cargo test -p vortex-production --test production -- --ignored` (instala o motor; exige Node.js e uma voz do sistema) | raiz |
+| Vozes naturais | `cargo test -p vortex-production --test narrator -- --ignored` (baixa alguns GB) | raiz |
 | Motor de vídeo | `npm install && npm run typecheck` | `production/remotion` |
 | Skills | `cargo test -p vortex-skill-factory` (exige Python e Node.js) | raiz |
 | Agente com um modelo local real | `VORTEX_LIVE_MODEL=nome cargo test -p vortex-agent --test live -- --ignored` | raiz, com o Ollama aberto |
@@ -82,7 +84,7 @@ Modelos muito pequenos funcionam, mas erram nomes e instruções com frequência
 
 O teste ponta a ponta exige `cargo install tauri-driver` e o driver do WebView (no Linux, o pacote `webkit2gtk-driver`). O macOS não é suportado pelo tauri-driver.
 
-Para incluir a renderização no teste ponta a ponta, defina `VORTEX_ENGINE_DIR` com a pasta de um motor já instalado e, se quiser, `VORTEX_BROWSER` com um Chrome Headless Shell.
+Para incluir a renderização no teste ponta a ponta, defina `VORTEX_ENGINE_DIR` com a pasta de um motor já instalado e, se quiser, `VORTEX_BROWSER` com um Chrome Headless Shell. Com `VORTEX_NARRATOR_DIR`, o teste usa também um narrador natural já instalado; `E2E_VOICE` escolhe `kokoro` ou `qwen`.
 
 ## Licença do Remotion
 
@@ -99,3 +101,4 @@ O aplicativo não distribui o Remotion: ele é baixado pelo usuário. O uso é g
 - [Decisão: reuso do OpenCode](docs/adr/0001-opencode.md)
 - [Decisão: permissões do agente](docs/adr/0002-permissoes.md)
 - [Decisão: vídeo por camadas, com Remotion](docs/adr/0003-producao.md)
+- [Decisão: narração natural](docs/adr/0004-narracao.md)

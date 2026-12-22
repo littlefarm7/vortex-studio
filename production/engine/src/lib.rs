@@ -8,6 +8,7 @@ mod assets;
 mod audio;
 mod engine;
 mod inspect;
+mod narrator;
 mod package;
 mod plan;
 mod render;
@@ -16,6 +17,7 @@ pub use assets::{import as import_assets, list as list_assets, Asset, AssetKind}
 pub use audio::{speak_sample, Voice, VoiceEngine};
 pub use engine::{Engine, EngineStatus};
 pub use inspect::{Finding, Level};
+pub use narrator::{Component, Narrator, NarratorStatus, NarratorVoice};
 pub use package::{
     export, load_package, render_thumbnail, save_package, Chapter, PackageDoc, Thumbnail,
 };
@@ -23,7 +25,7 @@ pub use plan::{
     check, load_or_create, load_version, refresh, save, Layer, LayerKind, Music, PlanDoc,
     PlanScene, SoundEffect, Style, Transition,
 };
-pub use render::{preview, render, sample_frames, RenderOptions};
+pub use render::{narrate, preview, render, sample_frames, RenderOptions};
 
 use vortex_editorial::EditorialError;
 use vortex_storage::StorageError;

@@ -284,6 +284,7 @@ fn cover_plan(plan: &PlanDoc, doc: &PackageDoc) -> PlanDoc {
             duration_seconds: 4.0,
             narration: String::new(),
             narration_file: None,
+            narration_take: 0,
             transition: Default::default(),
             layers: doc.thumbnail.layers.clone(),
             sound_effects: vec![],

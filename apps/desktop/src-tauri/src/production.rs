@@ -11,8 +11,8 @@ use std::{path::PathBuf, sync::Arc};
 use tauri::{ipc::Channel, AppHandle, Manager, State};
 use vortex_agent::Studio;
 use vortex_production::{
-    self as production, Asset, Engine, EngineStatus, Finding, PackageDoc, PlanDoc, ProductionError,
-    Progress, RenderOptions, Voice,
+    self as production, Asset, Component, Engine, EngineStatus, Finding, Narrator, NarratorStatus,
+    NarratorVoice, PackageDoc, PlanDoc, ProductionError, Progress, RenderOptions, Voice,
 };
 use vortex_storage::{Author, DocKind, DocVersion, Format, Render, Store};
 
@@ -41,17 +41,43 @@ fn engine(app: &AppHandle) -> CmdResult<Engine> {
     Ok(Engine::new(dir.join("engine"), None))
 }
 
-fn voice(store: &Store) -> CmdResult<Voice> {
-    Ok(store
-        .setting(VOICE)?
-        .and_then(|json| serde_json::from_str(&json).ok())
-        .unwrap_or_default())
+fn narrator(app: &AppHandle) -> CmdResult<Narrator> {
+    #[cfg(debug_assertions)]
+    if let Some(dir) = std::env::var_os("VORTEX_NARRATOR_DIR") {
+        return Ok(Narrator::new(dir.into()));
+    }
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| internal(format!("Pasta de dados do aplicativo indisponível: {e}")))?;
+    Ok(Narrator::new(dir.join("narrator")))
 }
 
-pub(crate) fn studio(app: &AppHandle, state: &AppState) -> CmdResult<Studio> {
+/// Voz geral ou, com `channel`, a que o canal definiu.
+fn stored_voice(store: &Store, channel: Option<&str>) -> CmdResult<Option<Voice>> {
+    let key = voice_key(channel);
+    Ok(store
+        .setting(&key)?
+        .and_then(|json| serde_json::from_str(&json).ok()))
+}
+
+fn voice_key(channel: Option<&str>) -> String {
+    channel.map_or(VOICE.into(), |id| format!("{VOICE}:{id}"))
+}
+
+/// A voz do canal ou, se ele não tiver uma, a geral.
+fn voice(store: &Store, channel: &str) -> CmdResult<Voice> {
+    Ok(match stored_voice(store, Some(channel))? {
+        Some(voice) => voice,
+        None => stored_voice(store, None)?.unwrap_or_default(),
+    })
+}
+
+pub(crate) fn studio(app: &AppHandle, state: &AppState, channel: &str) -> CmdResult<Studio> {
     Ok(Studio {
         engine: engine(app)?,
-        voice: with_store(state, "voice", |s| voice(s))?,
+        voice: with_store(state, "voice", |s| voice(s, channel))?,
+        narrator: narrator(app)?,
     })
 }
 
@@ -97,26 +123,123 @@ pub async fn install_engine(
     state.jobs.run("engine", engine.install(&progress)).await
 }
 
+/// Nulo se o canal usa a voz geral. Sem canal, devolve a geral.
 #[tauri::command(async)]
-pub fn get_voice(state: State<AppState>) -> CmdResult<Voice> {
-    with_store(&state, "get_voice", |s| voice(s))
+pub fn get_voice(state: State<AppState>, channel_id: Option<String>) -> CmdResult<Option<Voice>> {
+    with_store(&state, "get_voice", |s| {
+        let saved = stored_voice(s, channel_id.as_deref())?;
+        Ok(match channel_id {
+            Some(_) => saved,
+            None => Some(saved.unwrap_or_default()),
+        })
+    })
 }
 
 #[tauri::command(async)]
-pub fn set_voice(state: State<AppState>, voice: Voice) -> CmdResult<()> {
-    let json = serde_json::to_string(&voice).map_err(|e| internal(e.to_string()))?;
+pub fn set_voice(
+    state: State<AppState>,
+    channel_id: Option<String>,
+    voice: Option<Voice>,
+) -> CmdResult<()> {
+    let json = voice
+        .map(|v| serde_json::to_string(&v))
+        .transpose()
+        .map_err(|e| internal(e.to_string()))?;
     with_store(&state, "set_voice", |s| {
-        Ok(s.set_setting(VOICE, Some(&json))?)
+        if let Some(id) = &channel_id {
+            s.channel_dir(id)?;
+        }
+        Ok(s.set_setting(&voice_key(channel_id.as_deref()), json.as_deref())?)
     })
 }
 
 /// Áudio de amostra, como endereço `data:`.
 #[tauri::command]
-pub async fn speak_sample(voice: Voice) -> CmdResult<String> {
+pub async fn speak_sample(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    voice: Voice,
+    on_step: Channel<Step>,
+) -> CmdResult<String> {
+    let narrator = narrator(&app)?;
+    let progress = reporter(on_step);
+    let job = production::speak_sample(&voice, &narrator, &progress);
+    Ok(data_url("audio/wav", &state.jobs.run("voice", job).await?))
+}
+
+/// Gera a fala de uma cena, para ouvir antes de renderizar.
+#[tauri::command]
+pub async fn speak_scene(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    channel_id: String,
+    project_id: String,
+    plan: Option<PlanDoc>,
+    scene: u32,
+    on_step: Channel<Step>,
+) -> CmdResult<String> {
+    let studio = studio(&app, &state, &channel_id)?;
+    let store = own_store(&app)?;
+    let progress = reporter(on_step);
+    let job = production::narrate(
+        &store,
+        &studio.narrator,
+        &channel_id,
+        &project_id,
+        plan,
+        scene,
+        &studio.voice,
+        &progress,
+    );
+    // O mesmo nome da renderização: as duas gravam na mesma pasta de áudio.
     Ok(data_url(
         "audio/wav",
-        &production::speak_sample(&voice).await?,
+        &state.jobs.run(&project_id, job).await?,
     ))
+}
+
+#[tauri::command(async)]
+pub fn narrator_status(app: AppHandle) -> CmdResult<NarratorStatus> {
+    Ok(narrator(&app)?.status())
+}
+
+#[tauri::command]
+pub async fn install_narrator(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    component: Component,
+    on_step: Channel<Step>,
+) -> CmdResult<()> {
+    let narrator = narrator(&app)?;
+    let progress = reporter(on_step);
+    state
+        .jobs
+        .run("narrator", narrator.install(component, &progress))
+        .await
+}
+
+#[tauri::command(async)]
+pub fn uninstall_narrator(app: AppHandle, component: Component) -> CmdResult<()> {
+    Ok(narrator(&app)?.uninstall(component)?)
+}
+
+#[tauri::command]
+pub async fn create_voice(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    description: String,
+    on_step: Channel<Step>,
+) -> CmdResult<NarratorVoice> {
+    let narrator = narrator(&app)?;
+    let progress = reporter(on_step);
+    let job = narrator.create_voice(&name, &description, &progress);
+    state.jobs.run("narrator", job).await
+}
+
+#[tauri::command(async)]
+pub fn delete_voice(app: AppHandle, id: String) -> CmdResult<()> {
+    Ok(narrator(&app)?.delete_voice(&id)?)
 }
 
 #[tauri::command(async)]
@@ -220,7 +343,7 @@ pub async fn preview_scenes(
     scenes: Vec<u32>,
     format: Option<Format>,
 ) -> CmdResult<Drawn> {
-    let studio = studio(&app, &state)?;
+    let studio = studio(&app, &state, &channel_id)?;
     let store = own_store(&app)?;
     let job = production::preview(
         &store,
@@ -255,12 +378,13 @@ pub async fn render_video(
     lines: u32,
     on_step: Channel<Step>,
 ) -> CmdResult<Render> {
-    let studio = studio(&app, &state)?;
+    let studio = studio(&app, &state, &channel_id)?;
     let store = own_store(&app)?;
     let options = RenderOptions {
         format: Some(format),
         lines,
         voice: studio.voice,
+        narrator: studio.narrator,
     };
     let progress = reporter(on_step);
     let job = production::render(

@@ -378,7 +378,7 @@ const production = (over: Partial<ProductionView> = {}): ProductionView => ({
   plan: {
     schema: "vortex.production/1", title: "Ártico", format: "16:9", script_version: 1, captions: true, music: null,
     style: { background: "#000000", text: "#ffffff", accent: "#ff0000" },
-    scenes: [{ number: 1, duration_seconds: 5, narration: "O gelo recuou.", narration_file: null, transition: "cut", layers: [{ type: "fill" }], sound_effects: [] }],
+    scenes: [{ number: 1, duration_seconds: 5, narration: "O gelo recuou.", narration_file: null, narration_take: 0, transition: "cut", layers: [{ type: "fill" }], sound_effects: [] }],
   },
   ...over,
 });
@@ -440,4 +440,55 @@ test("vídeo reprovado mostra os problemas, e JSON inválido não é salvo", asy
   expect(screen.getByRole("alert")).toHaveTextContent("JSON incompleto ou inválido");
   await user.click(screen.getByRole("button", { name: "Salvar plano" }));
   expect(saved.scenes[0].layers.map((l: { type: string }) => l.type)).toEqual(["fill", "text"]);
+});
+
+test("instalar um narrador, escolher a voz do canal e refazer a fala de uma cena", async () => {
+  const status = { kokoro: false, qwen: false, designer: false, voices: [
+    { id: "documentario", name: "Documentário, masculina", engine: "qwen", custom: false },
+    { id: "pm_alex", name: "Alex, masculina", engine: "kokoro", custom: false },
+  ] };
+  const saved: Record<string, unknown>[] = [];
+  let spoken: any = null;
+  backend([channel()], {
+    narrator_status: () => ({ ...status }),
+    get_settings: () => ({ storage_root: "/d", database: "/d/db", logs: null, version: "0.1.0" }),
+    get_voice: (args) => saved.findLast((s) => s.channelId === args.channelId)?.voice ?? (args.channelId ? null : { engine: "system", model: "" }),
+    set_voice: (args) => void saved.push({ channelId: args.channelId, voice: args.voice }),
+    install_narrator: (args) => {
+      expect(args.component).toBe("qwen");
+      status.qwen = true;
+    },
+    get_production: () => production(),
+    get_package: () => pack,
+    speak_scene: (args) => ((spoken = args), "data:audio/wav;base64,"),
+  }, [project]);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Configurações" }));
+  expect(await screen.findByRole("button", { name: "Instalar Criador de vozes" })).toBeDisabled();
+  await user.selectOptions(await screen.findByLabelText("Narrador"), "qwen");
+  expect(saved.at(-1)).toEqual({ channelId: null, voice: { engine: "qwen", model: "documentario" } });
+  expect(screen.getByRole("button", { name: "Ouvir amostra" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Instalar Qwen3-TTS" }));
+  await vi.waitFor(() => expect(screen.getByRole("button", { name: "Ouvir amostra" })).toBeEnabled());
+
+  await user.click(screen.getByRole("button", { name: "Geopolítica Oculta" }));
+  await user.click(areaNav(/^Identidade/));
+  await user.selectOptions(await screen.findByLabelText("Narrador"), "kokoro");
+  expect(saved.at(-1)).toEqual({ channelId: "c1", voice: { engine: "kokoro", model: "pm_alex" } });
+
+  await user.click(areaNav(/^Produção/));
+  await user.click(await screen.findByRole("button", { name: "Produzir Ártico" }));
+  // O Kokoro fala sempre igual: não há o que refazer.
+  await user.click(await screen.findByRole("button", { name: "Ouvir narração da cena 1" }));
+  expect(spoken.plan).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Refazer/ })).not.toBeInTheDocument();
+  await user.click(areaNav(/^Identidade/));
+  await user.selectOptions(await screen.findByLabelText("Narrador"), "");
+  expect(saved.at(-1)).toEqual({ channelId: "c1", voice: null });
+  await user.click(areaNav(/^Produção/));
+  await user.click(await screen.findByRole("button", { name: "Produzir Ártico" }));
+  await user.click(await screen.findByRole("button", { name: "Refazer narração da cena 1" }));
+  expect(spoken.plan.scenes[0].narration_take).toBe(1);
+  expect(screen.getByRole("button", { name: "Salvar plano" })).toBeEnabled();
 });

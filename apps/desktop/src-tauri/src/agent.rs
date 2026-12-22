@@ -133,7 +133,7 @@ pub async fn send_message(
         }),
     )
     .with_vision(vision)
-    .with_studio(crate::production::studio(&app, &state)?);
+    .with_studio(crate::production::studio(&app, &state, &channel_id)?);
     tracing::info!(
         channel = channel_id,
         provider = choice.provider.id(),

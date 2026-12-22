@@ -345,6 +345,7 @@ export interface PlanScene {
   duration_seconds: number;
   narration: string;
   narration_file: string | null;
+  narration_take: number;
   transition: "cut" | "fade" | "wipe" | "slide";
   layers: Layer[];
   sound_effects: SoundEffect[];
@@ -401,8 +402,24 @@ export interface PackageDoc {
 export type EngineStatus = "ready" | "not_installed" | "missing_node";
 
 export interface Voice {
-  engine: "system" | "piper" | "none";
+  engine: "qwen" | "kokoro" | "system" | "piper" | "none";
   model: string;
+}
+
+export type NarratorComponent = "kokoro" | "qwen" | "designer";
+
+export interface NarratorVoice {
+  id: string;
+  name: string;
+  engine: "kokoro" | "qwen";
+  custom: boolean;
+}
+
+export interface NarratorStatus {
+  kokoro: boolean;
+  qwen: boolean;
+  designer: boolean;
+  voices: NarratorVoice[];
 }
 
 export interface Step {
@@ -424,6 +441,12 @@ export type AgentEvent =
   | { type: "permission_needed"; id: string; title: string; detail: string }
   | { type: "tool_finished"; id: string; ok: boolean; output: string }
   | { type: "notice"; text: string };
+
+function steps(onStep: (s: Step) => void) {
+  const channel = new IpcChannel<Step>();
+  channel.onmessage = onStep;
+  return channel;
+}
 
 export const api = {
   listChannels: () => invoke<Channel[]>("list_channels"),
@@ -519,9 +542,19 @@ export const api = {
     channel.onmessage = onStep;
     return invoke<void>("install_engine", { license, onStep: channel });
   },
-  getVoice: () => invoke<Voice>("get_voice"),
-  setVoice: (voice: Voice) => invoke<void>("set_voice", { voice }),
-  speakSample: (voice: Voice) => invoke<string>("speak_sample", { voice }),
+  getVoice: (channelId: string | null) => invoke<Voice | null>("get_voice", { channelId }),
+  setVoice: (channelId: string | null, voice: Voice | null) => invoke<void>("set_voice", { channelId, voice }),
+  speakSample: (voice: Voice, onStep: (s: Step) => void) =>
+    invoke<string>("speak_sample", { voice, onStep: steps(onStep) }),
+  speakScene: (channelId: string, projectId: string, plan: PlanDoc | null, scene: number, onStep: (s: Step) => void) =>
+    invoke<string>("speak_scene", { channelId, projectId, plan, scene, onStep: steps(onStep) }),
+  narratorStatus: () => invoke<NarratorStatus>("narrator_status"),
+  installNarrator: (component: NarratorComponent, onStep: (s: Step) => void) =>
+    invoke<void>("install_narrator", { component, onStep: steps(onStep) }),
+  uninstallNarrator: (component: NarratorComponent) => invoke<void>("uninstall_narrator", { component }),
+  createVoice: (name: string, description: string, onStep: (s: Step) => void) =>
+    invoke<NarratorVoice>("create_voice", { name, description, onStep: steps(onStep) }),
+  deleteVoice: (id: string) => invoke<void>("delete_voice", { id }),
   listAssets: (channelId: string) => invoke<Asset[]>("list_assets", { channelId }),
   importAssets: (channelId: string, paths: string[]) => invoke<string[]>("import_assets", { channelId, paths }),
   getProduction: (channelId: string, projectId: string, version: number | null) =>

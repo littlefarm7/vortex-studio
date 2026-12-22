@@ -3,6 +3,7 @@ use crate::{
     engine::{Engine, JobFiles},
     fail,
     inspect::{self, Expected, Finding, Level},
+    narrator::Narrator,
     plan::{self, Layer, LayerKind, PlanDoc, PlanScene, Style},
     Progress, Result,
 };
@@ -23,6 +24,7 @@ pub struct RenderOptions {
     /// Linhas do lado menor: 540, 720, 1080, 1440 ou 2160.
     pub lines: u32,
     pub voice: Voice,
+    pub narrator: Narrator,
 }
 
 struct Context {
@@ -182,7 +184,7 @@ pub async fn render(
         &ctx.channel_dir,
         &ctx.dir.join("audio"),
         &options.voice,
-        true,
+        Some(&options.narrator),
         progress,
     )
     .await?;
@@ -341,7 +343,7 @@ pub async fn preview(
         &ctx.channel_dir,
         &ctx.dir.join("audio"),
         voice,
-        false,
+        None,
         &silent,
     )
     .await?;
@@ -399,4 +401,49 @@ pub async fn sample_frames(
         return fail("invalid", "Nenhuma das cenas pedidas existe neste vídeo.");
     }
     Ok(out)
+}
+
+/// Gera a fala de uma cena para ouvir antes de renderizar. A renderização usa o
+/// mesmo arquivo. `plan` permite ouvir mudanças ainda não salvas.
+#[allow(clippy::too_many_arguments)]
+pub async fn narrate(
+    store: &Mutex<Store>,
+    narrator: &Narrator,
+    channel_id: &str,
+    project_id: &str,
+    plan: Option<PlanDoc>,
+    scene: u32,
+    voice: &Voice,
+    progress: &Progress,
+) -> Result<Vec<u8>> {
+    let ctx = context(store, channel_id, project_id)?;
+    let mut plan = match plan {
+        Some(plan) => plan,
+        None => plan::load_or_create(&mut lock(store), channel_id, project_id)?.1,
+    };
+    plan.scenes.retain(|s| s.number == scene);
+    let problems: Vec<String> = plan::check(&plan, &ctx.channel_dir)?
+        .into_iter()
+        .filter(|f| f.level == Level::Error)
+        .map(|f| f.to_string())
+        .collect();
+    if !problems.is_empty() {
+        return fail("plan_problems", problems.join("\n"));
+    }
+    let speeches = audio::speeches(
+        &plan,
+        &ctx.channel_dir,
+        &ctx.dir.join("audio"),
+        voice,
+        Some(narrator),
+        progress,
+    )
+    .await?;
+    match speeches.into_iter().flatten().next() {
+        Some(speech) => Ok(fs::read(speech.file)?),
+        None => fail(
+            "invalid",
+            "Esta cena não tem narração, ou nenhuma voz foi escolhida.",
+        ),
+    }
 }

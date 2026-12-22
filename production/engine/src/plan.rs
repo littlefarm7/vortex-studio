@@ -63,6 +63,9 @@ pub struct PlanScene {
     /// Gravação própria, relativa à pasta do canal. Substitui a voz sintética.
     #[serde(default)]
     pub narration_file: Option<String>,
+    /// Tentativa da voz sintética. Mudar o número gera outra interpretação.
+    #[serde(default)]
+    pub narration_take: u32,
     #[serde(default)]
     pub transition: Transition,
     #[serde(default)]
@@ -750,6 +753,7 @@ fn from_script(
                 duration_seconds: s.duration_seconds,
                 narration: s.narration.trim().into(),
                 narration_file: None,
+                narration_take: 0,
                 transition: Transition::Cut,
                 layers,
                 sound_effects: vec![],
