@@ -1,5 +1,5 @@
 // Única porta da interface para o backend. Os tipos espelham os do Rust.
-import { invoke } from "@tauri-apps/api/core";
+import { Channel as IpcChannel, invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 
 export interface ChannelIdentity {
@@ -56,6 +56,54 @@ export interface ToolStatus {
   version: string | null;
 }
 
+export type ProviderKind = "ollama" | "llama.cpp" | "anthropic" | "opencode-go";
+
+export interface Provider {
+  kind: ProviderKind;
+  name: string;
+  needs_key: boolean;
+  base_url: string;
+  has_key: boolean;
+  vault_error: string | null;
+}
+
+export interface AgentModel {
+  provider: ProviderKind;
+  model: string;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+}
+
+export type ChatMessage =
+  | { role: "user"; text: string }
+  | { role: "assistant"; text: string; tool_calls?: ToolCall[] }
+  | { role: "tool_results"; results: { call_id: string; content: string; is_error: boolean }[] };
+
+export interface Memory {
+  id: number;
+  content: string;
+  created_at: number;
+}
+
+export type AgentEvent =
+  | { type: "started"; conversation_id: string }
+  | { type: "text"; delta: string }
+  | { type: "tool_started"; id: string; name: string; summary: string }
+  | { type: "permission_needed"; id: string; title: string; detail: string }
+  | { type: "tool_finished"; id: string; ok: boolean; output: string }
+  | { type: "notice"; text: string };
+
 export const api = {
   listChannels: () => invoke<Channel[]>("list_channels"),
   createChannel: (identity: ChannelIdentity, parent: string | null) =>
@@ -74,6 +122,26 @@ export const api = {
   getSettings: () => invoke<Settings>("get_settings"),
   setStorageRoot: (root: string) => invoke<Settings>("set_storage_root", { root }),
   detectTools: () => invoke<ToolStatus[]>("detect_tools"),
+  listProviders: () => invoke<Provider[]>("list_providers"),
+  saveProviderUrl: (kind: ProviderKind, url: string) => invoke<void>("save_provider_url", { kind, url }),
+  saveProviderKey: (kind: ProviderKind, key: string) => invoke<void>("save_provider_key", { kind, key }),
+  removeProviderKey: (kind: ProviderKind) => invoke<void>("remove_provider_key", { kind }),
+  listModels: (kind: ProviderKind) => invoke<string[]>("list_models", { kind }),
+  getAgentModel: () => invoke<AgentModel | null>("get_agent_model"),
+  setAgentModel: (choice: AgentModel) => invoke<void>("set_agent_model", { choice }),
+  listConversations: (channelId: string) => invoke<Conversation[]>("list_conversations", { channelId }),
+  listMessages: (channelId: string, conversationId: string) =>
+    invoke<{ id: number; content: ChatMessage; created_at: number }[]>("list_messages", { channelId, conversationId }),
+  listMemories: (channelId: string) => invoke<Memory[]>("list_memories", { channelId }),
+  deleteMemory: (channelId: string, id: number) => invoke<void>("delete_memory", { channelId, id }),
+  /** Resolve quando a resposta termina; `false` se foi cancelada. */
+  sendMessage: (channelId: string, conversationId: string | null, text: string, onEvent: (e: AgentEvent) => void) => {
+    const channel = new IpcChannel<AgentEvent>();
+    channel.onmessage = onEvent;
+    return invoke<boolean>("send_message", { channelId, conversationId, text, onEvent: channel });
+  },
+  cancelMessage: (channelId: string) => invoke<void>("cancel_message", { channelId }),
+  answerPermission: (id: string, allow: boolean) => invoke<void>("answer_permission", { id, allow }),
 };
 
 export const pickFolder = (title: string, defaultPath?: string) =>

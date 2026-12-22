@@ -107,15 +107,7 @@ export const AREA_GROUPS: { label: string; areas: Area[] }[] = [
 
 export const AREAS = AREA_GROUPS.flatMap((g) => g.areas);
 
-export const GLOBAL_PLANNED: Record<"skills" | "models", { label: string } & Planned> = {
-  skills: {
-    label: "Biblioteca de Skills",
-    phase: 3,
-    summary: "Reunir as Skills globais, compartilhadas entre todos os canais.",
-  },
-  models: {
-    label: "Modelos de IA",
-    phase: 2,
-    summary: "Conectar Ollama, llama.cpp, Claude por chave de API e OpenCode Go, e escolher o modelo do agente.",
-  },
+export const GLOBAL_SKILLS: Planned = {
+  phase: 3,
+  summary: "Reunir as Skills globais, compartilhadas entre todos os canais.",
 };

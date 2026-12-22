@@ -1,6 +1,8 @@
 //! Ponte entre a interface e os módulos em Rust. Sem regra de negócio aqui.
 
+mod agent;
 mod commands;
+mod models;
 
 use std::sync::Mutex;
 use tauri::Manager;
@@ -9,6 +11,7 @@ use vortex_storage::Store;
 pub(crate) struct AppState {
     /// Se o banco não abrir, a janela ainda abre e mostra o motivo.
     store: Mutex<Result<Store, commands::CommandError>>,
+    runs: agent::Runs,
     /// Mantém a gravação do log viva até o app fechar.
     _log_guard: Option<tracing_appender::non_blocking::WorkerGuard>,
 }
@@ -27,6 +30,7 @@ pub fn run() {
             }
             app.manage(AppState {
                 store: Mutex::new(store),
+                runs: agent::Runs::default(),
                 _log_guard: log_guard,
             });
             Ok(())
@@ -45,9 +49,29 @@ pub fn run() {
             commands::get_settings,
             commands::set_storage_root,
             commands::detect_tools,
+            models::list_providers,
+            models::save_provider_url,
+            models::save_provider_key,
+            models::remove_provider_key,
+            models::list_models,
+            models::get_agent_model,
+            models::set_agent_model,
+            agent::list_conversations,
+            agent::list_messages,
+            agent::list_memories,
+            agent::delete_memory,
+            agent::send_message,
+            agent::cancel_message,
+            agent::answer_permission,
         ])
-        .run(tauri::generate_context!())
-        .expect("falha ao iniciar o Vortex Studio");
+        .build(tauri::generate_context!())
+        .expect("falha ao iniciar o Vortex Studio")
+        .run(|_, event| {
+            // Programas iniciados pelo agente não continuam sem o aplicativo.
+            if matches!(event, tauri::RunEvent::Exit) {
+                vortex_native_tools::kill_all();
+            }
+        });
 }
 
 fn init_log(dir: &std::path::Path) -> Option<tracing_appender::non_blocking::WorkerGuard> {

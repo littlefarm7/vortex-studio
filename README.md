@@ -4,7 +4,7 @@ Knowledge into Motion.
 
 Aplicativo desktop para gerenciar canais de conteúdo e, nas próximas fases, estudar referências, escrever roteiros e produzir vídeos por código.
 
-**Estado: fase 1 de 6 concluída.** Veja [docs/ROADMAP.md](docs/ROADMAP.md).
+**Estado: fases 1 e 2 de 6 concluídas.** Veja [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## O que funciona hoje
 
@@ -12,6 +12,9 @@ Aplicativo desktop para gerenciar canais de conteúdo e, nas próximas fases, es
 - Pasta própria para cada canal, no diretório principal ou em outro disco.
 - Detecção de pasta movida, sem permissão ou trocada, com opção de localizar de novo.
 - Criar vídeos (16:9 ou 9:16), cada um com sua pasta. A geração e a renderização ainda não existem.
+- Escolher o modelo de IA: Ollama, llama.cpp, Claude ou OpenCode Go.
+- Conversar com o agente dentro do canal. Ele conhece a identidade do canal, lê e grava arquivos, executa programas, cria vídeos e guarda memórias.
+- Autorizar ou negar cada programa e cada troca de arquivo. A versão anterior do arquivo é guardada.
 - Histórico por canal, registros de execução e detecção de programas instalados.
 
 As áreas ainda não implementadas aparecem no aplicativo com a fase em que estão previstas.
@@ -38,11 +41,26 @@ Para gerar o instalador:
 npm run tauri build
 ```
 
+## Como conectar um modelo local
+
+1. Instale o [Ollama](https://ollama.com).
+2. Defina a variável `OLLAMA_CONTEXT_LENGTH` como 8192 ou mais e reinicie o Ollama. Com o padrão, o contexto pode ser pequeno demais para o agente.
+3. Baixe um modelo com suporte a ferramentas:
+
+   ```bash
+   ollama pull qwen3:8b
+   ```
+
+4. No Vortex Studio, abra Modelos de IA, clique em Conectar e escolha o modelo.
+
+Modelos muito pequenos funcionam, mas erram nomes e instruções com frequência.
+
 ## Testes
 
 | O quê | Comando | Pasta |
 |---|---|---|
 | Banco, pastas e ferramentas | `cargo test --workspace` | raiz (rode `npm run build` em `apps/desktop` antes) |
+| Agente com um modelo local real | `VORTEX_LIVE_MODEL=nome cargo test -p vortex-agent --test live -- --ignored` | raiz, com o Ollama aberto |
 | Interface | `npm test` | `apps/desktop` |
 | Aplicativo real, ponta a ponta | `npm run test:e2e` | `apps/desktop` |
 
@@ -53,3 +71,4 @@ O teste ponta a ponta exige `cargo install tauri-driver` e o driver do WebView (
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Fases e pendências](docs/ROADMAP.md)
 - [Decisão: reuso do OpenCode](docs/adr/0001-opencode.md)
+- [Decisão: permissões do agente](docs/adr/0002-permissoes.md)

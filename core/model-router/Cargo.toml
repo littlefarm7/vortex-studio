@@ -1,0 +1,21 @@
+[package]
+name = "vortex-model-router"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Um adaptador por provedor de IA, atrás de uma interface única."
+
+[dependencies]
+async-trait.workspace = true
+futures-util = "0.3"
+# Versão fixa: a biblioteca está em 0.1.x. Só este módulo pode importá-la (docs/adr/0001).
+opencode-ai = { version = "=0.1.1", default-features = false, features = ["rustls-ring", "openai-compatible", "anthropic", "opencode"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

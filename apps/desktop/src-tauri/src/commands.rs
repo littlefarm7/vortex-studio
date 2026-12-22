@@ -24,9 +24,9 @@ impl From<StorageError> for CommandError {
     }
 }
 
-type CmdResult<T> = Result<T, CommandError>;
+pub(crate) type CmdResult<T> = Result<T, CommandError>;
 
-fn internal(message: impl Into<String>) -> CommandError {
+pub(crate) fn internal(message: impl Into<String>) -> CommandError {
     CommandError {
         code: "internal",
         message: message.into(),
@@ -34,7 +34,7 @@ fn internal(message: impl Into<String>) -> CommandError {
 }
 
 /// Executa `action` com o banco e registra no log qualquer falha.
-fn with_store<T>(
+pub(crate) fn with_store<T>(
     state: &AppState,
     name: &str,
     action: impl FnOnce(&mut Store) -> CmdResult<T>,

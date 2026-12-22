@@ -1,0 +1,287 @@
+//! Execução de programas com limite de tempo e de saída.
+//!
+//! O programa roda com as permissões do usuário. Isto controla o processo, não
+//! o isola: por isso o agente sempre pede autorização antes.
+
+use std::{
+    collections::HashSet,
+    path::PathBuf,
+    process::Stdio,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+use tokio::{
+    io::{AsyncRead, AsyncReadExt},
+    process::Command,
+};
+
+const OUTPUT_LIMIT: usize = 64 * 1024;
+
+pub struct CommandSpec {
+    pub program: String,
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+    pub timeout: Duration,
+}
+
+#[derive(Debug, Clone)]
+pub struct CommandOutput {
+    /// `None` se o processo foi encerrado por um sinal ou pelo limite de tempo.
+    pub exit_code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+    pub timed_out: bool,
+    pub duration: Duration,
+}
+
+/// Grupos de processos ativos, para encerrar tudo ao fechar o aplicativo.
+static ACTIVE: Mutex<Option<HashSet<u32>>> = Mutex::new(None);
+
+/// Encerra o processo e seus filhos quando sai de escopo. Como a execução é
+/// cancelada descartando o futuro, isto cobre conclusão, limite e cancelamento.
+struct Tree(u32);
+
+impl Tree {
+    fn new(pid: u32) -> Self {
+        if let Ok(mut active) = ACTIVE.lock() {
+            active.get_or_insert_default().insert(pid);
+        }
+        Self(pid)
+    }
+}
+
+impl Drop for Tree {
+    fn drop(&mut self) {
+        kill_tree(self.0);
+        if let Ok(mut active) = ACTIVE.lock() {
+            active.get_or_insert_default().remove(&self.0);
+        }
+    }
+}
+
+/// Encerra todos os programas iniciados por `run` que ainda estejam ativos.
+pub fn kill_all() {
+    if let Ok(active) = ACTIVE.lock() {
+        for pid in active.iter().flatten() {
+            kill_tree(*pid);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn kill_tree(pid: u32) {
+    // SAFETY: `killpg` só envia um sinal; um grupo inexistente devolve erro.
+    unsafe {
+        libc::killpg(pid as libc::pid_t, libc::SIGKILL);
+    }
+}
+
+#[cfg(windows)]
+fn kill_tree(pid: u32) {
+    use std::os::windows::process::CommandExt;
+    let _ = std::process::Command::new("taskkill")
+        .args(["/T", "/F", "/PID", &pid.to_string()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .status();
+}
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Executa o programa diretamente, sem shell: `;`, `|` e `$()` são texto comum.
+pub async fn run(spec: CommandSpec) -> std::io::Result<CommandOutput> {
+    let mut command = Command::new(&spec.program);
+    command
+        .args(&spec.args)
+        .current_dir(&spec.cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    for (name, _) in std::env::vars_os() {
+        if is_secret(&name.to_string_lossy()) {
+            command.env_remove(name);
+        }
+    }
+    #[cfg(unix)]
+    command.process_group(0);
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+
+    let started = Instant::now();
+    let mut child = command.spawn()?;
+    let tree = child.id().map(Tree::new);
+    let stdout = capture(child.stdout.take());
+    let stderr = capture(child.stderr.take());
+
+    let status = tokio::time::timeout(spec.timeout, child.wait()).await;
+    let timed_out = status.is_err();
+    let duration = started.elapsed();
+    drop(tree);
+    let exit_code = match status {
+        Ok(status) => status?.code(),
+        Err(_) => None,
+    };
+    Ok(CommandOutput {
+        exit_code,
+        stdout: stdout.finish().await,
+        stderr: stderr.finish().await,
+        timed_out,
+        duration,
+    })
+}
+
+/// Chaves e senhas do ambiente do usuário não são repassadas ao programa.
+fn is_secret(name: &str) -> bool {
+    let name = name.to_uppercase();
+    ["KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL"]
+        .iter()
+        .any(|word| name.contains(word))
+}
+
+struct Capture {
+    buffer: Arc<Mutex<Buffer>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+#[derive(Default)]
+struct Buffer {
+    head: Vec<u8>,
+    tail: Vec<u8>,
+    skipped: usize,
+}
+
+impl Buffer {
+    /// Guarda o começo e o fim: erros costumam aparecer no fim.
+    fn push(&mut self, mut bytes: &[u8]) {
+        let room = (OUTPUT_LIMIT / 2).saturating_sub(self.head.len());
+        let take = room.min(bytes.len());
+        self.head.extend_from_slice(&bytes[..take]);
+        bytes = &bytes[take..];
+        self.tail.extend_from_slice(bytes);
+        if self.tail.len() > OUTPUT_LIMIT {
+            let excess = self.tail.len() - OUTPUT_LIMIT / 2;
+            self.tail.drain(..excess);
+            self.skipped += excess;
+        }
+    }
+
+    fn text(&self) -> String {
+        if self.skipped == 0 {
+            let all = [self.head.as_slice(), self.tail.as_slice()].concat();
+            return String::from_utf8_lossy(&all).into_owned();
+        }
+        format!(
+            "{}\n[… {} bytes omitidos …]\n{}",
+            String::from_utf8_lossy(&self.head),
+            self.skipped,
+            String::from_utf8_lossy(&self.tail)
+        )
+    }
+}
+
+fn capture(stream: Option<impl AsyncRead + Unpin + Send + 'static>) -> Capture {
+    let buffer = Arc::new(Mutex::new(Buffer::default()));
+    let shared = buffer.clone();
+    let task = tokio::spawn(async move {
+        let Some(mut stream) = stream else { return };
+        let mut chunk = [0u8; 8192];
+        while let Ok(n @ 1..) = stream.read(&mut chunk).await {
+            if let Ok(mut buffer) = shared.lock() {
+                buffer.push(&chunk[..n]);
+            }
+        }
+    });
+    Capture { buffer, task }
+}
+
+impl Capture {
+    /// Não espera para sempre: um neto que escapou pode manter a saída aberta.
+    async fn finish(mut self) -> String {
+        if tokio::time::timeout(Duration::from_secs(1), &mut self.task)
+            .await
+            .is_err()
+        {
+            self.task.abort();
+        }
+        self.buffer.lock().map(|b| b.text()).unwrap_or_default()
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    fn sh(script: &str, ms: u64) -> CommandSpec {
+        CommandSpec {
+            program: "sh".into(),
+            args: vec!["-c".into(), script.into()],
+            cwd: std::env::temp_dir(),
+            timeout: Duration::from_millis(ms),
+        }
+    }
+
+    fn alive(pid: &str) -> bool {
+        std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| !s.contains(") Z"))
+    }
+
+    #[tokio::test]
+    async fn reports_output_and_exit_code() {
+        let out = run(sh("echo oi; echo erro >&2; exit 3", 5000))
+            .await
+            .unwrap();
+        assert_eq!(out.exit_code, Some(3));
+        assert_eq!((out.stdout.trim(), out.stderr.trim()), ("oi", "erro"));
+        assert!(!out.timed_out);
+    }
+
+    #[tokio::test]
+    async fn arguments_are_not_interpreted() {
+        let out = run(CommandSpec {
+            program: "echo".into(),
+            args: vec!["a; touch /tmp/x $(id)".into()],
+            ..sh("", 5000)
+        })
+        .await
+        .unwrap();
+        assert_eq!(out.stdout.trim(), "a; touch /tmp/x $(id)");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn timeout_and_cancel_kill_grandchildren() {
+        let out = run(sh("sleep 60 & echo $!; wait", 300)).await.unwrap();
+        assert!(out.timed_out);
+        assert!(out.duration < Duration::from_secs(3));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(!alive(out.stdout.trim()));
+
+        let file = std::env::temp_dir().join(format!("vortex-pid-{}", std::process::id()));
+        let script = format!("sleep 60 & echo $! > {}; wait", file.display());
+        let cancelled =
+            tokio::time::timeout(Duration::from_millis(300), run(sh(&script, 60_000))).await;
+        assert!(cancelled.is_err());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let pid = std::fs::read_to_string(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        assert!(!alive(pid.trim()));
+    }
+
+    #[tokio::test]
+    async fn long_output_keeps_start_and_end() {
+        let out = run(sh("echo inicio; yes | head -c 500000; echo fim", 5000))
+            .await
+            .unwrap();
+        assert!(out.stdout.starts_with("inicio"));
+        assert!(out.stdout.trim_end().ends_with("fim"));
+        assert!(out.stdout.len() < 2 * OUTPUT_LIMIT);
+    }
+
+    #[test]
+    fn secrets_are_recognized() {
+        assert!(is_secret("ANTHROPIC_API_KEY") && is_secret("gh_token"));
+        assert!(!is_secret("PATH") && !is_secret("HOME"));
+    }
+}

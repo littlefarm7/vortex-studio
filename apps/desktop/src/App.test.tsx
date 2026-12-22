@@ -1,10 +1,13 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { App } from "./App";
-import type { Channel, Project } from "./api";
+import type { AgentEvent, Channel, Project } from "./api";
 import { AREAS } from "./areas";
+import { resetChats, toItems } from "./assistant";
+
+beforeEach(resetChats);
 
 // O backend real é coberto pelos testes em Rust e pelo teste ponta a ponta.
 // Aqui, um substituto mínimo verifica só o comportamento da interface.
@@ -20,6 +23,8 @@ function backend(channels: Channel[], handlers: Record<string, (args: any) => un
     if (cmd === "list_channels") return [...channels];
     if (cmd === "list_projects") return [...projects];
     if (cmd === "get_settings") return { storage_root: "/docs/VortexStudio", database: "", logs: null, version: "0.1.0" };
+    if (cmd === "get_agent_model") return { provider: "ollama", model: "modelo-local" };
+    if (cmd === "list_conversations" || cmd === "list_memories") return [];
     throw new Error(`comando inesperado: ${cmd}`);
   });
 }
@@ -105,4 +110,66 @@ test("falha do banco aparece na tela", async () => {
   backend([], { list_channels: () => { throw { code: "database_too_new", message: "Atualize o aplicativo." }; } });
   render(<App />);
   expect(await screen.findByRole("alert")).toHaveTextContent("Atualize o aplicativo.");
+});
+
+test("assistente mostra texto, pede autorização e envia a resposta", async () => {
+  let finish!: (v: boolean) => void;
+  let emit!: (e: AgentEvent) => void;
+  const answers: unknown[] = [];
+  backend([channel()], {
+    send_message: (args) => {
+      emit = args.onEvent.onmessage;
+      return new Promise((resolve) => (finish = resolve));
+    },
+    answer_permission: (args) => void answers.push([args.id, args.allow]),
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  await screen.findByText("modelo-local");
+  await user.type(screen.getByLabelText("Mensagem"), "Veja a versão{Enter}");
+  act(() => {
+    emit({ type: "started", conversation_id: "v1" });
+    emit({ type: "text", delta: "Vou " });
+    emit({ type: "text", delta: "verificar." });
+    emit({ type: "tool_started", id: "t", name: "run_command", summary: "Executar node" });
+    emit({ type: "permission_needed", id: "p1", title: "Executar node", detail: "node --version" });
+  });
+  expect(screen.getByText("Vou verificar.")).toBeInTheDocument();
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("node --version");
+  await user.click(screen.getByRole("button", { name: "Negar" }));
+  expect(answers).toEqual([["p1", false]]);
+  // A conversa continua mesmo com outra tela aberta.
+  await user.click(screen.getByRole("button", { name: "Seus canais" }));
+  await act(async () => {
+    emit({ type: "tool_finished", id: "t", ok: false, output: "Negado" });
+    emit({ type: "text", delta: "Entendido." });
+    finish(true);
+  });
+  await user.click(screen.getByRole("button", { name: "Geopolítica Oculta" }));
+  expect(screen.getByText("Entendido.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Enviar" })).toBeInTheDocument();
+});
+
+test("sem modelo, o assistente leva à escolha de modelo", async () => {
+  backend([channel()], { get_agent_model: () => null, list_providers: () => [] });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  await user.click(await screen.findByRole("button", { name: "Escolher modelo" }));
+  expect(screen.getByRole("heading", { name: "Modelos de IA" })).toBeInTheDocument();
+});
+
+test("conversa gravada mostra ferramenta interrompida como não concluída", () => {
+  const items = toItems([
+    { role: "user", text: "Oi" },
+    { role: "assistant", text: "", tool_calls: [{ id: "a", name: "read_file", input: { path: "x.md" } }] },
+    { role: "tool_results", results: [{ call_id: "a", content: "conteúdo", is_error: false }] },
+    { role: "assistant", text: "", tool_calls: [{ id: "b", name: "run_command", input: { program: "node" } }] },
+  ]);
+  expect(items.map((i) => (i.kind === "tool" ? [i.summary, i.state] : i.kind))).toEqual([
+    "user",
+    ["Ler x.md", "ok"],
+    ["Executar node", "failed"],
+  ]);
 });

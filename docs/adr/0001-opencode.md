@@ -1,7 +1,7 @@
 # 0001. Reuso do OpenCode
 
 **Decisão:** não fazer fork. Usar o crate `opencode-ai` como base do Model Router e escrever o agente em Rust.
-**Data:** 22/12/2026. **Estado:** aceita, com aplicação na fase 2.
+**Data:** 22/12/2026. **Estado:** aceita e aplicada na fase 2.
 
 ## O que foi estudado
 
@@ -21,7 +21,7 @@ Repositório do OpenCode, versão 2.6.7, commit `46db28b5`, licença MIT.
 
 ## Verificação
 
-Um programa de teste usou `opencode-ai` 0.1.1 contra um servidor local simulado, no formato da OpenAI e sem chave. O ciclo completo funcionou: o modelo pediu a ferramenta, ela foi executada e o resultado voltou ao modelo. Não houve teste com Ollama, llama.cpp, Claude ou OpenCode Go reais.
+Um programa de teste usou `opencode-ai` 0.1.1 contra um servidor local simulado, no formato da OpenAI e sem chave. O ciclo completo funcionou: o modelo pediu a ferramenta, ela foi executada e o resultado voltou ao modelo. Na fase 2, o agente completo foi testado com o Ollama real e o modelo Qwen3 0.6B. Claude e OpenCode Go não foram testados com contas reais.
 
 ## Ideias a reaproveitar
 

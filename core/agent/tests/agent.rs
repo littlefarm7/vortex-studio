@@ -1,0 +1,326 @@
+//! O modelo aqui é um roteiro fixo: estes testes verificam o agente, não a IA.
+
+use async_trait::async_trait;
+use serde_json::json;
+use std::{
+    collections::VecDeque,
+    fs,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tempfile::TempDir;
+use vortex_agent::*;
+use vortex_model_router::*;
+use vortex_storage::{ChannelIdentity, Store};
+
+type Seen = Arc<Mutex<Vec<(String, Vec<ChatMessage>)>>>;
+
+struct Script {
+    steps: Mutex<VecDeque<StepOutput>>,
+    seen: Seen,
+    context: usize,
+}
+
+#[async_trait]
+impl ChatModel for Script {
+    async fn step(&self, r: StepRequest<'_>, on_text: TextSink) -> Result<StepOutput, ModelError> {
+        self.seen
+            .lock()
+            .unwrap()
+            .push((r.system.into(), r.messages.to_vec()));
+        let out = self.steps.lock().unwrap().pop_front();
+        let out = out.ok_or_else(|| ModelError::new("unreachable", "sem conexão"))?;
+        on_text(&out.turn.text);
+        Ok(out)
+    }
+    async fn context_tokens(&self) -> usize {
+        self.context
+    }
+}
+
+struct Answer(bool);
+
+#[async_trait]
+impl Permissions for Answer {
+    async fn ask(&self, _: &PermissionRequest) -> bool {
+        self.0
+    }
+}
+
+struct Never;
+
+#[async_trait]
+impl Permissions for Never {
+    async fn ask(&self, _: &PermissionRequest) -> bool {
+        std::future::pending().await
+    }
+}
+
+fn say(text: &str) -> StepOutput {
+    StepOutput {
+        turn: AssistantTurn::new(text, vec![]),
+        finish: Finish::Complete,
+    }
+}
+
+fn call(name: &str, input: serde_json::Value) -> StepOutput {
+    let call = ToolCall {
+        id: format!("id-{name}"),
+        name: name.into(),
+        input,
+    };
+    StepOutput {
+        turn: AssistantTurn::new("", vec![call]),
+        finish: Finish::Complete,
+    }
+}
+
+struct Fixture {
+    tmp: TempDir,
+    channel: String,
+    dir: PathBuf,
+    seen: Seen,
+    events: Arc<Mutex<Vec<AgentEvent>>>,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let tmp = TempDir::new().unwrap();
+        let mut store = Store::open(&tmp.path().join("v.db")).unwrap();
+        let identity = ChannelIdentity {
+            name: "Geopolítica Oculta".into(),
+            niche: "Geopolítica".into(),
+            ..Default::default()
+        };
+        let ch = store.create_channel(&identity, tmp.path()).unwrap();
+        Self {
+            channel: ch.id,
+            dir: ch.dir_path,
+            tmp,
+            seen: Default::default(),
+            events: Default::default(),
+        }
+    }
+    fn store(&self) -> Store {
+        Store::open(&self.tmp.path().join("v.db")).unwrap()
+    }
+    fn agent(&self, steps: Vec<StepOutput>, permissions: impl Permissions + 'static) -> Agent {
+        let events = self.events.clone();
+        Agent::new(
+            self.store(),
+            Box::new(Script {
+                steps: Mutex::new(steps.into()),
+                seen: self.seen.clone(),
+                context: 8192,
+            }),
+            Arc::new(permissions),
+            Arc::new(move |e| events.lock().unwrap().push(e)),
+        )
+    }
+    async fn run(&self, steps: Vec<StepOutput>, allow: bool) {
+        self.agent(steps, Answer(allow))
+            .run(&self.channel, None, "Faça")
+            .await
+            .unwrap();
+    }
+    fn asked(&self) -> usize {
+        let is = |e: &&AgentEvent| matches!(e, AgentEvent::PermissionNeeded(_));
+        self.events.lock().unwrap().iter().filter(is).count()
+    }
+    fn last_result(&self) -> ToolResult {
+        let seen = self.seen.lock().unwrap();
+        match seen.last().unwrap().1.last().unwrap() {
+            ChatMessage::ToolResults { results } => results[0].clone(),
+            other => panic!("{other:?}"),
+        }
+    }
+    fn conversation(&self) -> String {
+        self.store().list_conversations(&self.channel).unwrap()[0]
+            .id
+            .clone()
+    }
+    fn stored(&self) -> usize {
+        self.store()
+            .list_messages(&self.channel, &self.conversation())
+            .unwrap()
+            .len()
+    }
+}
+
+#[tokio::test]
+async fn writes_new_file_without_asking_and_records_it() {
+    let f = Fixture::new();
+    let input = json!({"path": "Scripts/a.md", "content": "Olá"});
+    f.run(vec![call("write_file", input), say("Pronto")], true)
+        .await;
+    assert_eq!(
+        fs::read_to_string(f.dir.join("Scripts/a.md")).unwrap(),
+        "Olá"
+    );
+    assert_eq!(f.asked(), 0);
+    assert_eq!(f.stored(), 4);
+    assert!(f.seen.lock().unwrap()[0].0.contains("Nicho: Geopolítica"));
+    let events = f.store().list_events(&f.channel, 10).unwrap();
+    assert_eq!(events[0].kind, "file_created");
+}
+
+#[tokio::test]
+async fn replacing_and_commands_need_permission() {
+    let f = Fixture::new();
+    fs::write(f.dir.join("Scripts/a.md"), "original").unwrap();
+    let replace = || {
+        call(
+            "write_file",
+            json!({"path": "Scripts/a.md", "content": "novo"}),
+        )
+    };
+    f.run(vec![replace(), say("ok")], false).await;
+    assert_eq!(
+        fs::read_to_string(f.dir.join("Scripts/a.md")).unwrap(),
+        "original"
+    );
+    assert!(f.last_result().is_error);
+    f.run(vec![replace(), say("ok")], true).await;
+    assert_eq!(
+        fs::read_to_string(f.dir.join("Scripts/a.md")).unwrap(),
+        "novo"
+    );
+
+    let cargo = || {
+        call(
+            "run_command",
+            json!({"program": "cargo", "args": ["--version"]}),
+        )
+    };
+    f.run(vec![cargo(), say("ok")], false).await;
+    assert!(f.last_result().content.contains("não autorizou"));
+    f.run(vec![cargo(), say("ok")], true).await;
+    assert!(f.last_result().content.contains("código 0"));
+    assert_eq!(f.asked(), 4);
+}
+
+#[tokio::test]
+async fn bad_calls_return_to_the_model_as_errors() {
+    let f = Fixture::new();
+    for bad in [
+        call("read_file", json!({"path": "../v.db"})),
+        call("read_file", json!({})),
+        call("apagar_tudo", json!({})),
+        call(
+            "run_command",
+            json!({"program": "ls", "args": [], "folder": "../"}),
+        ),
+        call(
+            "write_file",
+            json!({"path": ".vortex-channel.json", "content": "x"}),
+        ),
+    ] {
+        f.run(vec![bad, say("ok")], true).await;
+        assert!(f.last_result().is_error);
+    }
+    assert_eq!(f.asked(), 0, "um pedido inválido não chega ao usuário");
+}
+
+#[tokio::test]
+async fn incomplete_answers_never_run_tools() {
+    let f = Fixture::new();
+    let mut step = call("write_file", json!({"path": "x.md", "content": "cort"}));
+    step.finish = Finish::Truncated;
+    f.run(vec![step], true).await;
+    assert!(!f.dir.join("x.md").exists());
+    let events = f.events.lock().unwrap();
+    assert!(matches!(events.last(), Some(AgentEvent::Notice { .. })));
+}
+
+#[tokio::test]
+async fn cancelled_turn_can_be_continued() {
+    let f = Fixture::new();
+    let agent = f.agent(
+        vec![call("run_command", json!({"program": "cargo", "args": []}))],
+        Never,
+    );
+    let turn = agent.run(&f.channel, None, "Execute");
+    assert!(tokio::time::timeout(Duration::from_millis(200), turn)
+        .await
+        .is_err());
+
+    let id = f.conversation();
+    f.agent(vec![say("Continuando")], Answer(true))
+        .run(&f.channel, Some(&id), "E agora?")
+        .await
+        .unwrap();
+    let seen = f.seen.lock().unwrap();
+    let sent = &seen.last().unwrap().1;
+    assert_eq!(sent.len(), 4);
+    assert!(matches!(&sent[2], ChatMessage::ToolResults { results } if results[0].is_error));
+}
+
+#[tokio::test]
+async fn failed_model_keeps_the_message_and_retry_merges_it() {
+    let f = Fixture::new();
+    let err = f
+        .agent(vec![], Answer(true))
+        .run(&f.channel, None, "Um")
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "unreachable");
+    let id = f.conversation();
+    f.agent(vec![say("Oi")], Answer(true))
+        .run(&f.channel, Some(&id), "Dois")
+        .await
+        .unwrap();
+    let seen = f.seen.lock().unwrap();
+    assert_eq!(
+        seen.last().unwrap().1,
+        [ChatMessage::User {
+            text: "Um\n\nDois".into()
+        }]
+    );
+}
+
+#[tokio::test]
+async fn old_messages_are_trimmed_with_a_notice() {
+    let f = Fixture::new();
+    f.run(vec![say(&"a".repeat(20_000))], true).await;
+    let id = f.conversation();
+    f.agent(vec![say("ok")], Answer(true))
+        .run(&f.channel, Some(&id), "Nova")
+        .await
+        .unwrap();
+    assert_eq!(f.seen.lock().unwrap().last().unwrap().1.len(), 1);
+    assert_eq!(f.stored(), 4, "o histórico gravado continua completo");
+}
+
+#[tokio::test]
+async fn endless_tool_loop_stops() {
+    let f = Fixture::new();
+    f.run(
+        (0..50).map(|_| call("list_files", json!({}))).collect(),
+        true,
+    )
+    .await;
+    assert_eq!(f.seen.lock().unwrap().len(), 30);
+}
+
+#[tokio::test]
+async fn memory_reaches_the_next_conversation() {
+    let f = Fixture::new();
+    f.run(
+        vec![
+            call("save_memory", json!({"content": "Vídeos de 8 minutos"})),
+            say("ok"),
+        ],
+        true,
+    )
+    .await;
+    f.run(vec![say("ok")], true).await;
+    assert!(f
+        .seen
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .0
+        .contains("Vídeos de 8 minutos"));
+}

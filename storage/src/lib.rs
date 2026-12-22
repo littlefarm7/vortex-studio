@@ -4,17 +4,21 @@
 //! canais coerentes entre si e não conhece Tauri, modelos de IA nem produção.
 
 mod channels;
+mod conversations;
 mod db;
 mod error;
 mod history;
 mod layout;
+mod memories;
 mod projects;
 mod settings;
 
 pub use channels::{Channel, ChannelIdentity};
+pub use conversations::{Conversation, StoredMessage};
 pub use error::{Result, StorageError};
 pub use history::Event;
 pub use layout::{folder_name, FolderStatus, MARKER};
+pub use memories::Memory;
 pub use projects::{Format, Project};
 
 use rusqlite::Connection;

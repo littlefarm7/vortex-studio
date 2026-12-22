@@ -1,0 +1,30 @@
+//! Acesso aos modelos de IA.
+//!
+//! O resto do Vortex só conhece os tipos deste módulo. A biblioteca usada por
+//! baixo (`opencode-ai`) não aparece em nenhuma assinatura pública.
+
+mod chat;
+mod provider;
+
+pub use chat::{
+    AssistantTurn, ChatMessage, ChatModel, Finish, StepOutput, StepRequest, TextSink, ToolCall,
+    ToolResult, ToolSpec,
+};
+pub use provider::{Connection, ProviderKind};
+
+/// Falha ao falar com um provedor. A mensagem é exibida ao usuário.
+#[derive(Debug, Clone, thiserror::Error)]
+#[error("{message}")]
+pub struct ModelError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl ModelError {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}

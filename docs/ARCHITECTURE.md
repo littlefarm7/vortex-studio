@@ -6,7 +6,9 @@
 apps/desktop/            interface React + TypeScript
 apps/desktop/src-tauri/  ponte Tauri: comandos, log, janela
 storage/                 SQLite, pastas dos canais, vídeos e histórico
-core/native-tools/       detecção de programas externos
+core/model-router/       um adaptador por provedor de IA
+core/agent/              agente único: contexto, ferramentas e permissões
+core/native-tools/       arquivos, processos e detecção de programas
 ```
 
 Pastas de módulos futuros são criadas quando o módulo existir. A interface só fala com `src/api.ts`, que chama os comandos em `src-tauri/src/commands.rs`. Os comandos não têm regra de negócio. `storage` não conhece Tauri nem IA.
@@ -14,9 +16,6 @@ Pastas de módulos futuros são criadas quando o módulo existir. A interface s�
 ## Módulos previstos
 
 ```
-core/model-router/   um adaptador por provedor            fase 2
-core/agent/          agente único, contexto e memória     fase 2
-core/native-tools/   arquivos, processos e permissões     fase 2
 skill-factory/       registro, versões e validação        fase 3
 intelligence/        pesquisa, roteiro, análise de vídeo  fases 4 e 5
 production/          Remotion, FFmpeg e inspeção          fase 6
@@ -33,6 +32,15 @@ production/          Remotion, FFmpeg e inspeção          fase 6
 7. **Arquivar não apaga nada.** Ainda não há exclusão definitiva.
 8. `Identity/identity.json` é uma cópia para leitura. A fonte oficial é o banco.
 
+## Agente
+
+1. **Uma mensagem, um ciclo.** `Agent::run` chama o modelo, executa as ferramentas e repete até a resposta final, com limite de 30 etapas.
+2. **Contexto do canal.** Identidade, vídeos e memória entram em todo pedido. Nada de outro canal é lido.
+3. **Mensagens neutras.** O histórico gravado não depende do provedor. O raciocínio assinado do modelo só é reenviado dentro do mesmo ciclo, porque o Claude o recusa se o começo da conversa mudar.
+4. **Resposta incompleta não executa nada.** Se ela foi cortada ou recusada, as chamadas de ferramenta são descartadas.
+5. **Cancelar é descartar o ciclo.** Os programas iniciados são encerrados com seus filhos. Na próxima mensagem, a chamada interrompida é informada ao modelo como falha.
+6. **Contexto local.** O tamanho é consultado no Ollama ou no llama.cpp; sem resposta, assume 4.096 tokens.
+
 ## Banco
 
 SQLite em modo WAL. As migrações ficam em `storage/src/db.rs`; `user_version` conta as aplicadas. Nunca edite uma migração publicada: acrescente outra. Um banco mais novo que o app é recusado.
@@ -41,14 +49,16 @@ SQLite em modo WAL. As migrações ficam em `storage/src/db.rs`; `user_version` 
 
 - A interface só acessa os comandos do app e o seletor de pastas (`capabilities/default.json`).
 - Abrir pasta recebe um id cadastrado, não um caminho.
+- Chaves de API ficam no cofre do sistema e nunca voltam para a interface. São enviadas só ao endereço oficial do provedor.
+- O agente só acessa arquivos dentro da pasta do canal, sem seguir atalhos para fora. As permissões estão no ADR 0002.
 - A política de conteúdo (CSP) bloqueia scripts e conexões externas.
 
 ## Riscos conhecidos
 
 | Risco | Tratamento |
 |---|---|
-| Modelos locais pequenos erram chamadas de ferramenta e roteiros longos | Fase 2 mede isso por modelo antes de liberar o uso no agente |
-| Código gerado pelo agente roda no computador do usuário | Permissão por operação e processo restrito à pasta do vídeo; isolamento varia por sistema e precisa de estudo na fase 2 |
+| Modelos locais pequenos erram chamadas de ferramenta e roteiros longos | Erros voltam ao modelo para correção; os limites de cada modelo estão no README |
+| Código gerado pelo agente roda no computador do usuário | Autorização por comando, limite de tempo e remoção de chaves do ambiente; ainda sem isolamento (ADR 0002) |
 | Baixar vídeos por link pode violar termos ou direitos autorais | Arquivo local é o caminho principal; link é opcional |
 | Remotion exige licença paga para algumas empresas | Conferir a licença antes da fase 6; FFmpeg e Motion Canvas são alternativas |
-| No macOS, apps abertos pelo Finder podem não enxergar programas do terminal | Permitir informar o caminho do programa na fase 2 |
+| No macOS, apps abertos pelo Finder podem não enxergar programas do terminal | Pendente: permitir informar o caminho do programa |

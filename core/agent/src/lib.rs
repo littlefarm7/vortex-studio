@@ -1,0 +1,280 @@
+//! O agente do Vortex Studio.
+//!
+//! Uma chamada a [`Agent::run`] atende uma mensagem do usuário: monta o contexto
+//! do canal, chama o modelo, executa as ferramentas pedidas e repete até haver
+//! uma resposta final. Para cancelar, basta descartar o futuro; o que já foi
+//! concluído fica gravado.
+
+mod context;
+mod tools;
+
+use async_trait::async_trait;
+use serde::Serialize;
+use std::sync::{Arc, Mutex, MutexGuard};
+use vortex_model_router::{
+    AssistantTurn, ChatMessage, ChatModel, Finish, ModelError, StepRequest, ToolCall, ToolResult,
+};
+use vortex_storage::{StorageError, Store};
+
+/// Limite de chamadas ao modelo por mensagem, contra repetição sem fim.
+const MAX_STEPS: usize = 30;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum AgentEvent {
+    Started {
+        conversation_id: String,
+    },
+    Text {
+        delta: String,
+    },
+    /// Uma ferramenta foi pedida. `summary` descreve a operação em português.
+    ToolStarted {
+        id: String,
+        name: String,
+        summary: String,
+    },
+    PermissionNeeded(PermissionRequest),
+    ToolFinished {
+        id: String,
+        ok: bool,
+        output: String,
+    },
+    /// Aviso ao usuário que não faz parte da resposta do modelo.
+    Notice {
+        text: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PermissionRequest {
+    pub id: String,
+    pub title: String,
+    /// O que será feito, por extenso: o comando exato ou o arquivo.
+    pub detail: String,
+}
+
+/// Quem responde aos pedidos de autorização. No aplicativo, o usuário.
+#[async_trait]
+pub trait Permissions: Send + Sync {
+    async fn ask(&self, request: &PermissionRequest) -> bool;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum AgentError {
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+    #[error(transparent)]
+    Model(#[from] ModelError),
+    #[error("{0}")]
+    Invalid(String),
+}
+
+impl AgentError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Storage(e) => e.code(),
+            Self::Model(e) => e.code,
+            Self::Invalid(_) => "invalid",
+        }
+    }
+}
+
+pub type EventSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
+
+pub struct Agent {
+    store: Mutex<Store>,
+    model: Box<dyn ChatModel>,
+    permissions: Arc<dyn Permissions>,
+    emit: EventSink,
+}
+
+impl Agent {
+    pub fn new(
+        store: Store,
+        model: Box<dyn ChatModel>,
+        permissions: Arc<dyn Permissions>,
+        emit: EventSink,
+    ) -> Self {
+        Self {
+            store: Mutex::new(store),
+            model,
+            permissions,
+            emit,
+        }
+    }
+
+    /// Atende `text` na conversa indicada, ou em uma nova.
+    pub async fn run(
+        &self,
+        channel_id: &str,
+        conversation_id: Option<&str>,
+        text: &str,
+    ) -> Result<(), AgentError> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(AgentError::Invalid("Escreva uma mensagem.".into()));
+        }
+        let conversation = match conversation_id {
+            Some(id) => id.to_string(),
+            None => {
+                self.store()
+                    .create_conversation(channel_id, &title_from(text))?
+                    .id
+            }
+        };
+        let conversation = conversation.as_str();
+        self.save(
+            channel_id,
+            conversation,
+            &ChatMessage::User { text: text.into() },
+        )?;
+        self.emit(AgentEvent::Started {
+            conversation_id: conversation.into(),
+        });
+
+        // O começo do pedido fica igual durante toda a rodada.
+        let system = context::system_prompt(&self.store(), channel_id)?;
+        let tools = tools::specs();
+        let budget = context::Budget::new(self.model.context_tokens().await, &system);
+        let stored = self.store().list_messages(channel_id, conversation)?;
+        let (mut messages, trimmed) = context::prepare(stored, budget.history_chars)?;
+        if trimmed {
+            self.notice(
+                "Esta conversa ficou maior que o contexto do modelo. As mensagens mais antigas não foram enviadas.",
+            );
+        }
+
+        for _ in 0..MAX_STEPS {
+            let emit = self.emit.clone();
+            let output = self
+                .model
+                .step(
+                    StepRequest {
+                        system: &system,
+                        messages: &messages,
+                        tools: &tools,
+                    },
+                    Arc::new(move |delta| {
+                        emit(AgentEvent::Text {
+                            delta: delta.into(),
+                        })
+                    }),
+                )
+                .await?;
+
+            let problem = match output.finish {
+                Finish::Complete => None,
+                Finish::Truncated => {
+                    Some("A resposta foi cortada porque atingiu o limite de tamanho do modelo.")
+                }
+                Finish::Refused => {
+                    Some("O provedor recusou este pedido pela política de uso dele.")
+                }
+                Finish::Failed => Some("O modelo encerrou a resposta com um erro."),
+            };
+            if let Some(problem) = problem {
+                // Chamadas de uma resposta incompleta podem estar cortadas: não executa.
+                if !output.turn.text.is_empty() {
+                    let partial = AssistantTurn::new(output.turn.text, vec![]);
+                    self.save(channel_id, conversation, &ChatMessage::Assistant(partial))?;
+                }
+                self.notice(problem);
+                return Ok(());
+            }
+
+            let calls = output.turn.tool_calls.clone();
+            if calls.is_empty() && output.turn.text.trim().is_empty() {
+                self.notice("O modelo terminou sem escrever uma resposta. Tente de novo ou use outro modelo.");
+                return Ok(());
+            }
+            let turn = ChatMessage::Assistant(output.turn);
+            self.save(channel_id, conversation, &turn)?;
+            messages.push(turn);
+            if calls.is_empty() {
+                return Ok(());
+            }
+
+            let mut results = Vec::with_capacity(calls.len());
+            for call in &calls {
+                results.push(
+                    self.execute(channel_id, call, budget.tool_output_chars)
+                        .await,
+                );
+            }
+            let results = ChatMessage::ToolResults { results };
+            self.save(channel_id, conversation, &results)?;
+            messages.push(results);
+        }
+        self.notice(&format!(
+            "O agente parou depois de {MAX_STEPS} etapas. Envie uma mensagem para continuar."
+        ));
+        Ok(())
+    }
+
+    async fn execute(&self, channel_id: &str, call: &ToolCall, limit: usize) -> ToolResult {
+        self.emit(AgentEvent::ToolStarted {
+            id: call.id.clone(),
+            name: call.name.clone(),
+            summary: tools::summary(call),
+        });
+        let (content, is_error) = match self.run_tool(channel_id, call, limit).await {
+            Ok(content) => (content, false),
+            Err(message) => (message, true),
+        };
+        self.emit(AgentEvent::ToolFinished {
+            id: call.id.clone(),
+            ok: !is_error,
+            output: context::cut(&content, 4_000),
+        });
+        ToolResult {
+            call_id: call.id.clone(),
+            name: call.name.clone(),
+            content,
+            is_error,
+        }
+    }
+
+    async fn authorize(&self, title: String, detail: String) -> bool {
+        let request = PermissionRequest {
+            id: uuid::Uuid::new_v4().to_string(),
+            title,
+            detail,
+        };
+        self.emit(AgentEvent::PermissionNeeded(request.clone()));
+        self.permissions.ask(&request).await
+    }
+
+    fn save(
+        &self,
+        channel_id: &str,
+        conversation: &str,
+        message: &ChatMessage,
+    ) -> Result<(), AgentError> {
+        let value = serde_json::to_value(message).map_err(StorageError::from)?;
+        Ok(self
+            .store()
+            .append_message(channel_id, conversation, &value)?)
+    }
+
+    fn store(&self) -> MutexGuard<'_, Store> {
+        self.store.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn emit(&self, event: AgentEvent) {
+        (self.emit)(event);
+    }
+
+    fn notice(&self, text: &str) {
+        self.emit(AgentEvent::Notice { text: text.into() });
+    }
+}
+
+fn title_from(text: &str) -> String {
+    let line = text.lines().next().unwrap_or_default();
+    let mut title: String = line.chars().take(60).collect();
+    if line.chars().count() > 60 {
+        title.push('…');
+    }
+    title
+}

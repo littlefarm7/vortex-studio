@@ -1,0 +1,160 @@
+// Estado das conversas por canal. Fica fora dos componentes para que uma
+// resposta continue chegando quando o usuário abre outra tela.
+import { useSyncExternalStore } from "react";
+import { api, errorMessage, type AgentEvent, type ChatMessage } from "./api";
+
+export type Item =
+  | { kind: "user" | "assistant" | "notice" | "error"; text: string }
+  | { kind: "tool"; id: string; summary: string; state: "running" | "ok" | "failed"; output: string };
+
+export interface Permission {
+  id: string;
+  title: string;
+  detail: string;
+}
+
+export interface Chat {
+  conversationId: string | null;
+  items: Item[];
+  running: boolean;
+  permission: Permission | null;
+}
+
+const EMPTY: Chat = { conversationId: null, items: [], running: false, permission: null };
+const chats = new Map<string, Chat>();
+const listeners = new Set<() => void>();
+
+const get = (channelId: string) => chats.get(channelId) ?? EMPTY;
+
+function update(channelId: string, change: (chat: Chat) => Partial<Chat>) {
+  const chat = get(channelId);
+  chats.set(channelId, { ...chat, ...change(chat) });
+  listeners.forEach((l) => l());
+}
+
+export function useChat(channelId: string): Chat {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => get(channelId),
+  );
+}
+
+export function resetChats() {
+  chats.clear();
+}
+
+const FILE_TOOLS: Record<string, string> = { list_files: "Listar", read_file: "Ler", write_file: "Gravar" };
+
+function savedSummary(name: string, input: Record<string, unknown>): string {
+  const value = (key: string) => (typeof input[key] === "string" ? (input[key] as string) : "");
+  if (name in FILE_TOOLS) return `${FILE_TOOLS[name]} ${value("path") || "a pasta do canal"}`;
+  if (name === "run_command") return `Executar ${value("program")}`;
+  if (name === "create_video") return `Criar vídeo: ${value("title")}`;
+  if (name === "save_memory") return "Guardar na memória do canal";
+  if (name === "delete_memory") return "Excluir da memória do canal";
+  return name;
+}
+
+/** Reconstrói a conversa gravada no mesmo formato da conversa ao vivo. */
+export function toItems(messages: ChatMessage[]): Item[] {
+  const items: Item[] = [];
+  for (const m of messages) {
+    if (m.role === "user") items.push({ kind: "user", text: m.text });
+    else if (m.role === "assistant") {
+      if (m.text.trim()) items.push({ kind: "assistant", text: m.text });
+      for (const c of m.tool_calls ?? []) {
+        items.push({
+          kind: "tool",
+          id: c.id,
+          summary: savedSummary(c.name, c.input ?? {}),
+          state: "failed",
+          output: "Interrompida antes de terminar.",
+        });
+      }
+    } else {
+      for (const r of m.results) {
+        // O id pode se repetir entre rodadas em alguns modelos: vale o mais recente.
+        const tool = items.findLast((i) => i.kind === "tool" && i.id === r.call_id);
+        if (tool?.kind === "tool") {
+          tool.state = r.is_error ? "failed" : "ok";
+          tool.output = r.content;
+        }
+      }
+    }
+  }
+  return items;
+}
+
+export async function openConversation(channelId: string, conversationId: string | null) {
+  const messages = conversationId ? await api.listMessages(channelId, conversationId) : [];
+  if (get(channelId).running) return;
+  update(channelId, () => ({ conversationId, items: toItems(messages.map((m) => m.content)), permission: null }));
+}
+
+function apply(channelId: string, event: AgentEvent) {
+  update(channelId, (chat) => {
+    const items = [...chat.items];
+    switch (event.type) {
+      case "started":
+        return { conversationId: event.conversation_id };
+      case "text": {
+        const last = items.at(-1);
+        if (last?.kind === "assistant") items[items.length - 1] = { ...last, text: last.text + event.delta };
+        else if (event.delta.trim()) items.push({ kind: "assistant", text: event.delta.trimStart() });
+        return { items };
+      }
+      case "tool_started":
+        items.push({ kind: "tool", id: event.id, summary: event.summary, state: "running", output: "" });
+        return { items };
+      case "permission_needed":
+        return { permission: { id: event.id, title: event.title, detail: event.detail } };
+      case "tool_finished": {
+        const i = items.findLastIndex((x) => x.kind === "tool" && x.id === event.id);
+        const tool = items[i];
+        if (tool?.kind === "tool") items[i] = { ...tool, state: event.ok ? "ok" : "failed", output: event.output };
+        return { items, permission: null };
+      }
+      case "notice":
+        items.push({ kind: "notice", text: event.text });
+        return { items };
+    }
+  });
+}
+
+/** `onAction` é chamado depois de cada ferramenta, para atualizar as telas. */
+export async function send(channelId: string, text: string, onAction: () => void) {
+  const { conversationId, running } = get(channelId);
+  if (running) return;
+  update(channelId, (c) => ({ running: true, items: [...c.items, { kind: "user", text }] }));
+  const finish = (extra: Item[]) =>
+    update(channelId, (c) => ({
+      running: false,
+      permission: null,
+      items: [
+        ...c.items.map((i) =>
+          i.kind === "tool" && i.state === "running" ? { ...i, state: "failed" as const, output: "Interrompida." } : i,
+        ),
+        ...extra,
+      ],
+    }));
+  try {
+    const completed = await api.sendMessage(channelId, conversationId, text, (event) => {
+      apply(channelId, event);
+      if (event.type === "tool_finished") onAction();
+    });
+    finish(completed ? [] : [{ kind: "notice", text: "Resposta interrompida." }]);
+  } catch (e) {
+    finish([{ kind: "error", text: errorMessage(e) }]);
+  }
+  onAction();
+}
+
+export async function answer(channelId: string, allow: boolean) {
+  const { permission } = get(channelId);
+  if (!permission) return;
+  update(channelId, () => ({ permission: null }));
+  await api.answerPermission(permission.id, allow);
+}

@@ -7,15 +7,33 @@ const STORAGE_ROOT: &str = "storage_root";
 impl Store {
     /// Diretório principal escolhido pelo usuário, se houver.
     pub fn storage_root(&self) -> Result<Option<PathBuf>> {
-        let value: Option<String> = self
+        Ok(self.setting(STORAGE_ROOT)?.map(PathBuf::from))
+    }
+
+    /// Preferência simples do aplicativo. Nunca use para chaves de API:
+    /// elas ficam no cofre do sistema.
+    pub fn setting(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
             .conn
-            .query_row(
-                "SELECT value FROM settings WHERE key = ?1",
-                [STORAGE_ROOT],
-                |r| r.get(0),
-            )
-            .optional()?;
-        Ok(value.map(PathBuf::from))
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {
+                r.get(0)
+            })
+            .optional()?)
+    }
+
+    /// `None` remove a preferência.
+    pub fn set_setting(&self, key: &str, value: Option<&str>) -> Result<()> {
+        match value {
+            Some(value) => self.conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )?,
+            None => self
+                .conn
+                .execute("DELETE FROM settings WHERE key = ?1", [key])?,
+        };
+        Ok(())
     }
 
     /// Vale para os próximos canais. Os existentes continuam onde estão.
@@ -26,12 +44,7 @@ impl Store {
             ));
         }
         std::fs::create_dir_all(root).map_err(StorageError::io(root))?;
-        self.conn.execute(
-            "INSERT INTO settings (key, value) VALUES (?1, ?2)
-             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            params![STORAGE_ROOT, path_text(root)?],
-        )?;
-        Ok(())
+        self.set_setting(STORAGE_ROOT, Some(path_text(root)?))
     }
 }
 

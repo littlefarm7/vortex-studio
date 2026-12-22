@@ -214,3 +214,50 @@ fn storage_root_persists_and_newer_database_is_refused() {
         .unwrap();
     assert_eq!(Store::open(&db).err().unwrap().code(), "database_too_new");
 }
+
+#[test]
+fn conversations_and_memories_stay_in_their_channel() {
+    let (tmp, mut store) = setup();
+    let a = store.create_channel(&identity("A"), tmp.path()).unwrap();
+    let b = store.create_channel(&identity("B"), tmp.path()).unwrap();
+    let conv = store.create_conversation(&a.id, "Olá").unwrap();
+    let msg = serde_json::json!({"role": "user", "text": "Olá"});
+    store.append_message(&a.id, &conv.id, &msg).unwrap();
+    assert_eq!(
+        store.list_messages(&a.id, &conv.id).unwrap()[0].content,
+        msg
+    );
+    for err in [
+        store.append_message(&b.id, &conv.id, &msg).unwrap_err(),
+        store.list_messages(&b.id, &conv.id).unwrap_err(),
+    ] {
+        assert_eq!(err.code(), "not_found");
+    }
+
+    let memory = store.add_memory(&a.id, " Prefere mapas ").unwrap();
+    assert!(store.list_memories(&b.id).unwrap().is_empty());
+    assert!(store.delete_memory(&b.id, memory.id).is_err());
+    store.delete_memory(&a.id, memory.id).unwrap();
+    assert!(store.add_memory(&a.id, "").is_err());
+}
+
+#[test]
+fn phase_one_database_is_upgraded_without_losing_data() {
+    let (tmp, mut store) = setup();
+    let ch = store
+        .create_channel(&identity("Antigo"), tmp.path())
+        .unwrap();
+    drop(store);
+    // Volta o banco ao formato da fase 1.
+    let db = tmp.path().join("db/vortex.db");
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(
+            "DROP TABLE messages; DROP TABLE conversations; DROP TABLE memories;
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    let store = Store::open(&db).unwrap();
+    assert_eq!(store.get_channel(&ch.id).unwrap().identity.name, "Antigo");
+    store.create_conversation(&ch.id, "Nova").unwrap();
+}

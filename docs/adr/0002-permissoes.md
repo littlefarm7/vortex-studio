@@ -1,0 +1,25 @@
+# 0002. Permissões do agente
+
+**Decisão:** autorizar por tipo de operação, com pedido ao usuário para o que pode destruir dados ou sair da pasta do canal.
+**Data:** 22/12/2026. **Estado:** aceita.
+
+| Operação | Autorização |
+|---|---|
+| Listar e ler arquivos do canal | Não pede |
+| Criar arquivo novo, vídeo ou memória; excluir memória | Não pede |
+| Substituir arquivo | Pede; a versão anterior vai para `History/versions` |
+| Executar programa | Pede sempre, com o comando exato |
+| Arquivos fora do canal, marcador e identidade | Recusado |
+
+Não há ferramenta para apagar arquivos nem para instalar dependências. Instalar exige `run_command`, que sempre pede autorização.
+
+## Limite conhecido
+
+Um programa autorizado roda com as permissões do usuário e pode ler ou alterar qualquer arquivo dele. O aplicativo informa isso no pedido. Ele não usa shell, tem limite de tempo, é encerrado com seus filhos e não recebe variáveis de ambiente que pareçam chaves ou senhas.
+
+Isolamento de verdade depende do sistema: bubblewrap ou Landlock no Linux, sandbox no macOS e AppContainer no Windows. Deve ser avaliado antes da fase 6, quando o agente passará a executar código que ele mesmo escreveu.
+
+## Alternativas descartadas
+
+- **Pedir autorização para tudo:** treina o usuário a aceitar sem ler.
+- **Lista de programas seguros:** `python` e `ffmpeg` também podem apagar arquivos; o nome não basta.

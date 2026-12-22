@@ -5,7 +5,8 @@ use crate::{Result, StorageError};
 use rusqlite::Connection;
 use std::{path::Path, time::Duration};
 
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE settings (
         key   TEXT PRIMARY KEY,
         value TEXT NOT NULL
@@ -50,7 +51,35 @@ const MIGRATIONS: &[&str] = &["
         created_at INTEGER NOT NULL
     ) STRICT;
     CREATE INDEX events_by_channel ON events (channel_id, id DESC);
-"];
+",
+    "
+    CREATE TABLE conversations (
+        id         TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL REFERENCES channels(id),
+        title      TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX conversations_by_channel ON conversations (channel_id, updated_at DESC);
+
+    -- content é o JSON da mensagem neutra definida em core/model-router.
+    CREATE TABLE messages (
+        id              INTEGER PRIMARY KEY,
+        conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+        content         TEXT NOT NULL,
+        created_at      INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX messages_by_conversation ON messages (conversation_id, id);
+
+    CREATE TABLE memories (
+        id         INTEGER PRIMARY KEY,
+        channel_id TEXT NOT NULL REFERENCES channels(id),
+        content    TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX memories_by_channel ON memories (channel_id, id);
+",
+];
 
 pub(crate) fn open(path: &Path) -> Result<Connection> {
     if let Some(parent) = path.parent() {

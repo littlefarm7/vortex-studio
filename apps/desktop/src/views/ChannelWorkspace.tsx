@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { api, pickFolder, type Channel, type ChannelIdentity, type Format, type HistoryEvent, type Project } from "../api";
+import { api, pickFolder, type Channel, type ChannelIdentity, type Format, type HistoryEvent, type Memory, type Project } from "../api";
 import { AREA_GROUPS, AREAS } from "../areas";
 import { ErrorNote, FOLDER_STATUS, FolderState, formatDate, Page, useAction, videoNumber } from "../ui";
+import { AssistantPanel } from "./AssistantPanel";
 import { IdentityFields } from "./IdentityFields";
 import { PlannedView } from "./PlannedView";
 
@@ -11,13 +12,15 @@ interface AreaProps {
   onChanged: () => Promise<void>;
 }
 
-export function ChannelWorkspace({ area, onArea, ...props }: AreaProps & {
+export function ChannelWorkspace({ area, onArea, onModels, ...props }: AreaProps & {
   area: string;
   onArea: (id: string) => void;
+  onModels: () => void;
 }) {
   const { channel } = props;
   // Fica aqui, e não no formulário, para sobreviver à troca de área.
   const [draft, setDraft] = useState<ChannelIdentity | null>(null);
+  const [assistant, setAssistant] = useState(() => window.innerWidth >= 1200);
 
   function content() {
     switch (area) {
@@ -37,7 +40,7 @@ export function ChannelWorkspace({ area, onArea, ...props }: AreaProps & {
   }
 
   return (
-    <div className="workspace">
+    <div className={assistant ? "workspace with-assistant" : "workspace"}>
       <nav className="areas" aria-label={`Áreas de ${channel.name}`}>
         <p className="areas-title">{channel.name}</p>
         {AREA_GROUPS.map((group) => (
@@ -61,6 +64,16 @@ export function ChannelWorkspace({ area, onArea, ...props }: AreaProps & {
         {channel.folder_status !== "available" && <FolderProblem {...props} />}
         {content()}
       </div>
+      {assistant ? (
+        <AssistantPanel
+          channelId={channel.id}
+          onChanged={props.onChanged}
+          onModels={onModels}
+          onClose={() => setAssistant(false)}
+        />
+      ) : (
+        <button className="button assistant-open" onClick={() => setAssistant(true)}>Assistente</button>
+      )}
     </div>
   );
 }
@@ -192,7 +205,44 @@ function IdentityArea({ channel, onChanged, draft, onDraft }: AreaProps & {
           </span>
         </div>
       </form>
+      <MemorySection channel={channel} />
     </Page>
+  );
+}
+
+function MemorySection({ channel }: { channel: Channel }) {
+  const [memories, setMemories] = useState<Memory[]>([]);
+  const { busy, error, run } = useAction();
+  const load = async () => setMemories(await api.listMemories(channel.id));
+  // `channel` muda sempre que o agente termina uma ação.
+  useEffect(() => void run(load), [channel]);
+  return (
+    <section>
+      <h2>Memória do agente</h2>
+      <p className="muted">Preferências e decisões que o agente guardou e leva para as próximas conversas deste canal.</p>
+      <ErrorNote message={error} />
+      {memories.length === 0 && <p className="muted">Nenhuma memória guardada.</p>}
+      <ul className="rows">
+        {memories.map((m) => (
+          <li key={m.id}>
+            <div className="row-main">{m.content}</div>
+            <button
+              className="button"
+              disabled={busy}
+              aria-label={`Excluir memória: ${m.content}`}
+              onClick={() =>
+                run(async () => {
+                  await api.deleteMemory(channel.id, m.id);
+                  await load();
+                })
+              }
+            >
+              Excluir
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

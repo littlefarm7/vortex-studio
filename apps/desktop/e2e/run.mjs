@@ -1,8 +1,10 @@
 // Teste ponta a ponta: controla o aplicativo real (janela, IPC, SQLite e disco).
 // Requer Linux ou Windows, `cargo install tauri-driver` e o driver do WebView
 // (no Linux, WebKitWebDriver). Usa uma pasta pessoal temporária.
+// E2E_VAULT=1 exige que o cofre do sistema funcione; E2E_SCREENSHOTS=pasta salva telas.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -18,6 +20,44 @@ const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: join(home,
 for (const k of Object.keys(env)) if (k.startsWith("XDG_") && k !== "XDG_RUNTIME_DIR") delete env[k];
 const driver = spawn("tauri-driver", [], { env, stdio: "ignore" });
 driver.on("error", (e) => { console.error(`tauri-driver não iniciou: ${e.message}`); process.exit(1); });
+
+// Faz o papel do Ollama com respostas fixas: aqui se testa o aplicativo, não a IA.
+const requests = [];
+const llm = createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", async () => {
+    const json = (v) => res.setHeader("content-type", "application/json").end(JSON.stringify(v));
+    if (req.url === "/api/tags") return json({ models: [{ name: "modelo-teste" }] });
+    if (req.url === "/api/ps") return json({ models: [{ name: "modelo-teste", context_length: 8192 }] });
+    const { messages } = JSON.parse(body);
+    requests.push(messages);
+    const last = messages.at(-1);
+    const asked = messages.findLast((m) => m.role === "user").content;
+    const prompt = typeof asked === "string" ? asked : asked.map((p) => p.text).join("");
+    const chunk = (delta, finish_reason = null) =>
+      res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "m", choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
+    res.setHeader("content-type", "text/event-stream");
+    const tool = (name, args) => {
+      chunk({ tool_calls: [{ index: 0, id: `c${requests.length}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
+      chunk({}, "tool_calls");
+    };
+    if (last.role === "tool") {
+      chunk({ content: "Tarefa encerrada." });
+      chunk({}, "stop");
+    } else if (prompt.includes("roteiro")) tool("write_file", { path: "Scripts/abertura.md", content: "O gelo recuou." });
+    else if (prompt.includes("versão")) tool("run_command", { program: "node", args: ["--version"] });
+    else {
+      for (let i = 0; i < 100 && !res.destroyed; i++) {
+        chunk({ content: `parte ${i} ` });
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
+    res.end("data: [DONE]\n\n");
+  });
+});
+await new Promise((r) => llm.listen(0, "127.0.0.1", r));
+const llmUrl = `http://127.0.0.1:${llm.address().port}`;
 
 const base = "http://127.0.0.1:4444";
 let session;
@@ -129,7 +169,56 @@ try {
   await sees("Pasta disponível");
   console.log("ok: pasta movida é detectada e relocalizada");
 
+  await click(button("Escolher modelo"));
+  await sees("Nenhum modelo escolhido");
+  const ollama = '//section[@aria-label="Ollama"]';
+  await wd("POST", `/session/${session}/element/${await until("endereço", () => find(`${ollama}//input`))}/clear`, {});
+  await type(`${ollama}//input`, llmUrl);
+  await click(button("Conectar", ollama));
+  await click(`${ollama}//option[@value="modelo-teste"]`);
+  await sees("O agente usa modelo-teste");
+  await shot("11-modelos");
+  const saved = await invoke("save_provider_key", { kind: "anthropic", key: "chave-de-teste" });
+  const claude = (await invoke("list_providers")).ok.find((p) => p.kind === "anthropic");
+  if (process.env.E2E_VAULT) assert.equal(claude.has_key, true, JSON.stringify(saved));
+  else assert.ok(claude.has_key || saved.err?.code === "vault");
+  assert.ok(!JSON.stringify(claude).includes("chave-de-teste"), "a chave não volta para a interface");
+  await invoke("remove_provider_key", { kind: "anthropic" });
+  console.log(`ok: modelo escolhido; cofre do sistema ${claude.has_key ? "funcionou" : "ausente, com aviso"}`);
+
+  await click(button("Geopolítica Oculta", '//nav[@aria-label="Canais"]'));
+  const ask = async (text) => {
+    await type('//textarea[@aria-label="Mensagem"]', text);
+    await click(button("Enviar"));
+  };
+  const idle = () => until("fim da resposta", () => find('//button[normalize-space()="Enviar"]'));
+  await ask("Escreva o roteiro da abertura");
+  await sees("Tarefa encerrada.");
+  assert.equal(readFileSync(join(moved, "Scripts/abertura.md"), "utf8"), "O gelo recuou.");
+  assert.ok(JSON.stringify(requests[0]).includes("Geopolítica e documentários"), "o modelo recebe a identidade");
+  assert.ok(!JSON.stringify(requests).includes("Arquivo Sombrio"), "nada de outro canal vai ao modelo");
+  await idle();
+  await ask("Qual é a versão do node?");
+  await sees("node --version");
+  await shot("12-autorizacao");
+  await click(button("Autorizar"));
+  await idle();
+  assert.ok(JSON.stringify(requests.at(-1)).includes("código 0"));
+  await ask("Confira a versão de novo");
+  await click(button("Negar"));
+  await idle();
+  assert.ok(JSON.stringify(requests.at(-1)).includes("não autorizou"));
+  await shot("13-conversa");
+  await ask("Conte uma história");
+  await sees("parte 3");
+  await click(button("Parar"));
+  await sees("Resposta interrompida.");
+  await idle();
+  console.log("ok: agente grava arquivo, pede autorização, respeita a recusa e para");
+
   await click(area("Histórico"));
+  await sees("Agente criou Scripts/abertura.md");
+  await sees("Comando negado: node --version");
   await sees("Pasta localizada em");
   await sees("Vídeo 002 criado");
   await shot("07-historico");
@@ -144,6 +233,12 @@ try {
   await shot("10-configuracoes");
   console.log("ok: histórico, ferramentas e configurações");
   await stop();
+  await start();
+  await click(button("Geopolítica Oculta", '//nav[@aria-label="Canais"]'));
+  await click('//select[@aria-label="Conversa"]/option[2]');
+  await sees("Tarefa encerrada.");
+  await stop();
+  console.log("ok: conversa mantida após reabrir");
   console.log("Teste ponta a ponta concluído.");
 } catch (e) {
   console.error(e);
@@ -152,5 +247,12 @@ try {
   process.exitCode = 1;
 } finally {
   driver.kill();
-  rmSync(home, { recursive: true, force: true });
+  llm.closeAllConnections();
+  llm.close();
+  try {
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (e) {
+    // No Linux, o portal de documentos pode manter uma montagem em ~/.cache/doc.
+    console.warn(`Pasta temporária não removida: ${home} (${e.code})`);
+  }
 }

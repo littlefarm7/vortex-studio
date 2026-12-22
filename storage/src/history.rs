@@ -12,6 +12,10 @@ pub struct Event {
 }
 
 impl Store {
+    pub fn record_event(&self, channel_id: &str, kind: &str, message: &str) -> Result<()> {
+        record(&self.conn, channel_id, None, kind, message)
+    }
+
     /// Eventos do canal, do mais recente para o mais antigo.
     pub fn list_events(&self, channel_id: &str, limit: u32) -> Result<Vec<Event>> {
         let mut stmt = self.conn.prepare(
