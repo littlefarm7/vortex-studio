@@ -79,6 +79,40 @@ const MIGRATIONS: &[&str] = &[
     ) STRICT;
     CREATE INDEX memories_by_channel ON memories (channel_id, id);
 ",
+    "
+    CREATE TABLE skills (
+        id             TEXT PRIMARY KEY,
+        -- NULL: Skill global.
+        channel_id     TEXT REFERENCES channels(id),
+        slug           TEXT NOT NULL,
+        -- Nome e descrição da versão em uso, ou da mais recente se não houver.
+        name           TEXT NOT NULL,
+        description    TEXT NOT NULL,
+        active_version INTEGER,
+        enabled        INTEGER NOT NULL DEFAULT 1,
+        created_at     INTEGER NOT NULL
+    ) STRICT;
+    CREATE UNIQUE INDEX skills_by_slug ON skills (IFNULL(channel_id, ''), slug);
+
+    CREATE TABLE skill_versions (
+        skill_id   TEXT NOT NULL REFERENCES skills(id),
+        number     INTEGER NOT NULL,
+        author     TEXT NOT NULL CHECK (author IN ('user', 'agent')),
+        notes      TEXT NOT NULL,
+        status     TEXT NOT NULL CHECK (status IN ('pending', 'valid', 'invalid')),
+        hash       TEXT NOT NULL,
+        report     TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (skill_id, number)
+    ) STRICT;
+
+    CREATE TABLE skill_events (
+        id         INTEGER PRIMARY KEY,
+        skill_id   TEXT NOT NULL REFERENCES skills(id),
+        message    TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+    ) STRICT;
+",
 ];
 
 pub(crate) fn open(path: &Path) -> Result<Connection> {

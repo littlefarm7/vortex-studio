@@ -135,6 +135,19 @@ input::placeholder, textarea::placeholder { color: #8b8b91; }
 .provider .button { padding-block: 9px; }
 .provider .state { padding-bottom: 10px; }
 
+/* Skills */
+.toast { position: sticky; top: 12px; z-index: 1; padding: 8px 14px; background: var(--graphite-high); border-left: 3px solid var(--green); }
+.skill-text, .page details pre {
+  margin: 0; padding: 12px 14px; max-height: 420px; overflow: auto; justify-self: stretch;
+  background: var(--graphite); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
+.page details { justify-self: stretch; }
+.page details summary { cursor: pointer; }
+.page details pre { margin-top: 6px; font: 12px/1.5 ui-monospace, monospace; }
+.checks-list li { padding: 2px 0; }
+.bullets { list-style: disc; padding-left: 20px; }
+.warn { color: #d9b36c; }
+
 /* Assistente */
 .assistant { display: flex; flex-direction: column; min-height: 0; background: var(--graphite); border-left: 1px solid var(--line); }
 .assistant > header { display: flex; justify-content: space-between; align-items: center; padding: 20px 16px 12px; }

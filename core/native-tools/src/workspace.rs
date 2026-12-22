@@ -51,6 +51,8 @@ pub struct Workspace {
 /// Arquivos mantidos pelo aplicativo, que o agente não pode alterar.
 const PROTECTED: [&str; 2] = [".vortex-channel.json", "identity/identity.json"];
 const VERSIONS: &str = "History/versions";
+/// Versões de Skills são imutáveis: só mudam pela Skill Factory.
+const PROTECTED_DIRS: [&str; 2] = ["history/versions", "skills"];
 
 impl Workspace {
     pub fn open(root: &Path) -> Result<Self> {
@@ -150,7 +152,11 @@ impl Workspace {
         if path == self.root || path.is_dir() {
             return Err(FileError::Invalid(format!("\"{relative}\" é uma pasta.")));
         }
-        if PROTECTED.contains(&key.as_str()) || key.starts_with(&VERSIONS.to_lowercase()) {
+        let in_protected_dir = PROTECTED_DIRS.iter().any(|dir| {
+            key.strip_prefix(dir)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        });
+        if PROTECTED.contains(&key.as_str()) || in_protected_dir {
             return Err(FileError::Forbidden(format!(
                 "\"{relative}\" é mantido pelo aplicativo e não pode ser alterado."
             )));
@@ -301,6 +307,7 @@ mod tests {
             ".vortex-channel.json",
             "Identity/identity.json",
             "identity/IDENTITY.json",
+            "Skills/x/v1/SKILL.md",
             "",
         ] {
             assert!(ws.create(p, "x").is_err(), "{p}");

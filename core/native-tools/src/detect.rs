@@ -78,6 +78,34 @@ pub fn detect_tools() -> Vec<ToolStatus> {
     })
 }
 
+/// Primeiro comando da lista que responde a `--version`.
+pub fn first_working(commands: &[&'static str]) -> Option<&'static str> {
+    commands
+        .iter()
+        .copied()
+        .find(|c| version_of(c, "--version").is_some())
+}
+
+/// Procura o programa no PATH, sem executá-lo.
+pub fn is_installed(program: &str) -> bool {
+    if program.is_empty() || program.contains(['/', '\\']) {
+        return false;
+    }
+    let Some(path) = std::env::var_os("PATH") else {
+        return false;
+    };
+    let extensions: &[&str] = if cfg!(windows) {
+        &[".exe", ".cmd", ".bat", ""]
+    } else {
+        &[""]
+    };
+    std::env::split_paths(&path).any(|dir| {
+        extensions
+            .iter()
+            .any(|e| dir.join(format!("{program}{e}")).is_file())
+    })
+}
+
 fn version_of(command: &str, arg: &str) -> Option<String> {
     let mut cmd = Command::new(command);
     cmd.arg(arg)
@@ -127,6 +155,16 @@ mod tests {
     #[test]
     fn missing_program_is_not_reported_as_installed() {
         assert_eq!(version_of("vortex-programa-inexistente", "--version"), None);
+    }
+
+    #[test]
+    fn programs_are_found_without_running_them() {
+        assert!(is_installed("cargo"));
+        assert!(!is_installed("vortex-programa-inexistente"));
+        assert!(
+            !is_installed("/bin/sh"),
+            "caminhos não são nomes de programa"
+        );
     }
 
     #[test]

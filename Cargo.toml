@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["storage", "core/native-tools", "core/model-router", "core/agent", "apps/desktop/src-tauri"]
+members = ["storage", "core/native-tools", "core/model-router", "skill-factory", "core/agent", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

@@ -7,6 +7,6 @@ mod detect;
 mod process;
 mod workspace;
 
-pub use detect::{detect_tools, ToolStatus};
+pub use detect::{detect_tools, first_working, is_installed, ToolStatus};
 pub use process::{kill_all, run, CommandOutput, CommandSpec};
 pub use workspace::{Entry, FileError, Workspace, Written};

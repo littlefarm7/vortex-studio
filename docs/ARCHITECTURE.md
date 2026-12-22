@@ -5,6 +5,7 @@
 ```
 apps/desktop/            interface React + TypeScript
 apps/desktop/src-tauri/  ponte Tauri: comandos, log, janela
+skill-factory/           criação, validação e versões de Skills
 storage/                 SQLite, pastas dos canais, vídeos e histórico
 core/model-router/       um adaptador por provedor de IA
 core/agent/              agente único: contexto, ferramentas e permissões
@@ -16,7 +17,6 @@ Pastas de módulos futuros são criadas quando o módulo existir. A interface s�
 ## Módulos previstos
 
 ```
-skill-factory/       registro, versões e validação        fase 3
 intelligence/        pesquisa, roteiro, análise de vídeo  fases 4 e 5
 production/          Remotion, FFmpeg e inspeção          fase 6
 ```
@@ -40,6 +40,14 @@ production/          Remotion, FFmpeg e inspeção          fase 6
 4. **Resposta incompleta não executa nada.** Se ela foi cortada ou recusada, as chamadas de ferramenta são descartadas.
 5. **Cancelar é descartar o ciclo.** Os programas iniciados são encerrados com seus filhos. Na próxima mensagem, a chamada interrompida é informada ao modelo como falha.
 6. **Contexto local.** O tamanho é consultado no Ollama ou no llama.cpp; sem resposta, assume 4.096 tokens.
+
+## Skills
+
+1. **Banco e disco.** O SQLite guarda registro, estado, relatório e impressão digital (SHA-256). O conteúdo fica na pasta da versão.
+2. **Versões não mudam.** Atualizar cria `v<N>`; restaurar troca qual está em uso.
+3. **Nada entra em uso sem validação.** O banco também recusa ativar uma versão não validada.
+4. **Integridade.** A impressão digital é conferida a cada carregamento. Arquivo alterado por fora bloqueia a versão.
+5. **Níveis.** Globais ficam na pasta de dados do aplicativo; as do canal, em `Skills/` dentro dele. A do canal substitui a global de mesmo identificador.
 
 ## Banco
 

@@ -3,6 +3,7 @@
 mod agent;
 mod commands;
 mod models;
+mod skills;
 
 use std::sync::Mutex;
 use tauri::Manager;
@@ -56,6 +57,18 @@ pub fn run() {
             models::list_models,
             models::get_agent_model,
             models::set_agent_model,
+            skills::list_skills,
+            skills::get_skill,
+            skills::view_skill_version,
+            skills::read_skill_file,
+            skills::create_skill,
+            skills::update_skill,
+            skills::import_skill,
+            skills::validate_skill,
+            skills::restore_skill,
+            skills::set_skill_enabled,
+            skills::copy_skill,
+            skills::open_skill_folder,
             agent::list_conversations,
             agent::list_messages,
             agent::list_memories,

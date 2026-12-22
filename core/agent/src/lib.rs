@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use vortex_model_router::{
     AssistantTurn, ChatMessage, ChatModel, Finish, ModelError, StepRequest, ToolCall, ToolResult,
 };
+use vortex_skill_factory::{SkillError, Skills};
 use vortex_storage::{StorageError, Store};
 
 /// Limite de chamadas ao modelo por mensagem, contra repetição sem fim.
@@ -65,6 +66,8 @@ pub enum AgentError {
     #[error(transparent)]
     Storage(#[from] StorageError),
     #[error(transparent)]
+    Skill(#[from] SkillError),
+    #[error(transparent)]
     Model(#[from] ModelError),
     #[error("{0}")]
     Invalid(String),
@@ -74,6 +77,7 @@ impl AgentError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::Storage(e) => e.code(),
+            Self::Skill(e) => e.code(),
             Self::Model(e) => e.code,
             Self::Invalid(_) => "invalid",
         }
@@ -84,6 +88,7 @@ pub type EventSink = Arc<dyn Fn(AgentEvent) + Send + Sync>;
 
 pub struct Agent {
     store: Mutex<Store>,
+    skills: Skills,
     model: Box<dyn ChatModel>,
     permissions: Arc<dyn Permissions>,
     emit: EventSink,
@@ -92,12 +97,14 @@ pub struct Agent {
 impl Agent {
     pub fn new(
         store: Store,
+        skills: Skills,
         model: Box<dyn ChatModel>,
         permissions: Arc<dyn Permissions>,
         emit: EventSink,
     ) -> Self {
         Self {
             store: Mutex::new(store),
+            skills,
             model,
             permissions,
             emit,
@@ -134,7 +141,8 @@ impl Agent {
         });
 
         // O começo do pedido fica igual durante toda a rodada.
-        let system = context::system_prompt(&self.store(), channel_id)?;
+        let skills = self.skills.available(channel_id)?;
+        let system = context::system_prompt(&self.store(), channel_id, &skills)?;
         let tools = tools::specs();
         let budget = context::Budget::new(self.model.context_tokens().await, &system);
         let stored = self.store().list_messages(channel_id, conversation)?;

@@ -21,6 +21,8 @@ pub struct CommandSpec {
     pub program: String,
     pub args: Vec<String>,
     pub cwd: PathBuf,
+    /// Variáveis acrescentadas ao ambiente do programa.
+    pub env: Vec<(&'static str, String)>,
     pub timeout: Duration,
 }
 
@@ -105,6 +107,7 @@ pub async fn run(spec: CommandSpec) -> std::io::Result<CommandOutput> {
             command.env_remove(name);
         }
     }
+    command.envs(spec.env);
     #[cfg(unix)]
     command.process_group(0);
     #[cfg(windows)]
@@ -219,6 +222,7 @@ mod tests {
             program: "sh".into(),
             args: vec!["-c".into(), script.into()],
             cwd: std::env::temp_dir(),
+            env: vec![],
             timeout: Duration::from_millis(ms),
         }
     }

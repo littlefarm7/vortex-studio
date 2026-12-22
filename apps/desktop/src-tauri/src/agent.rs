@@ -112,6 +112,7 @@ pub async fn send_message(
     let agent = Agent::new(
         // Conexão própria: uma resposta longa não bloqueia o resto do aplicativo.
         Store::open(&database_path(&app)?)?,
+        crate::skills::factory(&app)?,
         model,
         Arc::new(AskUser {
             pending: state.runs.pending.clone(),

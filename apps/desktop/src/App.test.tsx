@@ -3,7 +3,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 import { App } from "./App";
-import type { AgentEvent, Channel, Project } from "./api";
+import type { AgentEvent, Channel, Project, Skill } from "./api";
 import { AREAS } from "./areas";
 import { resetChats, toItems } from "./assistant";
 
@@ -24,7 +24,7 @@ function backend(channels: Channel[], handlers: Record<string, (args: any) => un
     if (cmd === "list_projects") return [...projects];
     if (cmd === "get_settings") return { storage_root: "/docs/VortexStudio", database: "", logs: null, version: "0.1.0" };
     if (cmd === "get_agent_model") return { provider: "ollama", model: "modelo-local" };
-    if (cmd === "list_conversations" || cmd === "list_memories") return [];
+    if (cmd === "list_conversations" || cmd === "list_memories" || cmd === "list_skills") return [];
     throw new Error(`comando inesperado: ${cmd}`);
   });
 }
@@ -172,4 +172,73 @@ test("conversa gravada mostra ferramenta interrompida como não concluída", () 
     ["Ler x.md", "ok"],
     ["Executar node", "failed"],
   ]);
+});
+
+test("Skill com teste pendente só entra em uso depois que o usuário o executa", async () => {
+  const skill: Skill = {
+    id: "s1", channel_id: null, slug: "mapas", name: "Mapas", description: "Cria mapas.",
+    active_version: null, enabled: true, created_at: 0,
+  };
+  const validations: unknown[] = [];
+  backend([], {
+    list_skills: (args) => (args.channelId === null ? [skill] : []),
+    get_skill: () => ({
+      skill,
+      versions: [{
+        number: 1, author: "user", notes: "", status: skill.active_version ? "valid" : "pending", created_at: 0,
+        report: skill.active_version ? [] : [{ level: "pending", message: "Falta executar o teste da Skill (tests/test.py)." }],
+      }],
+      events: [],
+    }),
+    view_skill_version: () => ({
+      manifest: { id: "mapas", name: "Mapas", description: "Cria mapas.", version: 1, test: "tests/test.py", quality: [], dependencies: { programs: [], python: [], npm: [] } },
+      instructions: "Passo a passo", files: [{ path: "tests/test.py", size: 10 }], intact: true,
+    }),
+    validate_skill: (args) => {
+      validations.push([args.version, args.runTest]);
+      skill.active_version = 1;
+      return { skill_id: "s1", version: 1, status: "valid", report: [] };
+    },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Biblioteca de Skills" }));
+  await user.click(await screen.findByRole("button", { name: "Abrir Mapas" }));
+  expect(await screen.findByText(/Falta executar o teste/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Usar esta versão" })).not.toBeInTheDocument();
+  expect(validations).toEqual([]);
+  await user.click(screen.getByRole("button", { name: "Executar teste" }));
+  expect(validations).toEqual([[1, true]]);
+  expect(await screen.findByText("Versão 1 em uso")).toBeInTheDocument();
+});
+
+test("reprovação da Skill criada aparece na tela dela", async () => {
+  const skill: Skill = {
+    id: "s1", channel_id: "c1", slug: "x", name: "X", description: "d", active_version: null, enabled: true, created_at: 0,
+  };
+  let sent: any;
+  backend([channel()], {
+    create_skill: (args) => ((sent = args), { skill_id: "s1", version: 1, status: "invalid", report: [] }),
+    get_skill: () => ({
+      skill, events: [],
+      versions: [{ number: 1, author: "user", notes: "", status: "invalid", created_at: 0, report: [{ level: "error", message: "Erro de sintaxe" }] }],
+    }),
+    view_skill_version: () => ({
+      manifest: { id: "x", name: "X", description: "d", version: 1, quality: [], dependencies: { programs: [], python: [], npm: [] } },
+      instructions: "", files: [], intact: true,
+    }),
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  await user.click(areaNav(/^Biblioteca de Skills/));
+  await user.click(await screen.findByRole("button", { name: "Nova Skill" }));
+  await user.type(screen.getByLabelText("Nome"), "X");
+  await user.type(screen.getByLabelText("Quando usar"), "d");
+  await user.type(screen.getByLabelText("Instruções"), "Passos");
+  await user.type(screen.getByLabelText("Programas"), "ffmpeg, node");
+  await user.click(screen.getByRole("button", { name: "Criar Skill" }));
+  expect(await screen.findByText("Erro de sintaxe")).toBeInTheDocument();
+  expect(sent.channelId).toBe("c1");
+  expect(sent.draft.dependencies.programs).toEqual(["ffmpeg", "node"]);
 });

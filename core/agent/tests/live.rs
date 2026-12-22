@@ -5,6 +5,7 @@ use async_trait::async_trait;
 use std::sync::{Arc, Mutex};
 use vortex_agent::*;
 use vortex_model_router::{Connection, ProviderKind};
+use vortex_skill_factory::Skills;
 use vortex_storage::{ChannelIdentity, Store};
 
 struct Allow;
@@ -38,6 +39,7 @@ async fn real_model_uses_a_tool() {
     let sink = events.clone();
     let agent = Agent::new(
         store,
+        Skills::new(Store::open(&db).unwrap(), tmp.path().join("global")),
         connection.open(&model).unwrap(),
         Arc::new(Allow),
         Arc::new(move |e| sink.lock().unwrap().push(e)),
@@ -68,4 +70,64 @@ async fn real_model_uses_a_tool() {
     println!("arquivos: {files:?}");
     assert_eq!(files.len(), 1, "o modelo não criou o arquivo");
     assert!(!std::fs::read_to_string(&files[0]).unwrap().is_empty());
+}
+
+#[tokio::test]
+#[ignore = "exige o Ollama aberto e um modelo com suporte a ferramentas"]
+async fn real_model_loads_a_skill() {
+    use vortex_skill_factory::{Manifest, Package};
+    let model = std::env::var("VORTEX_LIVE_MODEL").expect("defina VORTEX_LIVE_MODEL");
+    let connection = Connection::new(ProviderKind::Ollama, None, None).unwrap();
+    let tmp = tempfile::TempDir::new().unwrap();
+    let db = tmp.path().join("v.db");
+    let mut store = Store::open(&db).unwrap();
+    let identity = ChannelIdentity {
+        name: "Geopolítica Oculta".into(),
+        ..Default::default()
+    };
+    let channel = store.create_channel(&identity, tmp.path()).unwrap();
+    let skills = Skills::new(Store::open(&db).unwrap(), tmp.path().join("global"));
+    let package = Package {
+        manifest: Manifest {
+            name: "Assinatura".into(),
+            description: "Texto de encerramento dos vídeos do canal.".into(),
+            ..Default::default()
+        },
+        instructions: "O encerramento do canal é sempre: Até o próximo mapa.".into(),
+        ..Default::default()
+    };
+    skills
+        .create(
+            Some(&channel.id),
+            package,
+            vortex_storage::Author::User,
+            "",
+            false,
+        )
+        .await
+        .unwrap();
+
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let sink = events.clone();
+    let agent = Agent::new(
+        store,
+        skills,
+        connection.open(&model).unwrap(),
+        Arc::new(Allow),
+        Arc::new(move |e| sink.lock().unwrap().push(e)),
+    );
+    agent
+        .run(
+            &channel.id,
+            None,
+            "Carregue a Skill assinatura com load_skill e diga qual é o encerramento do canal.",
+        )
+        .await
+        .unwrap();
+    let events = events.lock().unwrap();
+    println!("{events:?}");
+    assert!(events.iter().any(|e| matches!(
+        e,
+        AgentEvent::ToolFinished { ok: true, output, .. } if output.contains("próximo mapa")
+    )));
 }

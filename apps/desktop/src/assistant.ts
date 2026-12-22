@@ -55,6 +55,10 @@ function savedSummary(name: string, input: Record<string, unknown>): string {
   if (name === "create_video") return `Criar vídeo: ${value("title")}`;
   if (name === "save_memory") return "Guardar na memória do canal";
   if (name === "delete_memory") return "Excluir da memória do canal";
+  if (name === "load_skill") return `Carregar Skill ${value("skill")}`;
+  if (name === "read_skill_file") return `Ler ${value("path")} da Skill ${value("skill")}`;
+  if (name === "run_skill_script") return `Executar ${value("script")} da Skill ${value("skill")}`;
+  if (name === "save_skill") return `Salvar Skill ${value("skill")}`;
   return name;
 }
 

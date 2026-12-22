@@ -12,6 +12,7 @@ use std::{
 use tempfile::TempDir;
 use vortex_agent::*;
 use vortex_model_router::*;
+use vortex_skill_factory::Skills;
 use vortex_storage::{ChannelIdentity, Store};
 
 type Seen = Arc<Mutex<Vec<(String, Vec<ChatMessage>)>>>;
@@ -109,6 +110,7 @@ impl Fixture {
         let events = self.events.clone();
         Agent::new(
             self.store(),
+            Skills::new(self.store(), self.tmp.path().join("global")),
             Box::new(Script {
                 steps: Mutex::new(steps.into()),
                 seen: self.seen.clone(),
@@ -323,4 +325,95 @@ async fn memory_reaches_the_next_conversation() {
         .unwrap()
         .0
         .contains("Vídeos de 8 minutos"));
+}
+
+#[tokio::test]
+async fn agent_creates_tests_and_uses_a_skill() {
+    let f = Fixture::new();
+    let skill = || {
+        call(
+            "save_skill",
+            json!({
+                "skill": "contagem",
+                "name": "Contagem",
+                "description": "Conta palavras de um roteiro.",
+                "instructions": "Execute scripts/conta.py com o caminho do roteiro.",
+                "files": [
+                    {"path": "scripts/conta.py", "content": "import sys\ndef conta(t):\n    return len(t.split())\nif __name__ == '__main__':\n    print(conta(open(sys.argv[1]).read()))\n"},
+                    {"path": "tests/test.py", "content": "import sys\nsys.path.insert(0, 'scripts')\nfrom conta import conta\nassert conta('a b') == 2\n"}
+                ],
+                "test": "tests/test.py"
+            }),
+        )
+    };
+    f.run(vec![skill(), say("ok")], false).await;
+    assert!(
+        !f.dir.join("Skills/contagem").exists(),
+        "negada não grava nada"
+    );
+
+    f.run(vec![skill(), say("ok")], true).await;
+    assert!(!f.last_result().is_error, "{}", f.last_result().content);
+
+    fs::write(f.dir.join("Scripts/a.md"), "um dois três").unwrap();
+    let script =
+        json!({"skill": "contagem", "script": "scripts/conta.py", "args": ["Scripts/a.md"]});
+    f.run(
+        vec![
+            call("load_skill", json!({"skill": "contagem"})),
+            call("run_skill_script", script.clone()),
+            say("ok"),
+        ],
+        true,
+    )
+    .await;
+    assert!(
+        f.last_result().content.contains("Saída:\n3"),
+        "{}",
+        f.last_result().content
+    );
+    assert!(f
+        .seen
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .0
+        .contains("- contagem: Contagem."));
+    // Executar não altera a versão: ela continua carregando.
+    f.run(vec![call("run_skill_script", script), say("ok")], true)
+        .await;
+    assert!(!f.last_result().is_error);
+
+    // Atualização parcial mantém o resto; reprovada não substitui a boa.
+    let broken = json!({"skill": "contagem", "files": [{"path": "scripts/conta.py", "content": "def conta(t):\n    return 0\n"}]});
+    f.run(vec![call("save_skill", broken), say("ok")], true)
+        .await;
+    assert!(f.last_result().content.contains("reprovada"));
+    f.run(
+        vec![call("load_skill", json!({"skill": "contagem"})), say("ok")],
+        true,
+    )
+    .await;
+    assert!(f.last_result().content.contains("(versão 1)"));
+}
+
+#[tokio::test]
+async fn skill_tools_stay_inside_the_skill() {
+    let f = Fixture::new();
+    for bad in [
+        call("load_skill", json!({"skill": "inexistente"})),
+        call(
+            "write_file",
+            json!({"path": "Skills/x/v1/SKILL.md", "content": "x"}),
+        ),
+        call(
+            "save_skill",
+            json!({"skill": "fuga", "description": "d", "instructions": "Instruções longas o suficiente.", "files": [{"path": "../../x", "content": ""}]}),
+        ),
+    ] {
+        f.run(vec![bad, say("ok")], true).await;
+        assert!(f.last_result().is_error);
+    }
+    assert!(!f.dir.join("x").exists());
 }

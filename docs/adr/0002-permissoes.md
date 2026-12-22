@@ -9,6 +9,10 @@
 | Criar arquivo novo, vídeo ou memória; excluir memória | Não pede |
 | Substituir arquivo | Pede; a versão anterior vai para `History/versions` |
 | Executar programa | Pede sempre, com o comando exato |
+| Carregar Skill e ler arquivos dela | Não pede |
+| Executar script de Skill | Pede sempre, com o comando exato |
+| Criar ou atualizar Skill do canal | Pede; mostra as instruções, o código e o teste que será executado |
+| Alterar Skill global | O agente não pode; só o usuário, pela tela |
 | Arquivos fora do canal, marcador e identidade | Recusado |
 
 Não há ferramenta para apagar arquivos nem para instalar dependências. Instalar exige `run_command`, que sempre pede autorização.

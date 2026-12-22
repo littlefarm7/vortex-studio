@@ -152,7 +152,7 @@ pub fn open_project_folder(app: AppHandle, state: State<AppState>, id: String) -
     open_folder(&app, dir)
 }
 
-fn open_folder(app: &AppHandle, dir: PathBuf) -> CmdResult<()> {
+pub(crate) fn open_folder(app: &AppHandle, dir: PathBuf) -> CmdResult<()> {
     app.opener()
         .open_path(dir.to_string_lossy(), None::<&str>)
         .map_err(|e| {

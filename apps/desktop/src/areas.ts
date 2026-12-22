@@ -52,15 +52,7 @@ export const AREA_GROUPS: { label: string; areas: Area[] }[] = [
           folder: "Blueprints",
         },
       },
-      {
-        id: "skills",
-        label: "Biblioteca de Skills",
-        planned: {
-          phase: 3,
-          summary: "Criar, validar e versionar as Skills deste canal.",
-          folder: "Skills",
-        },
-      },
+      { id: "skills", label: "Biblioteca de Skills" },
     ],
   },
   {
@@ -106,8 +98,3 @@ export const AREA_GROUPS: { label: string; areas: Area[] }[] = [
 ];
 
 export const AREAS = AREA_GROUPS.flatMap((g) => g.areas);
-
-export const GLOBAL_SKILLS: Planned = {
-  phase: 3,
-  summary: "Reunir as Skills globais, compartilhadas entre todos os canais.",
-};

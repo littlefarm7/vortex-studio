@@ -12,6 +12,7 @@ mod layout;
 mod memories;
 mod projects;
 mod settings;
+mod skills;
 
 pub use channels::{Channel, ChannelIdentity};
 pub use conversations::{Conversation, StoredMessage};
@@ -20,6 +21,7 @@ pub use history::Event;
 pub use layout::{folder_name, FolderStatus, MARKER};
 pub use memories::Memory;
 pub use projects::{Format, Project};
+pub use skills::{Author, Skill, SkillEvent, SkillVersion, VersionStatus};
 
 use rusqlite::Connection;
 use std::{

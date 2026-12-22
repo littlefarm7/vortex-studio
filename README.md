@@ -4,7 +4,7 @@ Knowledge into Motion.
 
 Aplicativo desktop para gerenciar canais de conteúdo e, nas próximas fases, estudar referências, escrever roteiros e produzir vídeos por código.
 
-**Estado: fases 1 e 2 de 6 concluídas.** Veja [docs/ROADMAP.md](docs/ROADMAP.md).
+**Estado: fases 1 a 3 de 6 concluídas.** Veja [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## O que funciona hoje
 
@@ -15,6 +15,7 @@ Aplicativo desktop para gerenciar canais de conteúdo e, nas próximas fases, es
 - Escolher o modelo de IA: Ollama, llama.cpp, Claude ou OpenCode Go.
 - Conversar com o agente dentro do canal. Ele conhece a identidade do canal, lê e grava arquivos, executa programas, cria vídeos e guarda memórias.
 - Autorizar ou negar cada programa e cada troca de arquivo. A versão anterior do arquivo é guardada.
+- Criar, importar, testar e versionar Skills, globais ou de um canal, e voltar a versões anteriores.
 - Histórico por canal, registros de execução e detecção de programas instalados.
 
 As áreas ainda não implementadas aparecem no aplicativo com a fase em que estão previstas.
@@ -60,6 +61,7 @@ Modelos muito pequenos funcionam, mas erram nomes e instruções com frequência
 | O quê | Comando | Pasta |
 |---|---|---|
 | Banco, pastas e ferramentas | `cargo test --workspace` | raiz (rode `npm run build` em `apps/desktop` antes) |
+| Skills | `cargo test -p vortex-skill-factory` (exige Python e Node.js) | raiz |
 | Agente com um modelo local real | `VORTEX_LIVE_MODEL=nome cargo test -p vortex-agent --test live -- --ignored` | raiz, com o Ollama aberto |
 | Interface | `npm test` | `apps/desktop` |
 | Aplicativo real, ponta a ponta | `npm run test:e2e` | `apps/desktop` |
@@ -68,6 +70,7 @@ O teste ponta a ponta exige `cargo install tauri-driver` e o driver do WebView (
 
 ## Documentação
 
+- [Skills: formato e uso](docs/SKILLS.md)
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Fases e pendências](docs/ROADMAP.md)
 - [Decisão: reuso do OpenCode](docs/adr/0001-opencode.md)

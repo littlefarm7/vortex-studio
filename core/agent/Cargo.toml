@@ -13,6 +13,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 uuid = { version = "1", features = ["v4"] }
 vortex-model-router = { path = "../model-router" }
+vortex-skill-factory = { path = "../../skill-factory" }
 vortex-native-tools = { path = "../native-tools" }
 vortex-storage = { path = "../../storage" }
 

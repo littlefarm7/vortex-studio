@@ -1,15 +1,17 @@
 //! Ferramentas oferecidas ao modelo e a política de autorização de cada uma.
 //!
 //! Sem autorização: ler, criar arquivo novo, criar vídeo e memória, sempre
-//! dentro do canal. Com autorização: substituir arquivo e executar programa.
+//! dentro do canal. Com autorização: substituir arquivo, executar programa ou
+//! script e salvar Skill.
 
 use crate::{context::cut, Agent};
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::json;
-use std::{fmt::Write, time::Duration};
+use std::{collections::BTreeMap, fmt::Write, path::PathBuf, time::Duration};
 use vortex_model_router::{ToolCall, ToolSpec};
-use vortex_native_tools::{run, CommandSpec, Workspace};
-use vortex_storage::Format;
+use vortex_native_tools::{first_working, run, CommandSpec, Workspace};
+use vortex_skill_factory::{interpreter, Dependencies, Level, Package};
+use vortex_storage::{Author, Format, VersionStatus};
 
 const DEFAULT_TIMEOUT: u64 = 120;
 const MAX_TIMEOUT: u64 = 1800;
@@ -57,6 +59,61 @@ struct DeleteMemory {
     id: i64,
 }
 
+#[derive(Deserialize)]
+struct LoadSkill {
+    skill: String,
+}
+
+#[derive(Deserialize)]
+struct ReadSkillFile {
+    skill: String,
+    path: String,
+}
+
+#[derive(Deserialize)]
+struct RunSkillScript {
+    skill: String,
+    script: String,
+    #[serde(default)]
+    args: Vec<String>,
+    #[serde(default)]
+    folder: String,
+    timeout_seconds: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct SkillFile {
+    path: String,
+    content: String,
+}
+
+/// Campos ausentes mantêm o valor da versão atual.
+#[derive(Deserialize)]
+struct SaveSkill {
+    skill: String,
+    name: Option<String>,
+    description: Option<String>,
+    instructions: Option<String>,
+    quality: Option<Vec<String>>,
+    dependencies: Option<Dependencies>,
+    test: Option<String>,
+    #[serde(default)]
+    files: Vec<SkillFile>,
+    #[serde(default)]
+    remove_files: Vec<String>,
+    #[serde(default)]
+    notes: String,
+}
+
+/// Um programa já verificado, à espera da autorização.
+struct Execution {
+    title: String,
+    program: String,
+    args: Vec<String>,
+    folder: String,
+    timeout_seconds: Option<u64>,
+}
+
 pub(crate) fn specs() -> Vec<ToolSpec> {
     let object = |properties: serde_json::Value, required: &[&str]| {
         json!({
@@ -67,6 +124,7 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
         })
     };
     let text = |description: &str| json!({ "type": "string", "description": description });
+    let list = |description: &str| json!({ "type": "array", "items": { "type": "string" }, "description": description });
     vec![
         ToolSpec {
             name: "list_files",
@@ -141,6 +199,73 @@ e devolve a saída. O usuário precisa autorizar cada execução. Não usa shell
                 &["id"],
             ),
         },
+        ToolSpec {
+            name: "load_skill",
+            description: "Carrega as instruções, os critérios de qualidade e a lista de arquivos de uma Skill.",
+            schema: object(json!({ "skill": text("Identificador da Skill.") }), &["skill"]),
+        },
+        ToolSpec {
+            name: "read_skill_file",
+            description: "Lê um arquivo de texto de uma Skill.",
+            schema: object(
+                json!({
+                    "skill": text("Identificador da Skill."),
+                    "path": text("Arquivo, como listado por load_skill.")
+                }),
+                &["skill", "path"],
+            ),
+        },
+        ToolSpec {
+            name: "run_skill_script",
+            description: "Executa um script da pasta scripts/ de uma Skill. O usuário precisa autorizar cada execução.",
+            schema: object(
+                json!({
+                    "skill": text("Identificador da Skill."),
+                    "script": text("Script, como scripts/gerar.py."),
+                    "args": list("Argumentos, um por item."),
+                    "folder": text("Pasta relativa ao canal onde executar. Vazio usa a raiz."),
+                    "timeout_seconds": {
+                        "type": "integer",
+                        "description": "Tempo máximo. Padrão 120, limite 1800."
+                    }
+                }),
+                &["skill", "script"],
+            ),
+        },
+        ToolSpec {
+            name: "save_skill",
+            description: "Cria uma Skill neste canal ou uma nova versão dela. O usuário precisa autorizar. \
+A Skill é validada e testada, e só entra em uso se passar. Ao atualizar, envie só o que muda.",
+            schema: object(
+                json!({
+                    "skill": text("Identificador: letras minúsculas e hífens."),
+                    "name": text("Nome para exibição."),
+                    "description": text("O que faz e quando usar, em até 1024 caracteres."),
+                    "instructions": text("Passo a passo completo, em texto."),
+                    "quality": list("Critérios para conferir o resultado."),
+                    "dependencies": {
+                        "type": "object",
+                        "properties": {
+                            "programs": list("Programas, como ffmpeg."),
+                            "python": list("Pacotes Python."),
+                            "npm": list("Pacotes npm.")
+                        }
+                    },
+                    "files": {
+                        "type": "array",
+                        "items": object(
+                            json!({ "path": text("Como scripts/gerar.py."), "content": text("Conteúdo completo.") }),
+                            &["path", "content"]
+                        ),
+                        "description": "Arquivos novos ou substituídos."
+                    },
+                    "remove_files": list("Arquivos a retirar."),
+                    "test": text("Script .py ou .mjs em files que confere a Skill e termina com código 0. Obrigatório se houver scripts. Roda na raiz da Skill."),
+                    "notes": text("O que mudou nesta versão.")
+                }),
+                &["skill"],
+            ),
+        },
     ]
 }
 
@@ -159,6 +284,10 @@ pub(crate) fn summary(call: &ToolCall) -> String {
         "create_video" => format!("Criar vídeo: {}", get("title")),
         "save_memory" => "Guardar na memória do canal".into(),
         "delete_memory" => "Excluir da memória do canal".into(),
+        "load_skill" => format!("Carregar Skill {}", get("skill")),
+        "read_skill_file" => format!("Ler {} da Skill {}", get("path"), get("skill")),
+        "run_skill_script" => format!("Executar {} da Skill {}", get("script"), get("skill")),
+        "save_skill" => format!("Salvar Skill {}", get("skill")),
         other => format!("Ferramenta desconhecida: {}", cut(other, 60)),
     }
 }
@@ -218,7 +347,28 @@ impl Agent {
                 })
             }
             "write_file" => self.write_file(channel_id, parse(call)?).await,
-            "run_command" => self.run_command(channel_id, parse(call)?, limit).await,
+            "run_command" => {
+                let args: RunCommand = parse(call)?;
+                if args.program.trim().is_empty() {
+                    return Err("Informe o programa.".into());
+                }
+                let execution = Execution {
+                    title: format!("Executar {}", args.program),
+                    program: args.program,
+                    args: args.args,
+                    folder: args.folder,
+                    timeout_seconds: args.timeout_seconds,
+                };
+                self.run_program(channel_id, execution, limit).await
+            }
+            "load_skill" => self.load_skill(channel_id, parse(call)?, limit),
+            "read_skill_file" => {
+                let args: ReadSkillFile = parse(call)?;
+                let skill = self.skills.load(channel_id, &args.skill).map_err(text)?;
+                Ok(cut(&skill.read_file(&args.path).map_err(text)?, limit))
+            }
+            "run_skill_script" => self.run_skill_script(channel_id, parse(call)?, limit).await,
+            "save_skill" => self.save_skill(channel_id, parse(call)?).await,
             "create_video" => {
                 let args: CreateVideo = parse(call)?;
                 let video = self
@@ -293,27 +443,198 @@ impl Agent {
         ))
     }
 
-    async fn run_command(
+    fn load_skill(
         &self,
         channel_id: &str,
-        args: RunCommand,
+        args: LoadSkill,
+        limit: usize,
+    ) -> Result<String, String> {
+        let skill = self.skills.load(channel_id, &args.skill).map_err(text)?;
+        let m = &skill.package.manifest;
+        let mut out = format!("{} (versão {})\n\n", m.name, skill.version);
+        // As instruções vêm primeiro e inteiras sempre que couberem.
+        out.push_str(&cut(&skill.package.instructions, limit));
+        if !m.quality.is_empty() {
+            out.push_str("\n\nCritérios de qualidade:\n");
+            for q in &m.quality {
+                let _ = writeln!(out, "- {q}");
+            }
+        }
+        let d = &m.dependencies;
+        for (label, items) in [
+            ("Programas", &d.programs),
+            ("Pacotes Python", &d.python),
+            ("Pacotes npm", &d.npm),
+        ] {
+            if !items.is_empty() {
+                let _ = writeln!(out, "\n{label} necessários: {}", items.join(", "));
+            }
+        }
+        if !skill.package.files.is_empty() {
+            out.push_str("\nArquivos:\n");
+            for path in skill.package.files.keys() {
+                let _ = writeln!(out, "- {path}");
+            }
+        }
+        Ok(out)
+    }
+
+    async fn run_skill_script(
+        &self,
+        channel_id: &str,
+        args: RunSkillScript,
+        limit: usize,
+    ) -> Result<String, String> {
+        let skill = self.skills.load(channel_id, &args.skill).map_err(text)?;
+        let scripts = skill.package.scripts();
+        if !scripts.contains(&args.script.as_str()) {
+            return Err(format!(
+                "\"{}\" não é um script executável desta Skill. Disponíveis: {}.",
+                args.script,
+                if scripts.is_empty() {
+                    "nenhum".into()
+                } else {
+                    scripts.join(", ")
+                }
+            ));
+        }
+        let program = interpreter(&args.script)
+            .and_then(first_working)
+            .ok_or("O interpretador deste script não está instalado.")?;
+        let mut full = vec![skill.dir.join(&args.script).display().to_string()];
+        full.extend(args.args);
+        let execution = Execution {
+            title: format!("Executar {} da Skill {}", args.script, args.skill),
+            program: program.into(),
+            args: full,
+            folder: args.folder,
+            timeout_seconds: args.timeout_seconds,
+        };
+        self.run_program(channel_id, execution, limit).await
+    }
+
+    async fn save_skill(&self, channel_id: &str, args: SaveSkill) -> Result<String, String> {
+        let slug = vortex_storage::folder_name(&args.skill).to_lowercase();
+        let existing = self.skills.find(Some(channel_id), &slug).map_err(text)?;
+        let mut package = match &existing {
+            Some(skill) => {
+                let detail = self.skills.detail(&skill.id).map_err(text)?;
+                let base = skill
+                    .active_version
+                    .or(detail.versions.first().map(|v| v.number))
+                    .ok_or("Esta Skill não tem nenhuma versão gravada.")?;
+                self.skills.package(&skill.id, base).map_err(text)?
+            }
+            None => Package::default(),
+        };
+        let m = &mut package.manifest;
+        m.id = slug.clone();
+        if let Some(v) = args.name {
+            m.name = v;
+        }
+        if m.name.trim().is_empty() {
+            m.name = args.skill.clone();
+        }
+        if let Some(v) = args.description {
+            m.description = v;
+        }
+        if let Some(v) = args.quality {
+            m.quality = v;
+        }
+        if let Some(v) = args.dependencies {
+            m.dependencies = v;
+        }
+        if let Some(v) = args.test {
+            m.test = Some(v);
+        }
+        if let Some(v) = args.instructions {
+            package.instructions = v;
+        }
+        for path in &args.remove_files {
+            package.files.remove(path);
+        }
+        let changed: BTreeMap<String, String> = args
+            .files
+            .into_iter()
+            .map(|f| (f.path, f.content))
+            .collect();
+        for (path, content) in &changed {
+            package
+                .files
+                .insert(path.clone(), content.clone().into_bytes());
+        }
+
+        // O usuário vê o que será guardado e o código que o teste vai executar.
+        let mut detail = format!(
+            "{}\n{}\n\nInstruções:\n{}\n",
+            package.manifest.name,
+            package.manifest.description,
+            cut(&package.instructions, 3_000)
+        );
+        for (path, content) in &changed {
+            let _ = write!(detail, "\n{path}:\n{}\n", cut(content, 3_000));
+        }
+        if let Some(test) = &package.manifest.test {
+            let _ = write!(
+                detail,
+                "\nPara validar, o teste {test} será executado neste computador."
+            );
+        }
+        let title = match &existing {
+            Some(_) => format!("Salvar nova versão da Skill {slug}"),
+            None => format!("Criar a Skill {slug}"),
+        };
+        if !self.authorize(title, detail).await {
+            self.record(channel_id, "denied", &format!("Skill {slug} negada"));
+            return Err(DENIED.into());
+        }
+        let saved = match &existing {
+            Some(skill) => {
+                self.skills
+                    .update(&skill.id, package, Author::Agent, &args.notes, true)
+                    .await
+            }
+            None => {
+                self.skills
+                    .create(Some(channel_id), package, Author::Agent, &args.notes, true)
+                    .await
+            }
+        }
+        .map_err(text)?;
+        let mut out = format!("Skill {slug}, versão {}: ", saved.version);
+        out.push_str(match saved.status {
+            VersionStatus::Valid => "aprovada e em uso.\n",
+            VersionStatus::Pending => "gravada, mas falta concluir a validação.\n",
+            VersionStatus::Invalid => "reprovada. Ela não entrou em uso.\n",
+        });
+        for c in saved.report.iter().filter(|c| c.level != Level::Ok) {
+            let _ = writeln!(out, "- {}", c.message);
+        }
+        if saved.status == VersionStatus::Valid {
+            Ok(out)
+        } else {
+            Err(out)
+        }
+    }
+
+    async fn run_program(
+        &self,
+        channel_id: &str,
+        args: Execution,
         limit: usize,
     ) -> Result<String, String> {
         self.store().require_available(channel_id).map_err(text)?;
-        let cwd = self
+        let cwd: PathBuf = self
             .workspace(channel_id)?
             .resolve(&args.folder)
             .map_err(text)?;
         if !cwd.is_dir() {
             return Err(format!("A pasta \"{}\" não existe.", args.folder));
         }
-        if args.program.trim().is_empty() {
-            return Err("Informe o programa.".into());
-        }
         let line = command_line(&args.program, &args.args);
         let allowed = self
             .authorize(
-                format!("Executar {}", args.program),
+                args.title,
                 format!(
                     "{line}\n\nPasta: {}\nO programa terá acesso ao seu computador, não só à pasta do canal.",
                     cwd.display()
@@ -333,6 +654,8 @@ impl Agent {
             program: args.program.clone(),
             args: args.args,
             cwd,
+            // Um .pyc gravado ao lado do script mudaria a versão da Skill.
+            env: vec![("PYTHONDONTWRITEBYTECODE", "1".into())],
             timeout: Duration::from_secs(timeout),
         })
         .await;

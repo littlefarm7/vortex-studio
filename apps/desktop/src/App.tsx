@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage, type Channel, type Project } from "./api";
-import { GLOBAL_SKILLS } from "./areas";
 import { ErrorNote } from "./ui";
 import { ModelsView } from "./views/ModelsView";
 import { ChannelWorkspace } from "./views/ChannelWorkspace";
 import { ChannelsView } from "./views/ChannelsView";
 import { NewChannelView } from "./views/NewChannelView";
 import { OverviewView } from "./views/OverviewView";
-import { PlannedView } from "./views/PlannedView";
 import { SettingsView } from "./views/SettingsView";
+import { SkillsView } from "./views/SkillsView";
 import { ToolsView } from "./views/ToolsView";
 
 export type Route =
@@ -74,7 +73,7 @@ export function App() {
       case "channels":
         return <ChannelsView channels={data.channels} onOpen={openChannel} onChanged={refresh} />;
       case "skills":
-        return <PlannedView title="Biblioteca de Skills" planned={GLOBAL_SKILLS} />;
+        return <SkillsView channel={null} channels={active} />;
       case "models":
         return <ModelsView />;
       case "tools":
@@ -88,6 +87,7 @@ export function App() {
           <ChannelWorkspace
             key={channel.id}
             channel={channel}
+            channels={active}
             projects={data.projects.filter((p) => p.channel_id === channel.id)}
             area={route.area}
             onArea={(area) => openChannel(channel.id, area)}

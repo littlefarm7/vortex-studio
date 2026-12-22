@@ -96,6 +96,59 @@ export interface Memory {
   created_at: number;
 }
 
+export interface Skill {
+  id: string;
+  channel_id: string | null;
+  slug: string;
+  name: string;
+  description: string;
+  active_version: number | null;
+  enabled: boolean;
+  created_at: number;
+}
+
+export type VersionStatus = "pending" | "valid" | "invalid";
+
+export interface SkillCheck {
+  level: "ok" | "warning" | "pending" | "error";
+  message: string;
+}
+
+export interface SkillDetail {
+  skill: Skill;
+  versions: {
+    number: number;
+    author: "user" | "agent";
+    notes: string;
+    status: VersionStatus;
+    report: SkillCheck[];
+    created_at: number;
+  }[];
+  events: { message: string; created_at: number }[];
+}
+
+export interface SkillDraft {
+  name: string;
+  description: string;
+  instructions: string;
+  quality: string[];
+  dependencies: { programs: string[]; python: string[]; npm: string[] };
+}
+
+export interface SkillVersionView {
+  manifest: Omit<SkillDraft, "instructions"> & { id: string; version: number; test?: string };
+  instructions: string;
+  files: { path: string; size: number }[];
+  intact: boolean;
+}
+
+export interface SavedSkill {
+  skill_id: string;
+  version: number;
+  status: VersionStatus;
+  report: SkillCheck[];
+}
+
 export type AgentEvent =
   | { type: "started"; conversation_id: string }
   | { type: "text"; delta: string }
@@ -129,6 +182,23 @@ export const api = {
   listModels: (kind: ProviderKind) => invoke<string[]>("list_models", { kind }),
   getAgentModel: () => invoke<AgentModel | null>("get_agent_model"),
   setAgentModel: (choice: AgentModel) => invoke<void>("set_agent_model", { choice }),
+  listSkills: (channelId: string | null) => invoke<Skill[]>("list_skills", { channelId }),
+  getSkill: (id: string) => invoke<SkillDetail>("get_skill", { id }),
+  viewSkillVersion: (id: string, version: number) => invoke<SkillVersionView>("view_skill_version", { id, version }),
+  readSkillFile: (id: string, version: number, path: string) =>
+    invoke<string>("read_skill_file", { id, version, path }),
+  createSkill: (channelId: string | null, draft: SkillDraft) =>
+    invoke<SavedSkill>("create_skill", { channelId, draft }),
+  updateSkill: (id: string, baseVersion: number, draft: SkillDraft, notes: string) =>
+    invoke<SavedSkill>("update_skill", { id, baseVersion, draft, notes }),
+  importSkill: (channelId: string | null, id: string | null, dir: string) =>
+    invoke<SavedSkill>("import_skill", { channelId, id, dir }),
+  validateSkill: (id: string, version: number, runTest: boolean) =>
+    invoke<SavedSkill>("validate_skill", { id, version, runTest }),
+  restoreSkill: (id: string, version: number) => invoke<void>("restore_skill", { id, version }),
+  setSkillEnabled: (id: string, enabled: boolean) => invoke<void>("set_skill_enabled", { id, enabled }),
+  copySkill: (id: string, channelId: string | null) => invoke<SavedSkill>("copy_skill", { id, channelId }),
+  openSkillFolder: (id: string) => invoke<void>("open_skill_folder", { id }),
   listConversations: (channelId: string) => invoke<Conversation[]>("list_conversations", { channelId }),
   listMessages: (channelId: string, conversationId: string) =>
     invoke<{ id: number; content: ChatMessage; created_at: number }[]>("list_messages", { channelId, conversationId }),

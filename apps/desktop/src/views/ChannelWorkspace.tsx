@@ -5,6 +5,7 @@ import { ErrorNote, FOLDER_STATUS, FolderState, formatDate, Page, useAction, vid
 import { AssistantPanel } from "./AssistantPanel";
 import { IdentityFields } from "./IdentityFields";
 import { PlannedView } from "./PlannedView";
+import { SkillsView } from "./SkillsView";
 
 interface AreaProps {
   channel: Channel;
@@ -12,7 +13,8 @@ interface AreaProps {
   onChanged: () => Promise<void>;
 }
 
-export function ChannelWorkspace({ area, onArea, onModels, ...props }: AreaProps & {
+export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }: AreaProps & {
+  channels: Channel[];
   area: string;
   onArea: (id: string) => void;
   onModels: () => void;
@@ -28,6 +30,8 @@ export function ChannelWorkspace({ area, onArea, onModels, ...props }: AreaProps
         return <ChannelOverview {...props} onArea={onArea} />;
       case "identity":
         return <IdentityArea {...props} draft={draft} onDraft={setDraft} />;
+      case "skills":
+        return <SkillsView channel={channel} channels={channels} />;
       case "production":
         return <ProductionArea {...props} />;
       case "history":

@@ -45,6 +45,16 @@ const llm = createServer((req, res) => {
     if (last.role === "tool") {
       chunk({ content: "Tarefa encerrada." });
       chunk({}, "stop");
+    } else if (prompt.includes("Skill")) {
+      tool("save_skill", {
+        skill: "contagem", name: "Contagem", description: "Conta palavras.",
+        instructions: "Execute scripts/conta.mjs com o texto.",
+        files: [
+          { path: "scripts/conta.mjs", content: "export const conta = (t) => t.split(' ').length;\n" },
+          { path: "tests/test.mjs", content: "import { conta } from '../scripts/conta.mjs';\nif (conta('a b') !== 2) process.exit(1);\n" },
+        ],
+        test: "tests/test.mjs",
+      });
     } else if (prompt.includes("roteiro")) tool("write_file", { path: "Scripts/abertura.md", content: "O gelo recuou." });
     else if (prompt.includes("versão")) tool("run_command", { program: "node", args: ["--version"] });
     else {
@@ -216,7 +226,45 @@ try {
   await idle();
   console.log("ok: agente grava arquivo, pede autorização, respeita a recusa e para");
 
+  await ask("Crie uma Skill de contagem");
+  await sees("tests/test.mjs será executado");
+  await click(button("Autorizar"));
+  await idle();
+  await click(area("Biblioteca de Skills"));
+  await sees("Versão 1 em uso");
+  await click('//button[@aria-label="Abrir Contagem"]');
+  await sees("Teste aprovado");
+  assert.ok(existsSync(join(moved, "Skills/contagem/v1/scripts/conta.mjs")));
+  await shot("14-skill");
+  await click(button("Editar"));
+  await type(field("O que mudou"), "Texto mais claro");
+  await type(field("Critérios"), "O total confere");
+  await click(button("Salvar nova versão"));
+  await sees("Falta executar o teste");
+  let skill = (await invoke("list_skills", { channelId: ch.id })).ok[0];
+  assert.equal(skill.active_version, 1, "a versão boa continua em uso");
+  await click(button("Executar teste"));
+  await sees("Versão 2 em uso");
+  await click('//button[@aria-label="Ver versão 1"]');
+  await click(button("Usar esta versão"));
+  await sees("Versão 1 restaurada");
+  await click(button("Copiar Skill"));
+  await sees("Copiada para as Skills globais");
+  await shot("15-versoes");
+  const other = await invoke("list_skills", { channelId: second.ok.id });
+  assert.deepEqual(other.ok, []);
+  await click(button("Biblioteca de Skills", '//nav[@aria-label="Principal"]'));
+  await sees("Contagem");
+
+  const source = join(home, "importada");
+  mkdirSync(source);
+  writeFileSync(join(source, "SKILL.md"), "---\nname: Legendas\ndescription: Cria legendas curtas.\n---\nEscreva uma frase por legenda.");
+  assert.equal((await invoke("import_skill", { channelId: null, id: null, dir: source })).ok.status, "valid");
+  console.log("ok: Skill criada pelo agente, testada, versionada, restaurada, copiada e importada");
+
+  await click(button("Geopolítica Oculta", '//nav[@aria-label="Canais"]'));
   await click(area("Histórico"));
+  await sees("Skill contagem: versão 1 restaurada");
   await sees("Agente criou Scripts/abertura.md");
   await sees("Comando negado: node --version");
   await sees("Pasta localizada em");
