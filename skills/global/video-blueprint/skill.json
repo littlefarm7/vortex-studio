@@ -1,0 +1,11 @@
+{
+  "id": "video-blueprint",
+  "name": "Video Blueprint",
+  "description": "Estuda vídeos de referência e escreve o Video Blueprint: como reproduzir a técnica do estilo. Use quando pedirem para estudar referências, analisar a edição de um vídeo ou criar e atualizar o molde do canal.",
+  "quality": [
+    "Cada afirmação visual vem de um quadro visto ou de uma medida.",
+    "Cada técnica diz como reproduzir, com ferramenta e parâmetros.",
+    "O conteúdo próprio da obra está em do_not_copy.",
+    "O que não pôde ser observado está em unknowns."
+  ]
+}

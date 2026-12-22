@@ -6,22 +6,23 @@
 | 2. Agent Core | Model Router, agente, ferramentas nativas, permissões, painel de conversa | Concluída |
 | 3. Skill System | Registro, criação, versões e validação de Skills | Concluída |
 | 4. Editorial | Channel Research, Scriptwriting, pautas, roteiros em cenas | Concluída |
-| 5. Video Intelligence | Referências, quadros, análise, Video Blueprint | Próxima |
-| 6. Production | Cenas, Remotion, FFmpeg, inspeção, thumbnails, metadados | Pendente |
+| 5. Video Intelligence | Referências, quadros, análise, Video Blueprint | Concluída |
+| 6. Production | Cenas, Remotion, FFmpeg, inspeção, thumbnails, metadados | Próxima |
 
-## Plano da fase 5
+## Plano da fase 6
 
-1. Adicionar referências por arquivo de vídeo. Link com yt-dlp, se instalado, com autorização e aviso sobre direitos.
-2. Medidas por FFmpeg: duração, resolução, cortes, ritmo, volume e silêncio.
-3. Extração de quadros e paleta de cores.
-4. Transcrição da fala com um programa local, opcional.
-5. Análise dos quadros por um modelo com visão, quando houver.
-6. Video Blueprint estruturado, que separa o que foi medido do que foi interpretado.
-7. Molde do canal, a partir de um ou mais Blueprints, e geração de Skill de produção.
+1. `production`: projeto Remotion por vídeo, a partir de `storyboard.json` e da Skill de produção.
+2. Isolamento do código gerado, conforme o ADR 0002, antes de executar qualquer projeto escrito pelo agente.
+3. Narração por voz local, importação de áudio, trilha e legendas.
+4. Renderização em 16:9 e 9:16, com progresso, cancelamento e exportação para `final/` e `Exports/`.
+5. Inspeção: quadros do resultado, texto cortado, elementos ausentes, duração e volume.
+6. Assets do canal.
+7. Content Packaging: thumbnails, títulos, descrição, capítulos e metadados.
+8. Player do resultado no aplicativo e o teste de aceitação completo.
 
 ## Teste de aceitação da versão 0.1
 
-Etapas 1 a 4 (abrir, criar o canal, configurar, escolher o modelo) e 9 a 11 (pedir, gerar e aplicar a Skill no roteiro) funcionam. A etapa 15 (arquivos e histórico) funciona para canais e vídeos criados. As etapas 5 a 8 dependem da fase 5, e as 12 a 14, da fase 6. A base da etapa 8 (criar Skill de produção) já existe, mas criar uma a partir de um Blueprint é da fase 5.
+Etapas 1 a 11 funcionam: abrir, criar o canal, configurar, escolher o modelo, adicionar referência, analisar, gerar Blueprint, criar a Skill de produção, pedir e gerar o roteiro, usar a Skill do canal. Faltam as etapas 12 a 14: criar, renderizar e ver o vídeo. A 15 funciona para tudo o que já existe.
 
 ## Pendências da fase 1
 
@@ -37,12 +38,10 @@ Etapas 1 a 4 (abrir, criar o canal, configurar, escolher o modelo) e 9 a 11 (ped
 - **Isolamento de processos:** um programa autorizado tem acesso ao computador todo. Veja o ADR 0002.
 - **Resumo de conversa longa:** hoje as mensagens mais antigas deixam de ser enviadas, com aviso. Elas continuam gravadas.
 - **Autorizações salvas:** cada comando pede uma nova autorização.
-- **Imagens:** o agente ainda não analisa imagens. Entra com a inspeção de quadros, na fase 5.
 - **Exclusão de conversas:** ainda não existe.
 
 ## Pendências da fase 3
 
-- **Blueprint para Skill:** depende do Video Blueprint, da fase 5.
 - **Edição de arquivos na tela:** scripts entram por importação de pasta ou pelo agente.
 - **Exclusão de Skill:** só é possível desativar. As versões nunca são apagadas.
 - **Pacotes npm:** são declarados, mas não verificados.
@@ -57,3 +56,12 @@ Etapas 1 a 4 (abrir, criar o canal, configurar, escolher o modelo) e 9 a 11 (ped
 - **Exclusão** de fontes, pautas e roteiros: ainda não existe. Pautas podem ser descartadas.
 - **Qualidade do roteiro:** depende do modelo. O aplicativo verifica formato, duração e fontes, não a qualidade do texto.
 - **Identificação na rede:** o aplicativo se apresenta como VortexStudio, sem contato. A Wikimedia recomenda incluir um endereço de contato.
+
+## Pendências da fase 5
+
+- **Whisper e download com yt-dlp:** testados com programas simulados. O yt-dlp real leu os dados de um vídeo do YouTube, mas o download não foi testado: a rede de desenvolvimento bloqueia os servidores de vídeo.
+- **Blueprint com IA real:** a visão foi testada com um modelo pequeno, em uma imagem simples. A qualidade do Blueprint não foi avaliada.
+- **Transições graduais:** fusões não são detectadas como cortes.
+- **Trilha, efeitos e ambiência:** só podem ser descritos pelo usuário.
+- **Limites de movimento:** os valores que separam baixo, médio e alto foram escolhidos por estimativa.
+- **Exclusão** de referências e Blueprints: ainda não existe.

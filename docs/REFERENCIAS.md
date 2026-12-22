@@ -1,0 +1,40 @@
+# Referências, Blueprint e molde
+
+O objetivo é aprender a técnica de um estilo, sem copiar o conteúdo. O usuário responde pelo direito de usar os vídeos que adiciona.
+
+## Passo a passo
+
+1. **Referências:** adicione um arquivo de vídeo ou um link. Com o link, o aplicativo busca título e autor no YouTube, Vimeo ou TikTok.
+2. Se só houver o link, escolha o arquivo ou baixe com o yt-dlp, se estiver instalado. É preciso confirmar a permissão.
+3. Clique em **Analisar**.
+4. Opcional: importe uma legenda `.srt` ou `.vtt`, ou transcreva com o Whisper. Isso permite estudar a narrativa.
+5. **Engenharia reversa:** marque as referências e clique em **Pedir Blueprint ao assistente**.
+6. Confira o Blueprint, edite e clique em **Usar como molde do canal**.
+7. **Molde do canal:** clique em **Gerar Skill de produção**.
+
+## O que é medido
+
+| Medida | Como | Limite |
+|---|---|---|
+| Cortes e planos | Mudança brusca entre quadros | Fusões não são detectadas |
+| Paleta | Cores dominantes de até 40 quadros | Amostra, não o vídeo inteiro |
+| Brilho, contraste, saturação | Quatro quadros por segundo | Média do vídeo |
+| Movimento | Diferença entre quadros a cada 0,25 s | Não distingue câmera de objeto |
+| Volume e silêncio | Norma EBU R128; silêncio abaixo de -40 dB por 0,4 s | Não identifica música nem efeitos |
+| Fala | Legenda ou transcrição | Depende da qualidade do texto |
+
+Um vídeo de 10 minutos em Full HD levou 46 segundos em um computador de 4 núcleos.
+
+## Programas opcionais
+
+- **yt-dlp:** baixa vídeos por link. Os termos de alguns sites, como o YouTube, limitam downloads.
+- **Whisper:** pacote Python `openai-whisper`. Na primeira vez, ele baixa um modelo da internet.
+
+## Modelo com visão
+
+O assistente precisa de um modelo que analise imagens para ver os quadros. Se o modelo do agente não faz isso, escolha outro em **Modelos de IA**, no campo **Modelo para imagens**. Com um provedor na nuvem, os quadros são enviados a ele.
+
+## Arquivos
+
+- `References/<número>-<título>/`: vídeo, quadros e `measurements.json`.
+- `Blueprints/<número>-<título>/`: `blueprint.md` e `blueprint.json`.

@@ -14,6 +14,7 @@ struct Program {
     id: &'static str,
     /// Nomes possíveis do executável, em ordem de preferência.
     commands: &'static [&'static str],
+    /// Vazio: só confere se está no PATH, para programas lentos de abrir.
     version_arg: &'static str,
 }
 
@@ -42,6 +43,11 @@ const PROGRAMS: &[Program] = &[
         id: "yt-dlp",
         commands: &["yt-dlp"],
         version_arg: "--version",
+    },
+    Program {
+        id: "whisper",
+        commands: &["whisper"],
+        version_arg: "",
     },
     Program {
         id: "ollama",
@@ -107,6 +113,9 @@ pub fn is_installed(program: &str) -> bool {
 }
 
 fn version_of(command: &str, arg: &str) -> Option<String> {
+    if arg.is_empty() {
+        return is_installed(command).then(|| "Instalado".into());
+    }
     let mut cmd = Command::new(command);
     cmd.arg(arg)
         .stdin(Stdio::null())

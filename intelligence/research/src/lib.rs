@@ -10,7 +10,7 @@ use std::{net::IpAddr, sync::Once, time::Duration};
 use tokio::{sync::Mutex, time::Instant};
 
 pub use page::Page;
-pub use search::{SearchKind, SearchQuery, SearchResult};
+pub use search::{SearchKind, SearchQuery, SearchResult, VideoInfo};
 
 #[derive(Debug, Clone, thiserror::Error)]
 #[error("{message}")]
@@ -32,6 +32,8 @@ pub struct Endpoints {
     pub news: String,
     pub encyclopedia: String,
     pub web: String,
+    /// Só para testes: substitui o oEmbed de todos os sites.
+    pub video: Option<String>,
 }
 
 impl Default for Endpoints {
@@ -40,6 +42,7 @@ impl Default for Endpoints {
             news: "https://api.gdeltproject.org/api/v2/doc/doc".into(),
             encyclopedia: "https://{lang}.wikipedia.org/w/api.php".into(),
             web: "https://api.search.brave.com/res/v1/web/search".into(),
+            video: None,
         }
     }
 }
@@ -86,6 +89,11 @@ impl Web {
             endpoints,
             allow_private,
         })
+    }
+
+    /// Título e autor de um vídeo público, pelo oEmbed do próprio site.
+    pub async fn video_info(&self, url: &str) -> Result<Option<VideoInfo>, WebError> {
+        search::video_info(self, url).await
     }
 
     async fn wait_for_news_turn(&self) {

@@ -5,7 +5,10 @@ import { send } from "../assistant";
 import { ErrorNote, FOLDER_STATUS, FolderState, formatDate, Page, useAction, videoNumber } from "../ui";
 import { AssistantPanel } from "./AssistantPanel";
 import { IdentityFields } from "./IdentityFields";
+import { AnalysisView } from "./AnalysisView";
+import { MoldView } from "./MoldView";
 import { PlannedView } from "./PlannedView";
+import { ReferencesView } from "./ReferencesView";
 import { ResearchView } from "./ResearchView";
 import { ScriptsView } from "./ScriptsView";
 import { SkillsView } from "./SkillsView";
@@ -42,6 +45,12 @@ export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }:
         return <IdentityArea {...props} draft={draft} onDraft={setDraft} />;
       case "skills":
         return <SkillsView channel={channel} channels={channels} />;
+      case "references":
+        return <ReferencesView channel={channel} onAnalysis={() => onArea("analysis")} />;
+      case "analysis":
+        return <AnalysisView channel={channel} onAsk={ask} onArea={onArea} />;
+      case "blueprint":
+        return <MoldView channel={channel} onAsk={ask} onArea={onArea} />;
       case "research":
         return <ResearchView channel={channel} onAsk={ask} />;
       case "topics":

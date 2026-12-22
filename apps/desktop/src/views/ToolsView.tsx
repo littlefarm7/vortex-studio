@@ -8,6 +8,7 @@ const TOOLS: Record<string, { name: string; use: string }> = {
   node: { name: "Node.js", use: "Renderizar cenas com Remotion" },
   python: { name: "Python", use: "Executar scripts de análise e animação" },
   "yt-dlp": { name: "yt-dlp", use: "Obter referências por link, quando permitido" },
+  whisper: { name: "Whisper", use: "Transcrever a fala das referências (pacote openai-whisper)" },
   ollama: { name: "Ollama", use: "Rodar modelos de IA neste computador" },
   "llama.cpp": { name: "llama.cpp", use: "Rodar modelos de IA neste computador (alternativa ao Ollama)" },
 };

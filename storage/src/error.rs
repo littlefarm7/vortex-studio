@@ -19,6 +19,10 @@ pub enum StorageError {
     TopicNotFound,
     #[error("Roteiro não encontrado neste canal.")]
     ScriptNotFound,
+    #[error("Referência não encontrada neste canal.")]
+    VideoRefNotFound,
+    #[error("Blueprint não encontrado neste canal.")]
+    BlueprintNotFound,
     #[error("Fonte não encontrada neste canal.")]
     SourceNotFound,
     #[error("Já existe um canal chamado \"{0}\". Escolha outro nome.")]
@@ -53,7 +57,9 @@ impl StorageError {
             | Self::SkillNotFound
             | Self::TopicNotFound
             | Self::ScriptNotFound
-            | Self::SourceNotFound => "not_found",
+            | Self::SourceNotFound
+            | Self::VideoRefNotFound
+            | Self::BlueprintNotFound => "not_found",
             Self::DuplicateName(_) => "duplicate_name",
             Self::FolderMissing(_) => "folder_missing",
             Self::FolderNotWritable(_) => "folder_not_writable",

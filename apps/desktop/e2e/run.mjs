@@ -3,7 +3,7 @@
 // (no Linux, WebKitWebDriver). Usa uma pasta pessoal temporária.
 // E2E_VAULT=1 exige que o cofre do sistema funcione; E2E_SCREENSHOTS=pasta salva telas.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -52,7 +52,23 @@ const llm = createServer((req, res) => {
       chunk({ tool_calls: [{ index: 0, id: `c${requests.length}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
       chunk({}, "tool_calls");
     };
-    if (last.role === "tool") {
+    if (Array.isArray(last.content) && last.content.some((p) => p.type === "image_url")) {
+      chunk({ content: "Quadro 1: fundo vermelho, sem texto." });
+      chunk({}, "stop");
+      return res.end("data: [DONE]\n\n");
+    }
+    const blueprint = prompt.includes("grave um Blueprint");
+    if (blueprint && last.role !== "tool") tool("view_frames", { id: 1, frames: [1, 2], question: "O que aparece?" });
+    else if (blueprint && JSON.stringify(last.content).includes("fundo vermelho")) {
+      tool("save_blueprint", {
+        title: "Cores chapadas", references: [1],
+        interpretation: {
+          summary: "Fundos de cor única.", visual: { colors: "Uma cor por plano." },
+          techniques: [{ name: "Fundo chapado", how: "Preencha o quadro com uma cor.", tools: ["Remotion"] }],
+          do_not_copy: ["O padrão de teste"], unknowns: ["Trilha sonora"],
+        },
+      });
+    } else if (last.role === "tool") {
       chunk({ content: "Tarefa encerrada." });
       chunk({}, "stop");
     } else if (prompt.includes("cinco temas")) {
@@ -281,7 +297,7 @@ try {
   await click(button("Biblioteca de Skills", '//nav[@aria-label="Principal"]'));
   await sees("Contagem");
 
-  assert.deepEqual((await invoke("list_skills", { channelId: null })).ok.map((s) => s.slug), ["channel-research", "contagem", "scriptwriting"]);
+  assert.deepEqual((await invoke("list_skills", { channelId: null })).ok.map((s) => s.slug), ["channel-research", "contagem", "scriptwriting", "video-blueprint"]);
   const source = join(home, "importada");
   mkdirSync(source);
   writeFileSync(join(source, "SKILL.md"), "---\nname: Legendas\ndescription: Cria legendas curtas.\n---\nEscreva uma frase por legenda.");
@@ -331,7 +347,35 @@ try {
   await sees("Pasta localizada em");
   await sees("Vídeo 002 criado");
   await shot("07-historico");
+  const clip = join(home, "referência: 1.mp4");
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:d=2:r=25", "-f", "lavfi", "-i", "testsrc2=s=320x180:d=3:r=25",
+    "-f", "lavfi", "-i", "sine=f=300:d=4", "-filter_complex", "[0][1]concat=n=2:v=1[v];[2]apad=whole_dur=5[a]", "-map", "[v]", "-map", "[a]", "-pix_fmt", "yuv420p", clip]);
+  await click(area("Referências"));
+  await sees("Nenhuma referência.");
+  assert.equal((await invoke("add_reference_file", { channelId: ch.id, path: join(moved, "script.md") })).err.code, "invalid_video");
+  assert.equal((await invoke("add_reference_file", { channelId: ch.id, path: clip })).ok.file, "video.mp4");
   await click(area("Engenharia reversa"));
+  await click(button("Analisar"));
+  await sees("Cortes por minuto");
+  await sees("Quadro 2, em");
+  await until("quadros", () => js("return [...document.querySelectorAll('.frames img')].filter((i) => i.naturalWidth > 0).length === 2"));
+  await shot("20-analise");
+  await click('//label[contains(normalize-space(),"1. referência: 1")]/input');
+  await click(button("Pedir Blueprint ao assistente"));
+  await idle();
+  await click('//button[@aria-label="Abrir Cores chapadas"]');
+  await sees("Preencha o quadro com uma cor.");
+  await click(button("Usar como molde do canal"));
+  await sees("Definido como molde do canal");
+  await click(area("Molde do canal"));
+  await click(button("Gerar Skill de produção"));
+  await sees("Skill de produção em uso, versão 1");
+  await shot("21-molde");
+  assert.ok(existsSync(join(moved, "Skills/producao-cores-chapadas/v1/blueprint.json")));
+  assert.ok(readFileSync(join(moved, "Blueprints/001-Cores-chapadas/blueprint.md"), "utf8").includes("Trilha sonora"));
+  assert.deepEqual((await invoke("list_references", { channelId: second.ok.id })).ok, []);
+  console.log("ok: referência analisada, quadros vistos, Blueprint, molde e Skill de produção");
+  await click(area("Assets"));
   await sees("Ainda não disponível");
   await shot("08-area-prevista");
   await click(button("Ferramentas"));

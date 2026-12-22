@@ -17,7 +17,7 @@ export function AssistantPanel({ channelId, onChanged, onModels, onClose }: {
   const log = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
 
-  useEffect(() => void run(async () => setModel(await api.getAgentModel())), []);
+  useEffect(() => void run(async () => setModel(await api.getModel("agent"))), []);
   useEffect(
     () => void run(async () => setConversations(await api.listConversations(channelId))),
     [channelId, chat.conversationId, chat.running],

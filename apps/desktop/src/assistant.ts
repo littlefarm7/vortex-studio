@@ -66,6 +66,13 @@ function savedSummary(name: string, input: Record<string, unknown>): string {
   if (name === "get_script") return "Consultar roteiros";
   if (name === "save_script") return "id" in input ? "Gravar nova versão do roteiro" : `Gravar roteiro: ${value("title")}`;
   if (name === "create_video_from_script") return "Criar o vídeo do roteiro";
+  const id = typeof input.id === "number" ? input.id : null;
+  if (name === "get_reference") return id === null ? "Listar as referências" : `Consultar a referência ${id}`;
+  if (name === "analyze_reference") return `Analisar a referência ${id}`;
+  if (name === "view_frames") return `Ver quadros da referência ${id}`;
+  if (name === "get_blueprint") return "Consultar Blueprints";
+  if (name === "save_blueprint") return id === null ? "Gravar Blueprint" : "Gravar nova versão do Blueprint";
+  if (name === "create_production_skill") return "Gerar Skill de produção";
   return name;
 }
 

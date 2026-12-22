@@ -6,7 +6,11 @@ use sdk::{
     schema::{
         events::EventStream,
         finish::FinishReason,
-        messages::{AssistantContentPart, AssistantMessage, Message, ToolCallPart, ToolResultPart},
+        media::MediaAsset,
+        messages::{
+            AssistantContentPart, AssistantMessage, MediaPart, Message, TextPart, ToolCallPart,
+            ToolResultPart, UserContentPart,
+        },
         tools::{ToolDefinition, ToolResultValue},
     },
     AiError, AiErrorReason, Client, Request, StreamEvent,
@@ -107,6 +111,14 @@ pub trait ChatModel: Send + Sync {
     ) -> Result<StepOutput, ModelError>;
 
     async fn context_tokens(&self) -> usize;
+
+    /// Responde a uma pergunta sobre imagens JPEG, sem ferramentas nem histórico.
+    async fn look(&self, _prompt: &str, _images: Vec<Vec<u8>>) -> Result<String, ModelError> {
+        Err(ModelError::new(
+            "unsupported",
+            "Este modelo não analisa imagens.",
+        ))
+    }
 }
 
 pub(crate) struct SdkModel {
@@ -218,6 +230,26 @@ impl ChatModel for SdkModel {
             .context_tokens(self.model.id().as_str())
             .await
     }
+
+    async fn look(&self, prompt: &str, images: Vec<Vec<u8>>) -> Result<String, ModelError> {
+        let mut parts: Vec<UserContentPart> = images
+            .into_iter()
+            .map(|jpeg| {
+                UserContentPart::Media(MediaPart::new(MediaAsset::from_bytes(jpeg, "image/jpeg")))
+            })
+            .collect();
+        parts.push(UserContentPart::Text(TextPart::new(prompt)));
+        let mut call = Request::prompt_parts(self.model.clone(), parts);
+        if self.connection.kind() == ProviderKind::Anthropic {
+            call = call.max_tokens(16_000);
+        }
+        let response = self
+            .client
+            .generate(call)
+            .await
+            .map_err(|e| self.explain(e))?;
+        Ok(response.message.text())
+    }
 }
 
 fn to_sdk(message: &ChatMessage) -> Message {
@@ -226,9 +258,8 @@ fn to_sdk(message: &ChatMessage) -> Message {
         ChatMessage::Assistant(turn) => match &turn.raw {
             Some(raw) => Message::assistant(raw.0.clone()),
             None => {
-                let text = (!turn.text.is_empty()).then(|| {
-                    AssistantContentPart::Text(sdk::schema::messages::TextPart::new(&turn.text))
-                });
+                let text = (!turn.text.is_empty())
+                    .then(|| AssistantContentPart::Text(TextPart::new(&turn.text)));
                 let calls = turn.tool_calls.iter().map(|c| {
                     AssistantContentPart::ToolCall(ToolCallPart::new(
                         &c.id,

@@ -39,6 +39,12 @@ impl ChatModel for Script {
     async fn context_tokens(&self) -> usize {
         self.context
     }
+    async fn look(&self, prompt: &str, images: Vec<Vec<u8>>) -> Result<String, ModelError> {
+        assert!(
+            prompt.contains("quadros 1, 2") && images.iter().all(|i| i.starts_with(&[0xff, 0xd8]))
+        );
+        Ok("Quadro 1: vermelho. Quadro 2: azul.".into())
+    }
 }
 
 struct Answer(bool);
@@ -121,7 +127,7 @@ impl Fixture {
             Box::new(Script {
                 steps: Mutex::new(steps.into()),
                 seen: self.seen.clone(),
-                context: 16384,
+                context: 32768,
             }),
             Arc::new(permissions),
             Arc::new(move |e| events.lock().unwrap().push(e)),
@@ -291,7 +297,7 @@ async fn failed_model_keeps_the_message_and_retry_merges_it() {
 #[tokio::test]
 async fn old_messages_are_trimmed_with_a_notice() {
     let f = Fixture::new();
-    f.run(vec![say(&"a".repeat(60_000))], true).await;
+    f.run(vec![say(&"a".repeat(120_000))], true).await;
     let id = f.conversation();
     f.agent(vec![say("ok")], Answer(true))
         .run(&f.channel, Some(&id), "Nova")
@@ -572,4 +578,100 @@ async fn unknown_addresses_need_permission() {
         .unwrap();
     assert!(!f.last_result().is_error, "o usuário escreveu o endereço");
     assert_eq!(f.asked(), 1);
+}
+
+#[tokio::test]
+async fn reference_becomes_blueprint_and_skill() {
+    let f = Fixture::new();
+    let clip = f.tmp.path().join("clipe.mp4");
+    let made = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=red:s=160x90:d=1",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=blue:s=160x90:d=1",
+        ])
+        .args(["-filter_complex", "concat=n=2:v=1", "-pix_fmt", "yuv420p"])
+        .arg(&clip)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let store = Mutex::new(f.store());
+    vortex_video_analysis::add_file(&store, &f.channel, &clip)
+        .await
+        .unwrap();
+
+    let blueprint = json!({"title": "Cores", "references": [1], "interpretation": {
+        "visual": {"colors": "Fundos chapados"},
+        "techniques": [{"name": "Fundo", "how": "Uma cor por plano"}]
+    }});
+    f.run(
+        vec![
+            call("analyze_reference", json!({"id": 1})),
+            call("save_blueprint", blueprint.clone()),
+            say("ok"),
+        ],
+        true,
+    )
+    .await;
+    assert!(
+        f.last_result().content.contains("view_frames"),
+        "{}",
+        f.last_result().content
+    );
+    f.run(
+        vec![
+            call(
+                "view_frames",
+                json!({"id": 1, "frames": [1, 2], "question": "Cores?"}),
+            ),
+            call("save_blueprint", blueprint),
+            say("ok"),
+        ],
+        true,
+    )
+    .await;
+    assert!(!f.last_result().is_error, "{}", f.last_result().content);
+    assert_eq!(f.asked(), 0);
+
+    // Uma atualização parcial mantém o que já estava escrito.
+    let more = json!({"id": 1, "interpretation": {"visual": {"camera": "Fixa"}}});
+    f.run(
+        vec![
+            call("save_blueprint", more),
+            call("get_blueprint", json!({"id": 1})),
+            say("ok"),
+        ],
+        true,
+    )
+    .await;
+    let text = f.last_result().content;
+    assert!(
+        text.contains("Fundos chapados")
+            && text.contains("Câmera: Fixa")
+            && text.contains("Uma cor por plano")
+    );
+
+    f.run(
+        vec![call("create_production_skill", json!({"id": 1})), say("ok")],
+        false,
+    )
+    .await;
+    assert!(f.last_result().is_error);
+    f.run(
+        vec![
+            call("create_production_skill", json!({"id": 1})),
+            call("load_skill", json!({"skill": "producao-cores"})),
+            say("ok"),
+        ],
+        true,
+    )
+    .await;
+    assert!(f.last_result().content.contains("Uma cor por plano"));
 }

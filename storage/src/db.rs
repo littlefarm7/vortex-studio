@@ -180,6 +180,45 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (script_id, number)
     ) STRICT;
 ",
+    "
+    CREATE TABLE video_refs (
+        id            INTEGER PRIMARY KEY,
+        channel_id    TEXT NOT NULL REFERENCES channels(id),
+        title         TEXT NOT NULL,
+        author        TEXT NOT NULL,
+        url           TEXT NOT NULL,
+        dir_name      TEXT NOT NULL,
+        -- Nome do vídeo dentro da pasta. NULL: falta o arquivo.
+        file          TEXT,
+        measurements  TEXT,
+        transcript    TEXT,
+        frames_viewed INTEGER NOT NULL DEFAULT 0,
+        created_at    INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX video_refs_by_channel ON video_refs (channel_id);
+
+    CREATE TABLE blueprints (
+        id         INTEGER PRIMARY KEY,
+        channel_id TEXT NOT NULL REFERENCES channels(id),
+        title      TEXT NOT NULL,
+        dir_name   TEXT NOT NULL,
+        is_mold    INTEGER NOT NULL DEFAULT 0,
+        skill_id   TEXT REFERENCES skills(id),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX blueprints_by_channel ON blueprints (channel_id);
+
+    CREATE TABLE blueprint_versions (
+        blueprint_id INTEGER NOT NULL REFERENCES blueprints(id),
+        number       INTEGER NOT NULL,
+        author       TEXT NOT NULL CHECK (author IN ('user', 'agent')),
+        notes        TEXT NOT NULL,
+        content      TEXT NOT NULL,
+        created_at   INTEGER NOT NULL,
+        PRIMARY KEY (blueprint_id, number)
+    ) STRICT;
+",
 ];
 
 pub(crate) fn open(path: &Path) -> Result<Connection> {

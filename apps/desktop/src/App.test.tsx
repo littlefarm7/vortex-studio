@@ -3,11 +3,15 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 import { App } from "./App";
-import type { AgentEvent, Channel, Project, Scene, ScriptView, Skill, Topic } from "./api";
+import type { AgentEvent, Channel, Project, Scene, ScriptView, Skill, Topic, VideoRef } from "./api";
 import { AREAS } from "./areas";
 import { resetChats, toItems } from "./assistant";
+import { resetJobs } from "./jobs";
 
-beforeEach(resetChats);
+beforeEach(() => {
+  resetChats();
+  resetJobs();
+});
 
 // O backend real é coberto pelos testes em Rust e pelo teste ponta a ponta.
 // Aqui, um substituto mínimo verifica só o comportamento da interface.
@@ -23,8 +27,8 @@ function backend(channels: Channel[], handlers: Record<string, (args: any) => un
     if (cmd === "list_channels") return [...channels];
     if (cmd === "list_projects") return [...projects];
     if (cmd === "get_settings") return { storage_root: "/docs/VortexStudio", database: "", logs: null, version: "0.1.0" };
-    if (cmd === "get_agent_model") return { provider: "ollama", model: "modelo-local" };
-    if (cmd === "list_conversations" || cmd === "list_memories" || cmd === "list_skills" || cmd === "list_sources") return [];
+    if (cmd === "get_model") return { provider: "ollama", model: "modelo-local" };
+    if (cmd === "list_conversations" || cmd === "list_memories" || cmd === "list_skills" || cmd === "list_sources" || cmd === "list_blueprints" || cmd === "list_references") return [];
     throw new Error(`comando inesperado: ${cmd}`);
   });
 }
@@ -152,7 +156,7 @@ test("assistente mostra texto, pede autorização e envia a resposta", async () 
 });
 
 test("sem modelo, o assistente leva à escolha de modelo", async () => {
-  backend([channel()], { get_agent_model: () => null, list_providers: () => [] });
+  backend([channel()], { get_model: () => null, list_providers: () => [] });
   const user = userEvent.setup();
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
@@ -305,4 +309,62 @@ test("pauta aprovada pode virar pedido de roteiro ao assistente", async () => {
   await user.click(screen.getByRole("button", { name: "Aprovar" }));
   await user.click(await screen.findByRole("button", { name: "Pedir roteiro ao assistente" }));
   expect(asked).toContain('pauta 3, "Gelo"');
+});
+
+const reference = (over: Partial<VideoRef> = {}): VideoRef => ({
+  id: 4, title: "Referência", author: "", url: "https://exemplo.org/v", dir_name: "004", file: null,
+  measurements: null, transcript: null, frames_viewed: false, created_at: 0, ...over,
+});
+
+test("baixar pelo link exige confirmar a permissão", async () => {
+  const ref = reference();
+  let downloaded: unknown = null;
+  backend([channel()], {
+    list_references: () => [{ ...ref }],
+    detect_tools: () => [{ id: "yt-dlp", version: "1" }, { id: "whisper", version: null }],
+    download_reference: (args) => {
+      downloaded = args.rights;
+      ref.file = "video.mp4";
+      return ref;
+    },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  await user.click(areaNav(/^Referências/));
+  const button = await screen.findByRole("button", { name: "Baixar pelo link" });
+  expect(button).toBeDisabled();
+  await user.click(screen.getByLabelText(/Tenho permissão/));
+  await user.click(button);
+  expect(downloaded).toBe(true);
+  expect(await screen.findByText("Pronta para analisar")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Transcrever" })).not.toBeInTheDocument();
+});
+
+test("análise mostra medidas, um item por plano e pede o Blueprint", async () => {
+  const measurements = {
+    duration: 7, width: 1920, height: 1080, fps: 25, palette: [{ hex: "#ff0000", share: 0.6 }],
+    shots: [{ start: 0, end: 2, frame: 1 }, { start: 2, end: 7, frame: null }],
+    brightness: 40, contrast: 20, saturation: 70, motion: 1, loudness: -14, loudness_range: 5,
+    loudness_curve: [-14, -15, -70], silence_share: 0.1,
+  };
+  let asked = "";
+  backend([channel()], {
+    list_references: () => [reference({ file: "video.mp4", measurements })],
+    reference_frame: () => "data:image/jpeg;base64,AA==",
+    send_message: (args) => { asked = args.text; return true; },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  await user.click(areaNav(/^Engenharia reversa/));
+  expect(await screen.findByText("-14 LUFS")).toBeInTheDocument();
+  expect(screen.getByText("3,5 s")).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: /Duração de 2 planos/ }).querySelectorAll(".bar")).toHaveLength(2);
+  expect(await screen.findByAltText("Quadro 1, do plano 1")).toBeInTheDocument();
+  const ask = screen.getByRole("button", { name: "Pedir Blueprint ao assistente" });
+  expect(ask).toBeDisabled();
+  await user.click(screen.getByLabelText("4. Referência"));
+  await user.click(ask);
+  expect(asked).toContain("a referência 4 com a Skill video-blueprint");
 });

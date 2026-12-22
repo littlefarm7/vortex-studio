@@ -25,33 +25,9 @@ export const AREA_GROUPS: { label: string; areas: Area[] }[] = [
   {
     label: "Aprender",
     areas: [
-      {
-        id: "references",
-        label: "Referências",
-        planned: {
-          phase: 5,
-          summary: "Adicionar vídeos de referência por arquivo ou link.",
-          folder: "References",
-        },
-      },
-      {
-        id: "analysis",
-        label: "Engenharia reversa",
-        planned: {
-          phase: 5,
-          summary: "Extrair quadros, cortes, ritmo e som das referências e gerar o Video Blueprint.",
-          folder: "Blueprints",
-        },
-      },
-      {
-        id: "blueprint",
-        label: "Molde do canal",
-        planned: {
-          phase: 5,
-          summary: "Reunir os Blueprints em um molde de produção do canal.",
-          folder: "Blueprints",
-        },
-      },
+      { id: "references", label: "Referências" },
+      { id: "analysis", label: "Engenharia reversa" },
+      { id: "blueprint", label: "Molde do canal" },
       { id: "skills", label: "Biblioteca de Skills" },
     ],
   },

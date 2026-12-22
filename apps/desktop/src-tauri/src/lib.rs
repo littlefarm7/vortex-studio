@@ -5,6 +5,7 @@ mod commands;
 mod editorial;
 mod models;
 mod skills;
+mod video;
 
 use std::sync::Mutex;
 use tauri::Manager;
@@ -14,6 +15,7 @@ pub(crate) struct AppState {
     /// Se o banco não abrir, a janela ainda abre e mostra o motivo.
     store: Mutex<Result<Store, commands::CommandError>>,
     runs: agent::Runs,
+    jobs: video::Jobs,
     /// Mantém a gravação do log viva até o app fechar.
     _log_guard: Option<tracing_appender::non_blocking::WorkerGuard>,
 }
@@ -41,6 +43,7 @@ pub fn run() {
             app.manage(AppState {
                 store: Mutex::new(store),
                 runs: agent::Runs::default(),
+                jobs: video::Jobs::default(),
                 _log_guard: log_guard,
             });
             Ok(())
@@ -64,8 +67,23 @@ pub fn run() {
             models::save_provider_key,
             models::remove_provider_key,
             models::list_models,
-            models::get_agent_model,
-            models::set_agent_model,
+            models::get_model,
+            models::set_model,
+            video::list_references,
+            video::add_reference_link,
+            video::add_reference_file,
+            video::attach_reference_file,
+            video::download_reference,
+            video::analyze_reference,
+            video::cancel_reference_job,
+            video::transcribe_reference,
+            video::import_reference_transcript,
+            video::reference_frame,
+            video::list_blueprints,
+            video::get_blueprint,
+            video::save_blueprint,
+            video::set_channel_mold,
+            video::create_blueprint_skill,
             skills::list_skills,
             skills::get_skill,
             skills::view_skill_version,

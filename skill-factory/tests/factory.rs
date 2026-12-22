@@ -311,7 +311,10 @@ async fn builtin_skills_are_installed_once_and_respect_the_user() {
     f.skills.install_builtin().await.unwrap();
     let skills = f.skills.list(None).unwrap();
     let slugs: Vec<_> = skills.iter().map(|s| s.slug.as_str()).collect();
-    assert_eq!(slugs, ["channel-research", "scriptwriting"]);
+    assert_eq!(
+        slugs,
+        ["channel-research", "scriptwriting", "video-blueprint"]
+    );
     let id = &skills[1].id;
     let detail = f.skills.detail(id).unwrap();
     assert_eq!(

@@ -8,6 +8,7 @@
 mod context;
 mod editorial;
 mod tools;
+mod video;
 
 use async_trait::async_trait;
 use serde::Serialize;
@@ -100,6 +101,8 @@ pub struct Agent {
     /// O que o usuário escreveu na conversa atual.
     user_text: Mutex<String>,
     model: Box<dyn ChatModel>,
+    /// Descreve quadros. Sem ele, usa `model`.
+    vision: Option<Box<dyn ChatModel>>,
     permissions: Arc<dyn Permissions>,
     emit: EventSink,
 }
@@ -119,9 +122,16 @@ impl Agent {
             research,
             user_text: Mutex::default(),
             model,
+            vision: None,
             permissions,
             emit,
         }
+    }
+
+    /// Usa outro modelo para ver imagens.
+    pub fn with_vision(mut self, model: Option<Box<dyn ChatModel>>) -> Self {
+        self.vision = model;
+        self
     }
 
     /// Atende `text` na conversa indicada, ou em uma nova.

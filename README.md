@@ -4,7 +4,7 @@ Knowledge into Motion.
 
 Aplicativo desktop para gerenciar canais de conteúdo e, nas próximas fases, estudar referências, escrever roteiros e produzir vídeos por código.
 
-**Estado: fases 1 a 4 de 6 concluídas.** Veja [docs/ROADMAP.md](docs/ROADMAP.md).
+**Estado: fases 1 a 5 de 6 concluídas.** Veja [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## O que funciona hoje
 
@@ -20,21 +20,24 @@ Aplicativo desktop para gerenciar canais de conteúdo e, nas próximas fases, es
 - Ler páginas e guardar o texto como fonte. Só fontes lidas sustentam um fato confirmado.
 - Banco de pautas, com recorte, prioridade e fontes.
 - Roteiros em cenas, com versões, e criação do vídeo com `script.md` e `storyboard.json`.
+- Estudar vídeos de referência: cortes, ritmo, cores, movimento e som, medidos com FFmpeg.
+- Video Blueprint com versões, molde do canal e geração de uma Skill de produção.
 - Histórico por canal, registros de execução e detecção de programas instalados.
 
 As áreas ainda não implementadas aparecem no aplicativo com a fase em que estão previstas.
 
 ## Como rodar
 
-1. Instale [Rust](https://rustup.rs) 1.88 ou mais novo e [Node.js](https://nodejs.org) 22 ou mais novo.
-2. Instale os [pré-requisitos do Tauri 2](https://v2.tauri.app/start/prerequisites/) do seu sistema.
-3. Instale as dependências da interface:
+1. Instale o [FFmpeg](https://ffmpeg.org/download.html), usado na análise de vídeos.
+2. Instale [Rust](https://rustup.rs) 1.88 ou mais novo e [Node.js](https://nodejs.org) 22 ou mais novo.
+3. Instale os [pré-requisitos do Tauri 2](https://v2.tauri.app/start/prerequisites/) do seu sistema.
+4. Instale as dependências da interface:
 
    ```bash
    cd apps/desktop && npm install
    ```
 
-4. Abra o aplicativo em modo de desenvolvimento:
+5. Abra o aplicativo em modo de desenvolvimento:
 
    ```bash
    npm run tauri dev
@@ -65,6 +68,7 @@ Modelos muito pequenos funcionam, mas erram nomes e instruções com frequência
 | O quê | Comando | Pasta |
 |---|---|---|
 | Banco, pastas e ferramentas | `cargo test --workspace` | raiz (rode `npm run build` em `apps/desktop` antes) |
+| Análise de vídeo | `cargo test -p vortex-video-analysis` (exige FFmpeg) | raiz |
 | Skills | `cargo test -p vortex-skill-factory` (exige Python e Node.js) | raiz |
 | Agente com um modelo local real | `VORTEX_LIVE_MODEL=nome cargo test -p vortex-agent --test live -- --ignored` | raiz, com o Ollama aberto |
 | Busca com os serviços reais | `cargo test -p vortex-research --test live -- --ignored --nocapture` | raiz, com internet |
@@ -77,6 +81,7 @@ O teste ponta a ponta exige `cargo install tauri-driver` e o driver do WebView (
 
 - [Skills: formato e uso](docs/SKILLS.md)
 - [Pesquisa, pautas e roteiros](docs/EDITORIAL.md)
+- [Referências, Blueprint e molde](docs/REFERENCIAS.md)
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Fases e pendências](docs/ROADMAP.md)
 - [Decisão: reuso do OpenCode](docs/adr/0001-opencode.md)

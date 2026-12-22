@@ -54,3 +54,5 @@ export const formatDate = (ms: number) =>
   new Date(ms).toLocaleString("pt-BR", { dateStyle: "medium", timeStyle: "short" });
 
 export const videoNumber = (n: number) => String(n).padStart(3, "0");
+
+export const number = (v: number, digits = 1) => v.toLocaleString("pt-BR", { maximumFractionDigits: digits });

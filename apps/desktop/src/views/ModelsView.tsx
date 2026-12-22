@@ -12,9 +12,13 @@ const ABOUT: Record<Provider["kind"], string> = {
 export function ModelsView() {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [chosen, setChosen] = useState<AgentModel | null>(null);
+  const [vision, setVision] = useState<AgentModel | null>(null);
   const { error, run } = useAction();
   const load = async () => {
-    const [list, model] = await Promise.all([api.listProviders(), api.getAgentModel()]);
+    const [list, model, eyes] = await Promise.all([
+      api.listProviders(), api.getModel("agent"), api.getModel("vision"),
+    ]);
+    setVision(eyes);
     setProviders(list);
     setChosen(model);
   };
@@ -27,17 +31,36 @@ export function ModelsView() {
           ? <>O agente usa <strong>{chosen.model}</strong>, de {providers.find((p) => p.kind === chosen.provider)?.name ?? chosen.provider}.</>
           : "Nenhum modelo escolhido. Conecte um provedor e escolha um modelo."}
       </p>
+      {chosen && (
+        <p>
+          {vision
+            ? <>Os quadros de vídeo são vistos por <strong>{vision.model}</strong>.</>
+            : "Os quadros de vídeo são vistos pelo mesmo modelo. Se ele não analisa imagens, escolha outro abaixo."}
+          {vision && (
+            <>
+              {" "}
+              <button
+                className="button"
+                onClick={() => run(async () => { await api.setModel("vision", null); await load(); })}
+              >
+                Usar o modelo do agente
+              </button>
+            </>
+          )}
+        </p>
+      )}
       <ErrorNote message={error} />
       {providers.map((p) => (
-        <ProviderSection key={p.kind} provider={p} chosen={chosen} onChanged={load} />
+        <ProviderSection key={p.kind} provider={p} chosen={chosen} vision={vision} onChanged={load} />
       ))}
     </Page>
   );
 }
 
-function ProviderSection({ provider, chosen, onChanged }: {
+function ProviderSection({ provider, chosen, vision, onChanged }: {
   provider: Provider;
   chosen: AgentModel | null;
+  vision: AgentModel | null;
   onChanged: () => Promise<void>;
 }) {
   const { kind, name } = provider;
@@ -45,7 +68,6 @@ function ProviderSection({ provider, chosen, onChanged }: {
   const [key, setKey] = useState("");
   const [models, setModels] = useState<string[] | null>(null);
   const { busy, error, run } = useAction();
-  const current = chosen?.provider === kind ? chosen.model : "";
   const canConnect = !provider.needs_key || provider.has_key || key.trim() !== "";
 
   const connect = () =>
@@ -115,22 +137,29 @@ function ProviderSection({ provider, chosen, onChanged }: {
       {models?.length === 0 && <p>Conectado, mas nenhum modelo está instalado.</p>}
       {models && models.length > 0 && (
         <div className="provider">
-          <label className="field">
-            Modelo do agente
-            <select
-              value={models.includes(current) ? current : ""}
-              disabled={busy}
-              onChange={(e) =>
-                run(async () => {
-                  await api.setAgentModel({ provider: kind, model: e.target.value });
-                  await onChanged();
-                })
-              }
-            >
-              <option value="" disabled>Escolha um modelo</option>
-              {models.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-          </label>
+          {([["agent", "Modelo do agente", chosen], ["vision", "Modelo para imagens", vision]] as const).map(
+            ([role, label, choice]) => {
+              const current = choice?.provider === kind ? choice.model : "";
+              return (
+                <label key={role} className="field">
+                  {label}
+                  <select
+                    value={models.includes(current) ? current : ""}
+                    disabled={busy}
+                    onChange={(e) =>
+                      run(async () => {
+                        await api.setModel(role, { provider: kind, model: e.target.value });
+                        await onChanged();
+                      })
+                    }
+                  >
+                    <option value="" disabled>Escolha um modelo</option>
+                    {models.map((m) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </label>
+              );
+            },
+          )}
           <span className="state ok">Conectado</span>
         </div>
       )}

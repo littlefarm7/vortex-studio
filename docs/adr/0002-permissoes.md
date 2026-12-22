@@ -16,6 +16,10 @@
 | Buscar na internet; ler página que você citou ou que veio de uma busca | Não pede |
 | Ler página de outro endereço | Pede, porque o endereço pode levar dados do canal |
 | Gravar pauta ou roteiro | Não pede; roteiros têm versões |
+| Analisar referência e ver quadros | Não pede; os quadros vão para o modelo escolhido pelo usuário |
+| Baixar vídeo por link | O agente não pode; só o usuário, com confirmação |
+| Gravar Blueprint | Não pede; tem versões |
+| Gerar Skill de produção | Pede; mostra o Blueprint |
 | Arquivos fora do canal, marcador e identidade | Recusado |
 
 Não há ferramenta para apagar arquivos nem para instalar dependências. Instalar exige `run_command`, que sempre pede autorização.

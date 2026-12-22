@@ -29,15 +29,7 @@ pub(crate) fn write(
     }
     for folder in folders {
         for (name, content) in [("script.md", &text), ("storyboard.json", &board)] {
-            let path = format!("{folder}/{name}");
-            if !workspace.exists(&path)? {
-                workspace.create(&path, content)?;
-            } else if workspace
-                .read_text(&path, content.len() + 1)
-                .map_or(true, |(current, _)| &current != content)
-            {
-                workspace.replace(&path, content)?;
-            }
+            workspace.sync(&format!("{folder}/{name}"), content)?;
         }
     }
     Ok(())

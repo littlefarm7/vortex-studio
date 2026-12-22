@@ -11,6 +11,7 @@ use vortex_model_router::{Connection, ModelError, ProviderKind};
 use vortex_storage::Store;
 
 const AGENT_MODEL: &str = "agent.model";
+const VISION_MODEL: &str = "vision.model";
 const VAULT_SERVICE: &str = "studio.vortex.desktop";
 
 impl From<ModelError> for CommandError {
@@ -90,9 +91,27 @@ pub(crate) fn connect(state: &AppState, kind: ProviderKind) -> CmdResult<Connect
     Ok(Connection::new(kind, url.as_deref(), key)?)
 }
 
-pub(crate) fn chosen_model(store: &Store) -> CmdResult<Option<AgentModel>> {
+/// Para que o modelo é usado.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Agent,
+    /// Descreve imagens. Sem escolha, o modelo do agente é usado.
+    Vision,
+}
+
+impl Role {
+    fn setting(self) -> &'static str {
+        match self {
+            Self::Agent => AGENT_MODEL,
+            Self::Vision => VISION_MODEL,
+        }
+    }
+}
+
+pub(crate) fn chosen_model(store: &Store, role: Role) -> CmdResult<Option<AgentModel>> {
     store
-        .setting(AGENT_MODEL)?
+        .setting(role.setting())?
         .map(|json| serde_json::from_str(&json))
         .transpose()
         .map_err(|e| internal(format!("A escolha de modelo salva é inválida: {e}")))
@@ -155,14 +174,18 @@ pub async fn list_models(state: State<'_, AppState>, kind: ProviderKind) -> CmdR
 }
 
 #[tauri::command(async)]
-pub fn get_agent_model(state: State<AppState>) -> CmdResult<Option<AgentModel>> {
-    with_store(&state, "get_agent_model", |s| chosen_model(s))
+pub fn get_model(state: State<AppState>, role: Role) -> CmdResult<Option<AgentModel>> {
+    with_store(&state, "get_model", |s| chosen_model(s, role))
 }
 
+/// Escolha nula remove a preferência.
 #[tauri::command(async)]
-pub fn set_agent_model(state: State<AppState>, choice: AgentModel) -> CmdResult<()> {
-    let json = serde_json::to_string(&choice).map_err(|e| internal(e.to_string()))?;
-    with_store(&state, "set_agent_model", |s| {
-        Ok(s.set_setting(AGENT_MODEL, Some(&json))?)
+pub fn set_model(state: State<AppState>, role: Role, choice: Option<AgentModel>) -> CmdResult<()> {
+    let json = choice
+        .map(|c| serde_json::to_string(&c))
+        .transpose()
+        .map_err(|e| internal(e.to_string()))?;
+    with_store(&state, "set_model", |s| {
+        Ok(s.set_setting(role.setting(), json.as_deref())?)
     })
 }

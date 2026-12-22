@@ -233,6 +233,101 @@ export interface ScriptView {
   versions: { number: number; author: "user" | "agent"; notes: string; created_at: number }[];
 }
 
+export interface Shot {
+  start: number;
+  end: number;
+  frame: number | null;
+}
+
+export interface Measurements {
+  duration: number;
+  width: number;
+  height: number;
+  fps: number;
+  shots: Shot[];
+  palette: { hex: string; share: number }[];
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  motion: number;
+  loudness: number | null;
+  loudness_range: number | null;
+  loudness_curve: number[];
+  silence_share: number;
+}
+
+export interface VideoRef {
+  id: number;
+  title: string;
+  author: string;
+  url: string;
+  dir_name: string;
+  file: string | null;
+  measurements: Measurements | null;
+  transcript: { segments: { start: number; end: number; text: string }[] } | null;
+  frames_viewed: boolean;
+  created_at: number;
+}
+
+export interface Technique {
+  name: string;
+  when: string;
+  how: string;
+  tools: string[];
+}
+
+export interface Interpretation {
+  summary: string;
+  visual: Record<string, string>;
+  rhythm: string;
+  narrative: Record<string, string>;
+  sound: Record<string, string>;
+  techniques: Technique[];
+  do_not_copy: string[];
+  unknowns: string[];
+}
+
+export interface BlueprintDoc {
+  title: string;
+  measured: {
+    references: { id: number; title: string; url: string; duration: number; width: number; height: number }[];
+    shot_median_seconds: number;
+    shot_shortest_seconds: number;
+    shot_longest_seconds: number;
+    cuts_per_minute: number;
+    palette: { hex: string; share: number }[];
+    brightness: number;
+    contrast: number;
+    saturation: number;
+    motion: number;
+    loudness: number | null;
+    loudness_range: number | null;
+    silence_share: number | null;
+    words_per_minute: number | null;
+  };
+  interpretation: Interpretation;
+}
+
+export interface Blueprint {
+  id: number;
+  title: string;
+  dir_name: string;
+  is_mold: boolean;
+  skill_id: string | null;
+  version: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface BlueprintView {
+  blueprint: Blueprint;
+  version: number;
+  doc: BlueprintDoc;
+  versions: { number: number; author: "user" | "agent"; notes: string; created_at: number }[];
+}
+
+export type ModelRole = "agent" | "vision";
+
 export type AgentEvent =
   | { type: "started"; conversation_id: string }
   | { type: "text"; delta: string }
@@ -264,8 +359,8 @@ export const api = {
   saveProviderKey: (kind: ProviderKind, key: string) => invoke<void>("save_provider_key", { kind, key }),
   removeProviderKey: (kind: ProviderKind) => invoke<void>("remove_provider_key", { kind }),
   listModels: (kind: ProviderKind) => invoke<string[]>("list_models", { kind }),
-  getAgentModel: () => invoke<AgentModel | null>("get_agent_model"),
-  setAgentModel: (choice: AgentModel) => invoke<void>("set_agent_model", { choice }),
+  getModel: (role: ModelRole) => invoke<AgentModel | null>("get_model", { role }),
+  setModel: (role: ModelRole, choice: AgentModel | null) => invoke<void>("set_model", { role, choice }),
   listSkills: (channelId: string | null) => invoke<Skill[]>("list_skills", { channelId }),
   getSkill: (id: string) => invoke<SkillDetail>("get_skill", { id }),
   viewSkillVersion: (id: string, version: number) => invoke<SkillVersionView>("view_skill_version", { id, version }),
@@ -300,6 +395,34 @@ export const api = {
   getSearchKey: () => invoke<boolean>("get_search_key"),
   saveSearchKey: (key: string) => invoke<void>("save_search_key", { key }),
   removeSearchKey: () => invoke<void>("remove_search_key"),
+  listReferences: (channelId: string) => invoke<VideoRef[]>("list_references", { channelId }),
+  addReferenceLink: (channelId: string, url: string) => invoke<VideoRef>("add_reference_link", { channelId, url }),
+  addReferenceFile: (channelId: string, path: string) => invoke<VideoRef>("add_reference_file", { channelId, path }),
+  attachReferenceFile: (channelId: string, id: number, path: string) =>
+    invoke<VideoRef>("attach_reference_file", { channelId, id, path }),
+  downloadReference: (channelId: string, id: number, rights: boolean) =>
+    invoke<VideoRef>("download_reference", { channelId, id, rights }),
+  analyzeReference: (channelId: string, id: number, onStep: (step: string) => void) => {
+    const channel = new IpcChannel<string>();
+    channel.onmessage = onStep;
+    return invoke<void>("analyze_reference", { channelId, id, onStep: channel });
+  },
+  cancelReferenceJob: (id: number) => invoke<void>("cancel_reference_job", { id }),
+  transcribeReference: (channelId: string, id: number) => invoke<void>("transcribe_reference", { channelId, id }),
+  importReferenceTranscript: (channelId: string, id: number, path: string) =>
+    invoke<void>("import_reference_transcript", { channelId, id, path }),
+  referenceFrame: (channelId: string, id: number, number: number) =>
+    invoke<string>("reference_frame", { channelId, id, number }),
+  listBlueprints: (channelId: string) => invoke<Blueprint[]>("list_blueprints", { channelId }),
+  getBlueprint: (channelId: string, id: number, version: number | null) =>
+    invoke<BlueprintView>("get_blueprint", { channelId, id, version }),
+  saveBlueprint: (
+    channelId: string,
+    input: { id: number | null; title: string; references: number[]; interpretation: Interpretation; notes: string },
+  ) => invoke<Blueprint>("save_blueprint", { channelId, input }),
+  setChannelMold: (channelId: string, id: number) => invoke<void>("set_channel_mold", { channelId, id }),
+  createBlueprintSkill: (channelId: string, id: number) =>
+    invoke<SavedSkill>("create_blueprint_skill", { channelId, id }),
   listConversations: (channelId: string) => invoke<Conversation[]>("list_conversations", { channelId }),
   listMessages: (channelId: string, conversationId: string) =>
     invoke<{ id: number; content: ChatMessage; created_at: number }[]>("list_messages", { channelId, conversationId }),
@@ -317,6 +440,9 @@ export const api = {
 
 export const pickFolder = (title: string, defaultPath?: string) =>
   open({ directory: true, title, defaultPath });
+
+export const pickFile = (title: string, name: string, extensions: string[]) =>
+  open({ title, filters: [{ name, extensions }] });
 
 export function errorMessage(e: unknown): string {
   if (e && typeof e === "object" && "message" in e) return String(e.message);

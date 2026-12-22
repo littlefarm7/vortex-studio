@@ -253,7 +253,8 @@ fn phase_one_database_is_upgraded_without_losing_data() {
     rusqlite::Connection::open(&db)
         .unwrap()
         .execute_batch(
-            "DROP TABLE script_versions; DROP TABLE scripts; DROP TABLE topics; DROP TABLE sources;
+            "DROP TABLE blueprint_versions; DROP TABLE blueprints; DROP TABLE video_refs;
+             DROP TABLE script_versions; DROP TABLE scripts; DROP TABLE topics; DROP TABLE sources;
              DROP TABLE skill_events; DROP TABLE skill_versions; DROP TABLE skills;
              DROP TABLE messages; DROP TABLE conversations; DROP TABLE memories;
              PRAGMA user_version = 1;",
@@ -308,4 +309,35 @@ fn sources_are_never_downgraded_and_stay_in_their_channel() {
         )
         .is_err());
     assert!(store.list_topics(&b.id).unwrap().is_empty());
+}
+
+#[test]
+fn only_one_blueprint_is_the_mold_of_a_channel() {
+    let (tmp, mut store) = setup();
+    let a = store.create_channel(&identity("A"), tmp.path()).unwrap();
+    let b = store.create_channel(&identity("B"), tmp.path()).unwrap();
+    let content = serde_json::json!({"n": 1});
+    let mut new = |ch: &str| {
+        store
+            .save_blueprint(ch, None, "Estilo", &content, Author::User, "")
+            .unwrap()
+            .id
+    };
+    let (one, two, other) = (new(&a.id), new(&a.id), new(&b.id));
+    for id in [one, two] {
+        store.set_mold(&a.id, id).unwrap();
+    }
+    store.set_mold(&b.id, other).unwrap();
+    assert!(store.set_mold(&b.id, one).is_err());
+    let molds = |ch: &str| -> Vec<i64> {
+        store
+            .list_blueprints(ch)
+            .unwrap()
+            .iter()
+            .filter(|b| b.is_mold)
+            .map(|b| b.id)
+            .collect()
+    };
+    assert_eq!((molds(&a.id), molds(&b.id)), (vec![two], vec![other]));
+    assert!(store.blueprint_content(&b.id, one, 1).is_err());
 }

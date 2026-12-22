@@ -1,0 +1,18 @@
+[package]
+name = "vortex-video-analysis"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Mede vídeos de referência com FFmpeg e monta o Video Blueprint."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+vortex-native-tools = { path = "../../core/native-tools" }
+vortex-research = { path = "../research" }
+vortex-skill-factory = { path = "../../skill-factory" }
+vortex-storage = { path = "../../storage" }

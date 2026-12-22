@@ -14,6 +14,7 @@ mod memories;
 mod projects;
 mod settings;
 mod skills;
+mod video;
 
 pub use channels::{Channel, ChannelIdentity};
 pub use conversations::{Conversation, StoredMessage};
@@ -26,6 +27,7 @@ pub use layout::{folder_name, FolderStatus, MARKER};
 pub use memories::Memory;
 pub use projects::{Format, Project};
 pub use skills::{Author, Skill, SkillEvent, SkillVersion, VersionStatus};
+pub use video::{Blueprint, BlueprintVersion, VideoRef};
 
 use rusqlite::Connection;
 use std::{

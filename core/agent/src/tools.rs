@@ -268,6 +268,7 @@ A Skill é validada e testada, e só entra em uso se passar. Ao atualizar, envie
         },
     ];
     specs.extend(crate::editorial::specs());
+    specs.extend(crate::video::specs());
     specs
 }
 
@@ -292,6 +293,9 @@ pub(crate) fn summary(call: &ToolCall) -> String {
         "save_skill" => format!("Salvar Skill {}", get("skill")),
         _ if crate::editorial::summary(call).is_some() => {
             crate::editorial::summary(call).unwrap_or_default()
+        }
+        _ if crate::video::summary(call).is_some() => {
+            crate::video::summary(call).unwrap_or_default()
         }
         other => format!("Ferramenta desconhecida: {}", cut(other, 60)),
     }
@@ -402,7 +406,10 @@ impl Agent {
             }
             other => match self.run_editorial_tool(channel_id, call, limit).await {
                 Some(result) => result,
-                None => Err(format!("A ferramenta {other} não existe.")),
+                None => match self.run_video_tool(channel_id, call, limit).await {
+                    Some(result) => result,
+                    None => Err(format!("A ferramenta {other} não existe.")),
+                },
             },
         }
     }

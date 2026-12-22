@@ -102,11 +102,19 @@ pub async fn send_message(
     text: String,
     on_event: Channel<AgentEvent>,
 ) -> CmdResult<bool> {
-    let choice =
-        with_store(&state, "send_message", |s| models::chosen_model(s))?.ok_or(CommandError {
-            code: "no_model",
-            message: "Escolha um modelo em Modelos de IA antes de conversar.".into(),
-        })?;
+    let choice = with_store(&state, "send_message", |s| {
+        models::chosen_model(s, models::Role::Agent)
+    })?
+    .ok_or(CommandError {
+        code: "no_model",
+        message: "Escolha um modelo em Modelos de IA antes de conversar.".into(),
+    })?;
+    let vision = with_store(&state, "send_message", |s| {
+        models::chosen_model(s, models::Role::Vision)
+    })?;
+    let vision = vision
+        .map(|c| Ok::<_, CommandError>(models::connect(&state, c.provider)?.open(&c.model)?))
+        .transpose()?;
     let run = state.runs.begin(&channel_id)?;
     let model = models::connect(&state, choice.provider)?.open(&choice.model)?;
     let agent = Agent::new(
@@ -123,7 +131,8 @@ pub async fn send_message(
                 tracing::warn!("evento do agente não entregue: {e}");
             }
         }),
-    );
+    )
+    .with_vision(vision);
     tracing::info!(
         channel = channel_id,
         provider = choice.provider.id(),

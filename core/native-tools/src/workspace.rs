@@ -216,6 +216,18 @@ impl Workspace {
         })
     }
 
+    /// Mantém uma cópia gerada pelo aplicativo. Só grava se mudou, e guarda a
+    /// versão anterior, que pode ter sido editada à mão.
+    pub fn sync(&self, relative: &str, content: &str) -> Result<()> {
+        if !self.exists(relative)? {
+            return self.create(relative, content);
+        }
+        match self.read_text(relative, content.len() + 1) {
+            Ok((current, _)) if current == content => Ok(()),
+            _ => self.replace(relative, content).map(|_| ()),
+        }
+    }
+
     /// Caminho relativo, sempre com `/`.
     fn relative(&self, path: &Path) -> String {
         path.strip_prefix(&self.root)

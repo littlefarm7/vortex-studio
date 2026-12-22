@@ -34,7 +34,7 @@ impl From<EditorialError> for CommandError {
     }
 }
 
-fn web() -> CmdResult<Web> {
+pub(crate) fn web() -> CmdResult<Web> {
     // O teste ponta a ponta troca os serviços por um servidor local. Não existe
     // na versão distribuída.
     #[cfg(debug_assertions)]
@@ -43,6 +43,7 @@ fn web() -> CmdResult<Web> {
             news: format!("{base}/news"),
             encyclopedia: format!("{base}/{{lang}}/w/api.php"),
             web: format!("{base}/brave"),
+            video: Some(format!("{base}/oembed")),
         })?);
     }
     Ok(Web::new()?)

@@ -275,6 +275,40 @@ impl Web {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct VideoInfo {
+    pub title: String,
+    pub author: String,
+}
+
+/// `None` se o site não oferece oEmbed conhecido.
+pub(crate) async fn video_info(web: &Web, url: &str) -> Result<Option<VideoInfo>, WebError> {
+    let parsed = match Url::parse(url.trim()) {
+        Ok(u) if matches!(u.scheme(), "http" | "https") && u.host_str().is_some() => u,
+        _ => {
+            return error(
+                "invalid",
+                "Informe um endereço completo, começando com https://.",
+            )
+        }
+    };
+    let host = parsed.host_str().unwrap_or_default();
+    let is = |domain: &str| host == domain || host.ends_with(&format!(".{domain}"));
+    let endpoint = match &web.endpoints.video {
+        Some(test) => test.as_str(),
+        None if is("youtube.com") || is("youtu.be") => "https://www.youtube.com/oembed",
+        None if is("vimeo.com") => "https://vimeo.com/api/oembed.json",
+        None if is("tiktok.com") => "https://www.tiktok.com/oembed",
+        None => return Ok(None),
+    };
+    let params = [("url", parsed.as_str()), ("format", "json")];
+    let body = web.json(host, endpoint, &params, None).await?;
+    Ok(Some(VideoInfo {
+        title: field(&body, "title"),
+        author: field(&body, "author_name"),
+    }))
+}
+
 fn items<'a>(body: &'a Value, pointer: &str) -> &'a [Value] {
     body.pointer(pointer)
         .and_then(Value::as_array)

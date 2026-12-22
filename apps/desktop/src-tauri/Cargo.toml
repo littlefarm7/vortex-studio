@@ -27,6 +27,8 @@ vortex-native-tools = { path = "../../../core/native-tools" }
 vortex-agent = { path = "../../../core/agent" }
 vortex-editorial = { path = "../../../intelligence/editorial" }
 vortex-research = { path = "../../../intelligence/research" }
+vortex-video-analysis = { path = "../../../intelligence/video-analysis" }
+base64 = "0.22"
 vortex-skill-factory = { path = "../../../skill-factory" }
 vortex-model-router = { path = "../../../core/model-router" }
 keyring = "4.2"

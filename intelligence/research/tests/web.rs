@@ -58,6 +58,14 @@ async fn serve() -> (Web, String) {
                     .to_lowercase()
                     .contains("x-subscription-token: chave"));
                 ("200 OK", "", "application/json", r#"{"web":{"results":[{"title":"A","url":"https://a.org","description":"<strong>b</strong>","meta_url":{"hostname":"a.org"}}]}}"#.to_string())
+            } else if path.starts_with("/oembed") {
+                assert!(path.contains("format=json"));
+                (
+                    "200 OK",
+                    "",
+                    "application/json",
+                    r#"{"title":"Um vídeo","author_name":"Autora"}"#.to_string(),
+                )
             } else if path == "/ir" {
                 (
                     "302 Found",
@@ -101,6 +109,7 @@ async fn serve() -> (Web, String) {
         news: format!("{base}/news"),
         encyclopedia: format!("{base}/{{lang}}/w/api.php"),
         web: format!("{base}/brave"),
+        video: Some(format!("{base}/oembed")),
     });
     (web.unwrap(), base)
 }
@@ -157,6 +166,29 @@ async fn searches_each_service() {
         .await
         .unwrap();
     assert_eq!(found[0].snippet, "b");
+}
+
+#[tokio::test]
+async fn video_links_are_identified() {
+    let (web, _) = serve().await;
+    let info = web
+        .video_info("https://youtu.be/abc")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (info.title.as_str(), info.author.as_str()),
+        ("Um vídeo", "Autora")
+    );
+    let real = Web::new().unwrap();
+    assert_eq!(
+        real.video_info("https://exemplo.com/v").await.unwrap(),
+        None
+    );
+    assert_eq!(
+        real.video_info("file:///x").await.unwrap_err().code,
+        "invalid"
+    );
 }
 
 #[tokio::test]
