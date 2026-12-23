@@ -118,9 +118,11 @@ async fn measures_known_video() {
     );
     assert!(m.loudness.unwrap() < -10.0 && m.loudness_curve.len() >= 7);
     assert!(
-        m.palette
-            .iter()
-            .any(|s| s.hex.starts_with("#fe0000") || s.hex.starts_with("#fd0000")),
+        // A conversão de cor varia um pouco entre versões do FFmpeg.
+        m.palette.iter().any(|s| {
+            let channel = |i: usize| u8::from_str_radix(&s.hex[i..i + 2], 16).unwrap();
+            channel(1) > 245 && channel(3) < 10 && channel(5) < 10
+        }),
         "{:?}",
         m.palette
     );

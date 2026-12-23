@@ -4,7 +4,7 @@ Knowledge into Motion.
 
 Aplicativo desktop para gerenciar canais de conteúdo, estudar referências, escrever roteiros e produzir vídeos por código.
 
-**Estado: as 6 fases da versão 0.1 estão implementadas.** Testada no Linux; Windows e macOS ainda não. Veja [docs/ROADMAP.md](docs/ROADMAP.md).
+**Estado: as 6 fases da versão 0.1 estão implementadas.** Testada no Linux e no Windows; macOS ainda não. Veja [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## O que funciona hoje
 
@@ -95,6 +95,7 @@ O aplicativo não distribui o Remotion: ele é baixado pelo usuário. O uso é g
 - [Skills: formato e uso](docs/SKILLS.md)
 - [Pesquisa, pautas e roteiros](docs/EDITORIAL.md)
 - [Referências, Blueprint e molde](docs/REFERENCIAS.md)
+- [Instalar no Windows](docs/WINDOWS.md)
 - [Produção e publicação](docs/PRODUCAO.md)
 - [Arquitetura](docs/ARCHITECTURE.md)
 - [Fases e pendências](docs/ROADMAP.md)

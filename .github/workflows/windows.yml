@@ -36,6 +36,26 @@ jobs:
         working-directory: apps/desktop
         run: npm ci && ../../.github/scripts/run.sh npx vitest run
 
+  aplicativo:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: FFmpeg e controle da janela
+        run: |
+          choco install ffmpeg -y --no-progress
+          cargo install tauri-driver --locked
+          cygpath -w "$EDGEWEBDRIVER" >> "$GITHUB_PATH"
+      - name: Aplicativo real, do início ao fim
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npx tauri build --debug --no-bundle
+          ../../.github/scripts/run.sh node e2e/run.mjs
+
   instalador:
     runs-on: windows-latest
     timeout-minutes: 60

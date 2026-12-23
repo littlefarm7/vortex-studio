@@ -1,1 +1,2 @@
-skills/** text eol=lf
+# O mesmo conteúdo em todos os sistemas: scripts e assinaturas dependem disso.
+* text=auto eol=lf

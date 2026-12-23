@@ -185,7 +185,8 @@ try {
 
   const [ch] = (await invoke("list_channels")).ok;
   const dir = ch.dir_path;
-  assert.ok(dir.startsWith(home) && dir.endsWith("Geopolitica-Oculta"), dir);
+  // O Windows informa a pasta Documentos do usuário real, não a da variável de ambiente.
+  assert.ok((process.platform === "win32" || dir.startsWith(home)) && dir.endsWith("Geopolitica-Oculta"), dir);
   assert.equal(JSON.parse(readFileSync(join(dir, "Identity/identity.json"), "utf8")).niche, "Geopolítica e documentários");
   assert.deepEqual(ch.platforms, ["YouTube", "TikTok"]);
   console.log("ok: canal criado no banco e no disco");
@@ -355,7 +356,7 @@ try {
   await sees("Pasta localizada em");
   await sees("Vídeo 002 criado");
   await shot("07-historico");
-  const clip = join(home, "referência: 1.mp4");
+  const clip = join(home, "referência, 1.mp4");
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=red:s=320x180:d=2:r=25", "-f", "lavfi", "-i", "testsrc2=s=320x180:d=3:r=25",
     "-f", "lavfi", "-i", "sine=f=300:d=4", "-filter_complex", "[0][1]concat=n=2:v=1[v];[2]apad=whole_dur=5[a]", "-map", "[v]", "-map", "[a]", "-pix_fmt", "yuv420p", clip]);
   await click(area("Referências"));
