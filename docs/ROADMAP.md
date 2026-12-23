@@ -16,18 +16,18 @@ As 15 etapas estão implementadas e passam no teste ponta a ponta, no Linux, com
 O que falta para considerar a versão 0.1 aprovada:
 
 1. Fazer o percurso completo com um modelo de IA real e avaliar roteiro, Blueprint e visual.
-2. Testar no Windows e no macOS.
+2. Testar no macOS. No Windows, o aplicativo, a renderização, as vozes e o instalador são testados a cada mudança, em máquinas do GitHub.
 3. Conferir no computador do usuário os serviços que a rede de desenvolvimento bloqueia: GDELT, download com yt-dlp e o navegador do Remotion.
 
 ## Pendências da fase 1
 
-- Testado só no Linux. Falta verificar no Windows e no macOS.
+- Falta verificar no macOS.
 - O seletor de pastas do sistema e a abertura no gerenciador de arquivos não têm teste automático.
 
 ## Pendências da fase 2
 
 - **Provedores não testados com conta real:** Claude e OpenCode Go. O endereço do OpenCode Go veio do código oficial. O llama.cpp foi testado só por dentro do Ollama.
-- **Windows e macOS:** cofre de senhas, encerramento de processos e caminhos não foram testados.
+- **macOS:** cofre de senhas, encerramento de processos e caminhos não foram testados.
 - **Isolamento de processos:** um programa autorizado tem acesso ao computador todo. Veja o ADR 0002.
 - **Resumo de conversa longa:** hoje as mensagens mais antigas deixam de ser enviadas, com aviso. Elas continuam gravadas.
 - **Autorizações salvas:** cada comando pede uma nova autorização.
@@ -61,8 +61,9 @@ O que falta para considerar a versão 0.1 aprovada:
 
 ## Pendências da fase 6
 
-- **Navegador do Remotion:** a instalação foi testada com um navegador já existente. O download automático não foi testado.
-- **Vozes:** Kokoro, Qwen3-TTS, criador de vozes e eSpeak NG foram testados no Linux, sem placa de vídeo. Faltam placa NVIDIA, Windows, macOS e Piper.
+- **Navegador do Remotion:** o download automático foi testado no Windows. No Linux, o teste usa um navegador já existente.
+- **Instalador do Windows:** não tem assinatura digital, que exige um certificado pago.
+- **Vozes:** Kokoro, Qwen3-TTS, criador de vozes e eSpeak NG foram testados no Linux, sem placa de vídeo. Kokoro, Qwen3-TTS e a voz do sistema também passam no Windows. Faltam placa NVIDIA, macOS e Piper.
 - **Legendas:** o tempo é proporcional ao tamanho do texto. Pode adiantar ou atrasar alguns décimos de segundo.
 - **Edição visual das camadas:** é feita em JSON. Falta um editor com controles.
 - **Geração de imagens por IA:** não há integração. O usuário adiciona as imagens em Assets.

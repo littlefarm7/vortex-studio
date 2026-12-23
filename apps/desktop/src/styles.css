@@ -29,7 +29,7 @@ button, input, textarea { font: inherit; color: inherit; }
 main { overflow: auto; position: relative; }
 .workspace { display: grid; grid-template: minmax(0, 1fr) / 222px minmax(0, 1fr); height: 100%; }
 .workspace.with-assistant { grid-template-columns: 222px minmax(0, 1fr) 350px; }
-.workspace-main { scroll-padding-top: 64px; overflow: auto; container-type: inline-size; }
+.workspace-main { overflow: auto; container-type: inline-size; }
 .areas { overflow-y: auto; padding: 28px 12px; border-right: 1px solid var(--line); }
 .areas-title { padding: 0 10px; font-weight: 600; overflow-wrap: anywhere; }
 .areas-group { padding: 20px 10px 4px; font-size: 13px; color: var(--gray); }
