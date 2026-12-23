@@ -1,5 +1,5 @@
 // Teste ponta a ponta: controla o aplicativo real (janela, IPC, SQLite e disco).
-// Requer Linux ou Windows, `cargo install tauri-driver` e o driver do WebView
+// No Linux, requer `cargo install tauri-driver` e o driver do WebView
 // (no Linux, WebKitWebDriver). Usa uma pasta pessoal temporária.
 // E2E_VAULT=1 exige que o cofre do sistema funcione; E2E_SCREENSHOTS=pasta salva telas.
 import assert from "node:assert/strict";
@@ -26,8 +26,12 @@ if (windows && !process.env.CI) {
 const env = windows ? { ...process.env } : { ...process.env, HOME: home, USERPROFILE: home, APPDATA: join(home, "AppData") };
 for (const k of Object.keys(env)) if (k.startsWith("XDG_") && k !== "XDG_RUNTIME_DIR") delete env[k];
 const startDriver = () => {
-const driver = spawn("tauri-driver", [], { env, stdio: "ignore" });
-driver.on("error", (e) => { console.error(`tauri-driver não iniciou: ${e.message}`); process.exit(1); });
+  // No Windows, o msedgedriver se conecta ao aplicativo já aberto, pela porta de
+  // depuração definida em e2e/build-windows.mjs.
+  const driver = windows
+    ? spawn("msedgedriver", ["--port=4444"], { env, stdio: "ignore" })
+    : spawn("tauri-driver", [], { env, stdio: "ignore" });
+  driver.on("error", (e) => { console.error(`o controlador da janela não iniciou: ${e.message}`); process.exit(1); });
   return driver;
 };
 
@@ -165,13 +169,28 @@ async function shot(name) {
   await new Promise((r) => setTimeout(r, 400));
   writeFileSync(join(shots, `${name}.png`), Buffer.from(await wd("GET", `/session/${session}/screenshot`), "base64"));
 }
+let app;
 async function start() {
+  if (windows) {
+    app = spawn(application, [], { env, stdio: "ignore" });
+    await until("porta de depuração", async () => (await fetch("http://127.0.0.1:9333/json/version")).ok, 40_000);
+  }
+  const wanted = windows
+    ? { browserName: "webview2", "ms:edgeOptions": { debuggerAddress: "127.0.0.1:9333" } }
+    : { browserName: "wry", "tauri:options": { application } };
   const value = await until("abrir o aplicativo", () => wd("POST", "/session", {
-    capabilities: { alwaysMatch: { browserName: "wry", "tauri:options": { application } } },
+    capabilities: { alwaysMatch: wanted },
   }), 20_000);
   session = value.sessionId;
 }
-const stop = () => wd("DELETE", `/session/${session}`);
+async function stop() {
+  await wd("DELETE", `/session/${session}`);
+  if (!windows || app.exitCode !== null) return;
+  const closed = new Promise((r) => app.once("exit", r));
+  // Sem /F: pede para fechar, como o botão da janela.
+  execFileSync("taskkill", ["/PID", String(app.pid)], { stdio: "ignore" });
+  await Promise.race([closed, new Promise((_, no) => setTimeout(() => no(new Error("o aplicativo não fechou")), 15_000))]);
+}
 
 try {
   await start();

@@ -48,7 +48,6 @@ jobs:
         run: choco install ffmpeg -y --no-progress
       - name: Controle da janela
         run: |
-          .github/scripts/run.sh cargo install tauri-driver --locked
           driver=${EDGEWEBDRIVER:-$(dirname "$(find /c/SeleniumWebDrivers -name msedgedriver.exe 2>/dev/null | head -1)")}
           [ -f "$driver/msedgedriver.exe" ] || { echo "::error::msedgedriver não encontrado: $driver; $(ls /c/SeleniumWebDrivers 2>&1)"; exit 1; }
           cygpath -w "$driver" >> "$GITHUB_PATH"
@@ -57,7 +56,7 @@ jobs:
         working-directory: apps/desktop
         run: |
           npm ci
-          ../../.github/scripts/run.sh npx tauri build --debug --no-bundle
+          ../../.github/scripts/run.sh node e2e/build-windows.mjs
           ../../target/debug/vortex-studio.exe > abrir.txt 2>&1 & app=$!
           sleep 15
           if kill -0 $app 2>/dev/null; then echo "::notice::O aplicativo abriu e continua aberto."; taskkill //F //IM vortex-studio.exe //T > /dev/null
