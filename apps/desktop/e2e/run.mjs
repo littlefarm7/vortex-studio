@@ -369,7 +369,7 @@ try {
   await sees("Quadro 2, em");
   await until("quadros", () => js("return [...document.querySelectorAll('.frames img')].filter((i) => i.naturalWidth > 0).length === 2"));
   await shot("20-analise");
-  await click('//label[contains(normalize-space(),"1. referência: 1")]/input');
+  await click('//label[contains(normalize-space(),"1. referência, 1")]/input');
   await click(button("Pedir Blueprint ao assistente"));
   await idle();
   await click('//button[@aria-label="Abrir Cores chapadas"]');

@@ -44,16 +44,20 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: FFmpeg e controle da janela
+      - name: FFmpeg
+        run: choco install ffmpeg -y --no-progress
+      - name: Controle da janela
         run: |
-          choco install ffmpeg -y --no-progress
-          cargo install tauri-driver --locked
-          cygpath -w "$EDGEWEBDRIVER" >> "$GITHUB_PATH"
+          .github/scripts/run.sh cargo install tauri-driver --locked
+          driver=${EDGEWEBDRIVER:-$(dirname "$(find /c/SeleniumWebDrivers -name msedgedriver.exe 2>/dev/null | head -1)")}
+          [ -f "$driver/msedgedriver.exe" ] || { echo "::error::msedgedriver não encontrado: $driver; $(ls /c/SeleniumWebDrivers 2>&1)"; exit 1; }
+          cygpath -w "$driver" >> "$GITHUB_PATH"
+          echo "::notice::$("$driver/msedgedriver.exe" --version)"
       - name: Aplicativo real, do início ao fim
         working-directory: apps/desktop
         run: |
           npm ci
-          npx tauri build --debug --no-bundle
+          ../../.github/scripts/run.sh npx tauri build --debug --no-bundle
           ../../.github/scripts/run.sh node e2e/run.mjs
 
   instalador:

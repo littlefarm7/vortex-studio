@@ -5,7 +5,7 @@ name: Windows, vídeo e voz
 on:
   push:
     branches: [main]
-    paths: ["production/**", "core/native-tools/**", ".github/**"]
+    paths: ["production/**", "core/native-tools/**", ".github/workflows/windows-video.yml"]
   workflow_dispatch:
 
 permissions:
