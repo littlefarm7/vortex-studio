@@ -1,0 +1,38 @@
+# Instala os motores de vídeo e de voz em um Windows limpo e produz de verdade.
+# Baixa alguns GB: só roda quando a produção muda.
+name: Windows, vídeo e voz
+
+on:
+  push:
+    branches: [main]
+    paths: ["production/**", "core/native-tools/**", ".github/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-video-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  producao:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        teste: [production, narrator]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: FFmpeg
+        run: choco install ffmpeg -y --no-progress
+      - name: Teste real
+        run: .github/scripts/run.sh cargo test -p vortex-production --test ${{ matrix.teste }} -- --ignored --nocapture

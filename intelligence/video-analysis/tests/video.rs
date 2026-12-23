@@ -23,7 +23,7 @@ fn ffmpeg(args: &[&str], out: &Path) {
 
 /// Vermelho 2 s, azul 3 s, padrão em movimento 2 s. Tom até 4 s e silêncio depois.
 fn video(dir: &Path) -> PathBuf {
-    let path = dir.join("Meu vídeo: teste.mp4");
+    let path = dir.join("Meu vídeo, teste.mp4");
     ffmpeg(
         &[
             "-f",

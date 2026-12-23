@@ -1,0 +1,55 @@
+# Testa no Windows e gera o instalador.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  testes:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: FFmpeg
+        run: choco install ffmpeg -y --no-progress
+      - name: Testes em Rust
+        run: .github/scripts/run.sh cargo test --workspace --no-fail-fast
+      - name: Testes da interface
+        if: always()
+        working-directory: apps/desktop
+        run: npm ci && ../../.github/scripts/run.sh npx vitest run
+
+  instalador:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Instalador
+        working-directory: apps/desktop
+        run: npm ci && ../../.github/scripts/run.sh npx tauri build --bundles nsis
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vortex-studio-windows
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 30
