@@ -8,7 +8,7 @@ Aplicativo desktop para gerenciar canais de conteúdo, estudar referências, esc
 
 **[Baixar para Windows, macOS ou Linux](https://github.com/littlefarm7/vortex-studio/releases/latest)**
 
- Veja [docs/ROADMAP.md](docs/ROADMAP.md).
+O que falta está em [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## O que funciona hoje
 

@@ -105,4 +105,4 @@ SQLite em modo WAL. As migrações ficam em `storage/src/db.rs`; `user_version` 
 
 1. Mude a versão em `Cargo.toml`, `apps/desktop/package.json` e `tauri.conf.json`.
 2. Escreva `docs/releases/<versão>.md`.
-3. Crie a etiqueta `v<versão>`. O GitHub compila nos três sistemas, instala e abre cada pacote e só publica se todos passarem.
+3. Em [Actions, Lançamento](https://github.com/littlefarm7/vortex-studio/actions/workflows/release.yml), clique em **Run workflow**. O GitHub compila nos três sistemas, instala e abre cada pacote e só publica se todos passarem.

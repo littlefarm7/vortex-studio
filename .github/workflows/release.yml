@@ -1,5 +1,6 @@
 # Gera os pacotes dos três sistemas, abre cada um e publica em Releases.
-# Uma etiqueta v0.0.0 publica; uma mudança neste arquivo só testa os pacotes.
+# Publica pelo botão "Run workflow" ou por uma etiqueta v0.0.0. Uma mudança neste
+# arquivo só testa os pacotes.
 name: Lançamento
 
 on:
@@ -7,6 +8,7 @@ on:
     tags: ["v*"]
     branches: [main]
     paths: [".github/workflows/release.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -70,7 +72,7 @@ jobs:
 
   publicar:
     needs: pacote
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -85,6 +87,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
           cd pronto && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt && cd ..
-          gh release create "$GITHUB_REF_NAME" pronto/* --verify-tag \
-            --title "Vortex Studio ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/${GITHUB_REF_NAME#v}.md"
+          # Cria a etiqueta se ela não existir. Uma versão já publicada não é trocada.
+          gh release create "v$version" pronto/* --target "$GITHUB_SHA" \
+            --title "Vortex Studio $version" --notes-file "docs/releases/$version.md"
+          echo "::notice title=Publicado::v$version"
