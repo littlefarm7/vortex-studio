@@ -58,6 +58,11 @@ jobs:
         run: |
           npm ci
           ../../.github/scripts/run.sh npx tauri build --debug --no-bundle
+          ../../target/debug/vortex-studio.exe > abrir.txt 2>&1 & app=$!
+          sleep 15
+          if kill -0 $app 2>/dev/null; then echo "::notice::O aplicativo abriu e continua aberto."; taskkill //F //IM vortex-studio.exe //T > /dev/null
+          else echo "::error::O aplicativo fechou sozinho: $(tail -c 1500 abrir.txt | tr '\r\n' '  ')"; fi
+          ls -R "$APPDATA/studio.vortex.desktop" | head -20
           ../../.github/scripts/run.sh node e2e/run.mjs
 
   instalador:

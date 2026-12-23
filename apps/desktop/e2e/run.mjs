@@ -16,7 +16,10 @@ const shots = process.env.E2E_SCREENSHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 
 const home = mkdtempSync(join(tmpdir(), "vortex-e2e-"));
-const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: join(home, "AppData") };
+// No Windows, as pastas do perfil precisam existir antes de o aplicativo abrir.
+const [roaming, local] = ["Roaming", "Local"].map((d) => join(home, "AppData", d));
+for (const dir of [roaming, local, join(local, "Temp"), join(home, "Documents")]) mkdirSync(dir, { recursive: true });
+const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: local };
 for (const k of Object.keys(env)) if (k.startsWith("XDG_") && k !== "XDG_RUNTIME_DIR") delete env[k];
 const startDriver = () => {
 const driver = spawn("tauri-driver", [], { env, stdio: "ignore" });
