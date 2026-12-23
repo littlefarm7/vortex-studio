@@ -1,6 +1,6 @@
 # 0005. Uso das assinaturas do Claude e do OpenCode Go
 
-**Decisão:** a assinatura do Claude é usada pelo Claude Code original, instalado e conectado pelo próprio usuário. A do OpenCode Go é usada pelo endereço oficial do plano, com o código criado na conta.
+**Decisão:** a assinatura do Claude é usada pelo Claude Code original, instalado e conectado pelo próprio usuário. A do OpenCode Go é usada pelo endereço oficial do plano, com login na conta pelo navegador.
 **Data:** 23/12/2026. **Estado:** aceita.
 
 ## Claude
@@ -26,7 +26,10 @@ O MCP é um detalhe desse adaptador. Os outros provedores continuam sem ele.
 ## OpenCode Go
 
 - O plano tem endereço próprio, `https://opencode.ai/inference/go`. O endereço usado antes, `/inference/openai`, é o da cobrança por uso: foi corrigido.
-- A [documentação](https://opencode.ai/docs/console/harnesses/) manda usar um código criado no Console. Ele representa a assinatura; não há cobrança separada.
+- O login usa o fluxo de dispositivo do OAuth que o Console do OpenCode oferece a outros programas, o mesmo do OpenClaw. O usuário confirma um código no site e escolhe a área de trabalho. O Vortex se identifica como `vortex-studio` e nunca vê a senha.
+- Só o código de renovação é guardado, no cofre do sistema. O acesso, que dura pouco, fica na memória. Sem cofre, o login vale até o aplicativo fechar.
+- **Sair da conta** encerra o login também no OpenCode.
+- Um [código criado no Console](https://opencode.ai/docs/console/harnesses/) continua aceito, como alternativa. Ele também usa a assinatura.
 - Cada pedido leva o nome do programa e o identificador da conversa, como o plano exige.
 - O Go foi feito para agentes de programação e pedidos parecidos. Se o uso for considerado diferente, o OpenCode pode limitar a conta.
 

@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { api, type AgentModel, type Provider } from "../api";
+import { startJob, useJobs } from "../jobs";
 import { ErrorNote, Page, useAction } from "../ui";
 
 const ABOUT: Record<Provider["kind"], string> = {
   ollama: "Roda neste computador, sem custo por uso. O agente precisa de um modelo com suporte a ferramentas e de contexto de 16.384 tokens ou mais (variável OLLAMA_CONTEXT_LENGTH).",
   "llama.cpp": "Roda neste computador, pelo llama-server. Abra o servidor com --jinja para permitir ferramentas.",
   anthropic: "Roda na nuvem, com cobrança por uso. Exige uma chave de API do Claude Console. Se você tem assinatura, use a opção Claude pela assinatura.",
-  "opencode-go": "Roda na nuvem, com a sua assinatura OpenCode Go, sem cobrança por uso. No Console do OpenCode, abra API keys, crie um código e cole aqui uma vez. Ainda não testado com uma conta real.",
+  "opencode-go": "Roda na nuvem, com a sua assinatura OpenCode Go, sem cobrança por uso. Entre com a sua conta pelo navegador; o Vortex não vê a sua senha. Ainda não testado com uma assinatura real.",
   "claude-code": "Usa a sua assinatura do Claude pelo Claude Code instalado neste computador, sem chave de API. O uso conta nos limites do seu plano. O Vortex não vê a sua senha.",
 };
 
@@ -69,7 +70,7 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
   const [key, setKey] = useState("");
   const [models, setModels] = useState<string[] | null>(null);
   const { busy, error, run } = useAction();
-  const canConnect = !provider.needs_key || provider.has_key || key.trim() !== "";
+  const canConnect = !provider.needs_key || provider.has_key || provider.signed_in || key.trim() !== "";
 
   const connect = () =>
     run(async () => {
@@ -84,11 +85,8 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
       setModels(await api.listModels(kind));
     });
 
-  return (
-    <section aria-label={name}>
-      <h2>{name}</h2>
-      <p className="muted">{ABOUT[kind]}</p>
-      {provider.uses_program && <ClaudeSteps />}
+  const access = (
+    <>
       <form
         className="provider"
         onSubmit={(e) => {
@@ -96,7 +94,7 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
           void connect();
         }}
       >
-        {provider.uses_program ? null : provider.needs_key ? (
+        {provider.uses_program || provider.signed_in ? null : provider.needs_key ? (
           <label className="field">
             {kind === "opencode-go" ? "Código da assinatura" : "Chave de API"}
             <input
@@ -113,8 +111,8 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
             <input value={url} onChange={(e) => setUrl(e.target.value)} />
           </label>
         )}
-        <button className="button" disabled={busy || !canConnect}>{busy ? "Conectando…" : provider.uses_program ? "Verificar e conectar" : "Conectar"}</button>
-        {provider.has_key && (
+        <button className="button" disabled={busy || !canConnect}>{busy ? "Conectando…" : provider.uses_program ? "Verificar e conectar" : provider.signed_in ? "Ver modelos" : "Conectar"}</button>
+        {provider.has_key && !provider.signed_in && (
           <button
             type="button"
             className="button"
@@ -131,11 +129,32 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
           </button>
         )}
       </form>
-      {provider.needs_key && (
+      {provider.needs_key && !provider.signed_in && (
         <p className="muted">
           {provider.vault_error ?? "A chave fica no cofre de senhas do sistema operacional."}
         </p>
       )}
+    </>
+  );
+
+  return (
+    <section aria-label={name}>
+      <h2>{name}</h2>
+      <p className="muted">{ABOUT[kind]}</p>
+      {provider.uses_program && <ClaudeSteps />}
+      {kind === "opencode-go" && (
+        <OpencodeAccount
+          signedIn={provider.signed_in}
+          onChanged={async () => {
+            setModels(null);
+            await onChanged();
+          }}
+          onSignedIn={connect}
+        />
+      )}
+      {kind === "opencode-go" && !provider.signed_in
+        ? <details open={provider.has_key}><summary>Usar um código em vez do login</summary>{access}</details>
+        : access}
       <ErrorNote message={error} />
       {models?.length === 0 && <p>Conectado, mas nenhum modelo está instalado.</p>}
       {models && models.length > 0 && (
@@ -184,5 +203,81 @@ function ClaudeSteps() {
       </li>
       <li>Volte aqui e clique em Verificar e conectar.</li>
     </ol>
+  );
+}
+
+function OpencodeAccount({ signedIn, onChanged, onSignedIn }: {
+  signedIn: boolean;
+  onChanged: () => Promise<void>;
+  onSignedIn: () => Promise<unknown>;
+}) {
+  const job = useJobs()["opencode-login"];
+  const [request, setRequest] = useState<{ url: string; code: string } | null>(null);
+  const [temporary, setTemporary] = useState(false);
+  const { busy, error, run } = useAction();
+  const waiting = job?.running === true;
+  const signIn = () =>
+    startJob("opencode-login", "Abrindo o navegador", async () => {
+      setRequest(null);
+      try {
+        setTemporary(!(await api.opencodeSignIn(setRequest)));
+      } finally {
+        setRequest(null);
+      }
+      await onChanged();
+      await onSignedIn();
+    });
+  if (signedIn) {
+    return (
+      <>
+        <div className="actions">
+          <span className="state ok">Conta conectada</span>
+          <button
+            className="button"
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                await api.opencodeSignOut();
+                await onChanged();
+              })
+            }
+          >
+            Sair da conta
+          </button>
+        </div>
+        {temporary && (
+          <p className="muted">
+            O cofre de senhas do sistema não está disponível. O login vale até você fechar o aplicativo. Para guardar, instale
+            e desbloqueie o GNOME Keyring ou o KWallet.
+          </p>
+        )}
+        <ErrorNote message={error} />
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="actions">
+        <button className="button primary" disabled={waiting} onClick={signIn}>Entrar com a conta do OpenCode</button>
+        {waiting && <button className="button" onClick={() => run(() => api.cancelProduction("opencode-login"))}>Cancelar</button>}
+      </div>
+      {waiting && (
+        <div role="status">
+          {request ? (
+            <>
+              <p>
+                No navegador, confira se o código é <strong>{request.code}</strong>, escolha a área de trabalho que tem a
+                assinatura Go e aprove.
+              </p>
+              <p className="muted">Se a página não abriu, copie este endereço:</p>
+              <p className="path">{request.url}</p>
+            </>
+          ) : (
+            <p className="muted">Abrindo o navegador…</p>
+          )}
+        </div>
+      )}
+      <ErrorNote message={error ?? job?.error ?? null} />
+    </>
   );
 }

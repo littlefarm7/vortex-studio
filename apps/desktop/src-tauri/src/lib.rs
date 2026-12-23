@@ -14,6 +14,8 @@ use tauri::Manager;
 use vortex_storage::Store;
 
 pub(crate) struct AppState {
+    /// Conta do OpenCode, usada pela assinatura Go.
+    opencode: std::sync::Arc<vortex_model_router::OpencodeAccount>,
     /// Se o banco não abrir, a janela ainda abre e mostra o motivo.
     store: Mutex<Result<Store, commands::CommandError>>,
     runs: agent::Runs,
@@ -48,6 +50,7 @@ pub fn run() {
                 .ok();
             app.manage(media);
             app.manage(AppState {
+                opencode: std::sync::Arc::new(models::opencode_account()),
                 store: Mutex::new(store),
                 runs: agent::Runs::default(),
                 jobs: video::Jobs::default(),
@@ -70,6 +73,8 @@ pub fn run() {
             commands::set_storage_root,
             commands::detect_tools,
             models::list_providers,
+            models::opencode_sign_in,
+            models::opencode_sign_out,
             models::save_provider_url,
             models::save_provider_key,
             models::remove_provider_key,

@@ -3,11 +3,13 @@
 //! O resto do Vortex só conhece os tipos deste módulo. A biblioteca usada por
 //! baixo (`opencode-ai`) não aparece em nenhuma assinatura pública.
 
+mod account;
 mod chat;
 mod claude_code;
 mod mcp;
 mod provider;
 
+pub use account::{LoginRequest, LoginStore, OpencodeAccount};
 pub use chat::{
     AssistantTurn, ChatMessage, ChatModel, Finish, StepOutput, StepRequest, TextSink, ToolCall,
     ToolResult, ToolSpec,

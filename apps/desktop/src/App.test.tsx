@@ -497,7 +497,7 @@ test("a assinatura do Claude conecta sem pedir chave", async () => {
   let ready = false;
   let chosen: unknown = null;
   const provider = (kind: string, name: string, needs_key: boolean, uses_program: boolean) => ({
-    kind, name, needs_key, uses_program, base_url: "", has_key: false, vault_error: null,
+    kind, name, needs_key, uses_program, base_url: "", has_key: false, signed_in: false, vault_error: null,
   });
   backend([channel()], {
     get_model: () => null,
@@ -524,4 +524,37 @@ test("a assinatura do Claude conecta sem pedir chave", async () => {
   await user.click(claude.getByRole("button", { name: "Verificar e conectar" }));
   await user.selectOptions(await claude.findByLabelText("Modelo do agente"), "opus");
   expect(chosen).toEqual({ provider: "claude-code", model: "opus" });
+});
+
+test("a conta do OpenCode entra pelo navegador e lista os modelos", async () => {
+  let signed_in = false;
+  let approve = (_: boolean) => {};
+  backend([channel()], {
+    get_model: () => null,
+    list_providers: () => [{
+      kind: "opencode-go", name: "OpenCode Go", needs_key: true, uses_program: false, base_url: "", has_key: false, signed_in, vault_error: null,
+    }],
+    opencode_sign_in: (args) => {
+      args.onRequest.onmessage({ url: "https://opencode.ai/console/device?user_code=ABCD", code: "ABCD-EFGH" });
+      return new Promise((resolve) => (approve = (kept) => {
+        signed_in = true;
+        resolve(kept);
+      }));
+    },
+    opencode_sign_out: () => void (signed_in = false),
+    list_models: () => ["glm-5.4"],
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Modelos de IA" }));
+  await user.click(await screen.findByRole("button", { name: "Entrar com a conta do OpenCode" }));
+  expect(await screen.findByText("ABCD-EFGH")).toBeInTheDocument();
+  expect(screen.getByText(/console\/device/)).toBeInTheDocument();
+  await act(async () => approve(false));
+  expect(await screen.findByText("Conta conectada")).toBeInTheDocument();
+  expect(screen.getByText(/vale até você fechar/)).toBeInTheDocument();
+  expect(await screen.findByLabelText("Modelo do agente")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Código da assinatura")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Sair da conta" }));
+  expect(await screen.findByRole("button", { name: "Entrar com a conta do OpenCode" })).toBeEnabled();
 });

@@ -1,4 +1,5 @@
 use crate::{
+    account::{Access, KeySource, OpencodeAccount},
     chat::{ChatModel, SdkModel},
     claude_code::{self, ClaudeCode},
     ModelError,
@@ -6,10 +7,13 @@ use crate::{
 use opencode_ai::providers::{anthropic::Anthropic, openai_compatible::OpenAiCompatible};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{sync::Once, time::Duration};
+use std::{
+    sync::{Arc, Once},
+    time::Duration,
+};
 
 /// O OpenCode Go pede que cada programa se identifique.
-const USER_AGENT: &str = concat!("vortex-studio/", env!("CARGO_PKG_VERSION"));
+pub(crate) const USER_AGENT: &str = concat!("vortex-studio/", env!("CARGO_PKG_VERSION"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -82,8 +86,10 @@ impl ProviderKind {
 #[derive(Clone)]
 pub struct Connection {
     kind: ProviderKind,
-    base_url: String,
+    pub(crate) base_url: String,
     api_key: Option<String>,
+    /// Login na conta, no lugar da chave.
+    account: Option<Arc<OpencodeAccount>>,
 }
 
 impl Connection {
@@ -107,7 +113,27 @@ impl Connection {
             kind,
             base_url,
             api_key: api_key.map(|k| k.trim().to_string()),
+            account: None,
         })
+    }
+
+    /// OpenCode Go com o login feito no navegador.
+    pub fn with_account(account: Arc<OpencodeAccount>) -> Self {
+        let kind = ProviderKind::OpencodeGo;
+        Self {
+            kind,
+            base_url: kind.default_url().into(),
+            api_key: None,
+            account: Some(account),
+        }
+    }
+
+    /// Acesso atual da conta, renovado se preciso. `None` se a conexão usa chave.
+    pub(crate) async fn access(&self) -> Result<Option<Access>, ModelError> {
+        match &self.account {
+            Some(account) => account.key().await.map(Some),
+            None => Ok(None),
+        }
     }
 
     pub fn kind(&self) -> ProviderKind {
@@ -191,20 +217,15 @@ impl Connection {
     }
 
     async fn get(&self, path: &str) -> Result<Value, ModelError> {
-        init_tls();
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(15))
-            // Um redirecionamento levaria a chave para outro endereço.
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|e| ModelError::new("internal", e.to_string()))?;
+        let access = self.access().await?;
+        let http = http()?;
         let mut request = http.get(format!("{}{path}", self.base_url));
         request = match self.kind {
             ProviderKind::Anthropic => request
                 .header("x-api-key", self.key())
                 .header("anthropic-version", "2023-06-01"),
             ProviderKind::OpencodeGo => request
-                .bearer_auth(self.key())
+                .bearer_auth(access.map_or_else(|| self.key(), |a| a.token))
                 .header("user-agent", USER_AGENT),
             _ => request,
         };
@@ -247,7 +268,7 @@ impl Connection {
         ModelError::new(
             "authentication",
             format!(
-                "{} recusou o acesso. Confira a chave de API em Modelos de IA.",
+                "{} recusou o acesso. Confira o acesso em Modelos de IA.",
                 self.kind.name()
             ),
         )
@@ -279,6 +300,16 @@ fn normalize_url(url: &str) -> Result<String, ModelError> {
     }
     let url = parsed.as_str().trim_end_matches('/');
     Ok(url.strip_suffix("/v1").unwrap_or(url).to_string())
+}
+
+pub(crate) fn http() -> Result<reqwest::Client, ModelError> {
+    init_tls();
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        // Um redirecionamento levaria a chave para outro endereço.
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| ModelError::new("internal", e.to_string()))
 }
 
 pub(crate) fn init_tls() {

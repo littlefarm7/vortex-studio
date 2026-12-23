@@ -65,6 +65,7 @@ export interface Provider {
   uses_program: boolean;
   base_url: string;
   has_key: boolean;
+  signed_in: boolean;
   vault_error: string | null;
 }
 
@@ -549,6 +550,12 @@ export const api = {
     invoke<string>("speak_sample", { voice, onStep: steps(onStep) }),
   speakScene: (channelId: string, projectId: string, plan: PlanDoc | null, scene: number, onStep: (s: Step) => void) =>
     invoke<string>("speak_scene", { channelId, projectId, plan, scene, onStep: steps(onStep) }),
+  opencodeSignIn: (onRequest: (r: { url: string; code: string }) => void) => {
+    const channel = new IpcChannel<{ url: string; code: string }>();
+    channel.onmessage = onRequest;
+    return invoke<boolean>("opencode_sign_in", { onRequest: channel });
+  },
+  opencodeSignOut: () => invoke<void>("opencode_sign_out"),
   narratorStatus: () => invoke<NarratorStatus>("narrator_status"),
   installNarrator: (component: NarratorComponent, onStep: (s: Step) => void) =>
     invoke<void>("install_narrator", { component, onStep: steps(onStep) }),

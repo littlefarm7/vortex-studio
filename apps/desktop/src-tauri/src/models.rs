@@ -6,8 +6,11 @@ use crate::{
     AppState,
 };
 use serde::{Deserialize, Serialize};
-use tauri::State;
-use vortex_model_router::{Connection, ModelError, ProviderKind};
+use tauri::{ipc::Channel, AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
+use vortex_model_router::{
+    Connection, LoginRequest, LoginStore, ModelError, OpencodeAccount, ProviderKind,
+};
 use vortex_storage::Store;
 
 const AGENT_MODEL: &str = "agent.model";
@@ -32,6 +35,8 @@ pub struct Provider {
     uses_program: bool,
     base_url: String,
     has_key: bool,
+    /// Conta conectada pelo navegador. Só no OpenCode Go.
+    signed_in: bool,
     /// Motivo de o cofre do sistema não estar acessível, se for o caso.
     vault_error: Option<String>,
 }
@@ -87,7 +92,32 @@ fn read_key(kind: ProviderKind) -> CmdResult<Option<String>> {
     }
 }
 
-pub(crate) fn connect(state: &AppState, kind: ProviderKind) -> CmdResult<Connection> {
+/// Login do OpenCode no cofre do sistema.
+struct Vault;
+
+const OPENCODE_LOGIN: &str = "opencode-go.login";
+
+impl LoginStore for Vault {
+    fn load(&self) -> Option<String> {
+        read_secret(OPENCODE_LOGIN).ok().flatten()
+    }
+
+    fn save(&self, value: Option<&str>) -> bool {
+        match value {
+            Some(value) => save_secret(OPENCODE_LOGIN, value).is_ok(),
+            None => remove_secret(OPENCODE_LOGIN).is_ok(),
+        }
+    }
+}
+
+pub(crate) fn opencode_account() -> OpencodeAccount {
+    OpencodeAccount::new(Box::new(Vault))
+}
+
+pub(crate) async fn connect(state: &AppState, kind: ProviderKind) -> CmdResult<Connection> {
+    if kind == ProviderKind::OpencodeGo && state.opencode.signed_in().await {
+        return Ok(Connection::with_account(state.opencode.clone()));
+    }
     let url = with_store(state, "connect", |s| Ok(s.setting(&url_setting(kind))?))?;
     let key = read_key(kind)?;
     Ok(Connection::new(kind, url.as_deref(), key)?)
@@ -119,8 +149,9 @@ pub(crate) fn chosen_model(store: &Store, role: Role) -> CmdResult<Option<AgentM
         .map_err(|e| internal(format!("A escolha de modelo salva é inválida: {e}")))
 }
 
-#[tauri::command(async)]
-pub fn list_providers(state: State<AppState>) -> CmdResult<Vec<Provider>> {
+#[tauri::command]
+pub async fn list_providers(state: State<'_, AppState>) -> CmdResult<Vec<Provider>> {
+    let signed_in = state.opencode.signed_in().await;
     ProviderKind::ALL
         .into_iter()
         .map(|kind| {
@@ -135,10 +166,38 @@ pub fn list_providers(state: State<AppState>) -> CmdResult<Vec<Provider>> {
                 uses_program: kind.uses_program(),
                 base_url: url.unwrap_or_else(|| kind.default_url().into()),
                 has_key: matches!(key, Ok(Some(_))),
+                signed_in: signed_in && kind == ProviderKind::OpencodeGo,
                 vault_error: key.err().map(|e| e.message),
             })
         })
         .collect()
+}
+
+/// Abre o navegador e espera a confirmação. Devolve `false` se o login não pôde ser
+/// guardado e vale só até o aplicativo fechar. `cancel_production` interrompe.
+#[tauri::command]
+pub async fn opencode_sign_in(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    on_request: Channel<LoginRequest>,
+) -> CmdResult<bool> {
+    let show = move |request: LoginRequest| {
+        // O endereço também aparece na tela, para o caso de o navegador não abrir.
+        if let Err(e) = app.opener().open_url(&request.url, None::<&str>) {
+            tracing::warn!("navegador não abriu: {e}");
+        }
+        let _ = on_request.send(request);
+    };
+    state
+        .jobs
+        .run("opencode-login", state.opencode.sign_in(show))
+        .await
+}
+
+#[tauri::command]
+pub async fn opencode_sign_out(state: State<'_, AppState>) -> CmdResult<()> {
+    state.opencode.sign_out().await;
+    Ok(())
 }
 
 /// Endereço vazio volta ao padrão.
@@ -169,7 +228,7 @@ pub fn remove_provider_key(kind: ProviderKind) -> CmdResult<()> {
 /// Consulta o provedor agora. É o teste de conexão da interface.
 #[tauri::command]
 pub async fn list_models(state: State<'_, AppState>, kind: ProviderKind) -> CmdResult<Vec<String>> {
-    let connection = connect(&state, kind)?;
+    let connection = connect(&state, kind).await?;
     connection.list_models().await.map_err(|e| {
         tracing::warn!(provider = kind.id(), code = e.code, "{}", e.message);
         e.into()

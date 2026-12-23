@@ -26,7 +26,7 @@ O que falta para considerar a versão 0.1 aprovada:
 
 ## Pendências da fase 2
 
-- **Provedores não testados com conta real:** Claude pela assinatura, Claude pela API e OpenCode Go. O Claude Code real foi testado com um servidor falso; o OpenCode Go, só com a lista de modelos e a recusa de um código errado. O llama.cpp foi testado só por dentro do Ollama.
+- **Provedores não testados com conta real:** Claude pela assinatura, Claude pela API e OpenCode Go. O Claude Code real foi testado com um servidor falso; no OpenCode Go, o pedido de login foi aceito pelo servidor real, mas a confirmação e o uso do plano só foram testados com um servidor falso. O llama.cpp foi testado só por dentro do Ollama.
 - **macOS:** cofre de senhas, encerramento de processos e caminhos não foram testados.
 - **Isolamento de processos:** um programa autorizado tem acesso ao computador todo. Veja o ADR 0002.
 - **Resumo de conversa longa:** hoje as mensagens mais antigas deixam de ser enviadas, com aviso. Elas continuam gravadas.

@@ -112,11 +112,14 @@ pub async fn send_message(
     let vision = with_store(&state, "send_message", |s| {
         models::chosen_model(s, models::Role::Vision)
     })?;
-    let vision = vision
-        .map(|c| Ok::<_, CommandError>(models::connect(&state, c.provider)?.open(&c.model)?))
-        .transpose()?;
+    let vision = match vision {
+        Some(c) => Some(models::connect(&state, c.provider).await?.open(&c.model)?),
+        None => None,
+    };
     let run = state.runs.begin(&channel_id)?;
-    let model = models::connect(&state, choice.provider)?.open(&choice.model)?;
+    let model = models::connect(&state, choice.provider)
+        .await?
+        .open(&choice.model)?;
     let agent = Agent::new(
         // Conexão própria: uma resposta longa não bloqueia o resto do aplicativo.
         Store::open(&database_path(&app)?)?,

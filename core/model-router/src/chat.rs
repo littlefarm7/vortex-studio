@@ -139,6 +139,19 @@ impl SdkModel {
         })
     }
 
+    /// O Go exige a conversa em todo pedido. Com login, o acesso muda durante o uso.
+    async fn go(&self, call: Request, conversation: &str) -> Result<Request, ModelError> {
+        let mut http =
+            HttpOptions::default().header("x-opencode-session", format!("ses_{conversation}"));
+        let Some(access) = self.connection.access().await? else {
+            return Ok(call.http(http));
+        };
+        if let Some(workspace) = access.workspace {
+            http = http.header("x-org-id", workspace);
+        }
+        Ok(call.http(http).api_key(access.token))
+    }
+
     fn explain(&self, e: AiError) -> ModelError {
         let name = self.connection.kind().name();
         match e.reason() {
@@ -184,7 +197,7 @@ impl ChatModel for SdkModel {
                 .map(|t| ToolDefinition::new(t.name, t.description, t.schema.clone())),
         );
         if self.connection.kind() == ProviderKind::OpencodeGo {
-            call = call.http(session(request.conversation));
+            call = self.go(call, request.conversation).await?;
         }
         if self.connection.kind() == ProviderKind::Anthropic {
             // O limite inclui o raciocínio; o padrão da biblioteca é baixo para um agente.
@@ -247,7 +260,7 @@ impl ChatModel for SdkModel {
         parts.push(UserContentPart::Text(TextPart::new(prompt)));
         let mut call = Request::prompt_parts(self.model.clone(), parts);
         if self.connection.kind() == ProviderKind::OpencodeGo {
-            call = call.http(session(&uuid::Uuid::new_v4().to_string()));
+            call = self.go(call, &uuid::Uuid::new_v4().to_string()).await?;
         }
         if self.connection.kind() == ProviderKind::Anthropic {
             call = call.max_tokens(16_000);
@@ -259,11 +272,6 @@ impl ChatModel for SdkModel {
             .map_err(|e| self.explain(e))?;
         Ok(response.message.text())
     }
-}
-
-/// Exigido pelo OpenCode Go em todo pedido.
-fn session(id: &str) -> HttpOptions {
-    HttpOptions::default().header("x-opencode-session", format!("ses_{id}"))
 }
 
 fn to_sdk(message: &ChatMessage) -> Message {
