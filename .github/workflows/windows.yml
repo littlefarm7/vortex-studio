@@ -62,7 +62,7 @@ jobs:
           sleep 15
           if kill -0 $app 2>/dev/null; then echo "::notice::O aplicativo abriu e continua aberto."; taskkill //F //IM vortex-studio.exe //T > /dev/null
           else echo "::error::O aplicativo fechou sozinho: $(tail -c 1500 abrir.txt | tr '\r\n' '  ')"; fi
-          ls -R "$APPDATA/studio.vortex.desktop" | head -20
+          rm -rf "$APPDATA/studio.vortex.desktop" "$LOCALAPPDATA/studio.vortex.desktop"
           ../../.github/scripts/run.sh node e2e/run.mjs
 
   instalador:

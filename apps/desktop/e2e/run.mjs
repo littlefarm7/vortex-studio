@@ -16,10 +16,14 @@ const shots = process.env.E2E_SCREENSHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 
 const home = mkdtempSync(join(tmpdir(), "vortex-e2e-"));
-// No Windows, as pastas do perfil precisam existir antes de o aplicativo abrir.
-const [roaming, local] = ["Roaming", "Local"].map((d) => join(home, "AppData", d));
-for (const dir of [roaming, local, join(local, "Temp"), join(home, "Documents")]) mkdirSync(dir, { recursive: true });
-const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: local };
+// O WebView do Windows não abre com o perfil trocado. Lá, o teste usa o perfil real e
+// por isso só roda em uma máquina descartável.
+const windows = process.platform === "win32";
+if (windows && !process.env.CI) {
+  console.error("No Windows, este teste usaria os seus canais. Ele só roda na integração contínua.");
+  process.exit(1);
+}
+const env = windows ? { ...process.env } : { ...process.env, HOME: home, USERPROFILE: home, APPDATA: join(home, "AppData") };
 for (const k of Object.keys(env)) if (k.startsWith("XDG_") && k !== "XDG_RUNTIME_DIR") delete env[k];
 const startDriver = () => {
 const driver = spawn("tauri-driver", [], { env, stdio: "ignore" });
@@ -189,7 +193,7 @@ try {
   const [ch] = (await invoke("list_channels")).ok;
   const dir = ch.dir_path;
   // O Windows informa a pasta Documentos do usuário real, não a da variável de ambiente.
-  assert.ok((process.platform === "win32" || dir.startsWith(home)) && dir.endsWith("Geopolitica-Oculta"), dir);
+  assert.ok((windows || dir.startsWith(home)) && dir.endsWith("Geopolitica-Oculta"), dir);
   assert.equal(JSON.parse(readFileSync(join(dir, "Identity/identity.json"), "utf8")).niche, "Geopolítica e documentários");
   assert.deepEqual(ch.platforms, ["YouTube", "TikTok"]);
   console.log("ok: canal criado no banco e no disco");
