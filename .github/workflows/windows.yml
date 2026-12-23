@@ -53,7 +53,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/driver" && cd "$RUNNER_TEMP/driver"
           curl -fsSL -o driver.zip "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" \
             || { echo "::error::Sem controlador para o WebView $version"; exit 1; }
-          unzip -q -o driver.zip
+          /c/Windows/System32/tar.exe -xf driver.zip
           cygpath -w "$PWD" >> "$GITHUB_PATH"
           echo "::notice::WebView $version, $(./msedgedriver.exe --version)"
       - name: Aplicativo real, do início ao fim
