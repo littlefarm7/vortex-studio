@@ -29,7 +29,7 @@ button, input, textarea { font: inherit; color: inherit; }
 main { overflow: auto; position: relative; }
 .workspace { display: grid; grid-template: minmax(0, 1fr) / 222px minmax(0, 1fr); height: 100%; }
 .workspace.with-assistant { grid-template-columns: 222px minmax(0, 1fr) 350px; }
-.workspace-main { overflow: auto; container-type: inline-size; }
+.workspace-main { scroll-padding-top: 64px; overflow: auto; container-type: inline-size; }
 .areas { overflow-y: auto; padding: 28px 12px; border-right: 1px solid var(--line); }
 .areas-title { padding: 0 10px; font-weight: 600; overflow-wrap: anywhere; }
 .areas-group { padding: 20px 10px 4px; font-size: 13px; color: var(--gray); }
@@ -133,7 +133,8 @@ input::placeholder, textarea::placeholder { color: #8b8b91; }
 .provider .state { padding-bottom: 10px; }
 
 /* Skills */
-.toast { position: sticky; top: 12px; z-index: 1; padding: 8px 14px; background: var(--graphite-high); border-left: 3px solid var(--green); }
+/* Nunca impede o clique no que estiver embaixo. */
+.toast { pointer-events: none; position: sticky; top: 12px; z-index: 1; padding: 8px 14px; background: var(--graphite-high); border-left: 3px solid var(--green); }
 .skill-text, .page details pre {
   margin: 0; padding: 12px 14px; max-height: 420px; overflow: auto; justify-self: stretch;
   background: var(--graphite); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
