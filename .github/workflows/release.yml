@@ -1,5 +1,5 @@
 # Gera os pacotes dos três sistemas, abre cada um e publica em Releases.
-# Publica pelo botão "Run workflow" ou por uma etiqueta v0.0.0. Uma mudança neste
+# Publica pela aba Releases, criando a etiqueta v0.0.0, ou pelo botão "Run workflow". Uma mudança neste
 # arquivo só testa os pacotes.
 name: Lançamento
 
@@ -89,7 +89,13 @@ jobs:
         run: |
           version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
           cd pronto && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt && cd ..
-          # Cria a etiqueta se ela não existir. Uma versão já publicada não é trocada.
-          gh release create "v$version" pronto/* --target "$GITHUB_SHA" \
-            --title "Vortex Studio $version" --notes-file "docs/releases/$version.md"
+          notes="docs/releases/$version.md"
+          # A release pode já existir, criada na aba Releases: aí só recebe texto e arquivos.
+          if gh release view "v$version" > /dev/null 2>&1; then
+            gh release edit "v$version" --title "Vortex Studio $version" --notes-file "$notes"
+            gh release upload "v$version" pronto/* --clobber
+          else
+            gh release create "v$version" pronto/* --target "$GITHUB_SHA" \
+              --title "Vortex Studio $version" --notes-file "$notes"
+          fi
           echo "::notice title=Publicado::v$version"
