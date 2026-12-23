@@ -100,3 +100,9 @@ SQLite em modo WAL. As migrações ficam em `storage/src/db.rs`; `user_version` 
 | O GDELT e a Wikipédia podem mudar regras ou limites | Cada serviço fica isolado em uma função; o app respeita 5 s entre pedidos ao GDELT |
 | Remotion exige licença paga para algumas empresas | O usuário confirma a licença antes de instalar; o motor fica isolado em `production/remotion` |
 | No macOS, apps abertos pelo Finder podem não enxergar programas do terminal | Pendente: permitir informar o caminho do programa |
+
+## Lançamento
+
+1. Mude a versão em `Cargo.toml`, `apps/desktop/package.json` e `tauri.conf.json`.
+2. Escreva `docs/releases/<versão>.md`.
+3. Crie a etiqueta `v<versão>`. O GitHub compila nos três sistemas, instala e abre cada pacote e só publica se todos passarem.

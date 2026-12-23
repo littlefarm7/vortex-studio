@@ -16,7 +16,7 @@ As 15 etapas estão implementadas e passam no teste ponta a ponta, no Linux, com
 O que falta para considerar a versão 0.1 aprovada:
 
 1. Fazer o percurso completo com um modelo de IA real e avaliar roteiro, Blueprint e visual.
-2. Testar no macOS. No Windows, o aplicativo, a renderização, as vozes e o instalador são testados a cada mudança, em máquinas do GitHub.
+2. Testar a renderização e as vozes no macOS. Nele, o pacote abre e os testes internos passam. No Windows, o aplicativo, a renderização, as vozes e o instalador são testados a cada mudança, em máquinas do GitHub.
 3. Conferir no computador do usuário os serviços que a rede de desenvolvimento bloqueia: GDELT, download com yt-dlp e o navegador do Remotion.
 
 ## Pendências da fase 1

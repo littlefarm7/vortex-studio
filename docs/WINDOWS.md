@@ -4,11 +4,9 @@ Requer Windows 10 ou 11, de 64 bits.
 
 ## 1. Baixe o instalador
 
-1. Entre no GitHub com a sua conta.
-2. Abra [Actions, Windows](https://github.com/littlefarm7/vortex-studio/actions/workflows/windows.yml?query=is%3Asuccess).
-3. Clique na execução mais recente com o sinal verde.
-4. No fim da página, em **Artifacts**, baixe `vortex-studio-windows`.
-5. Extraia o arquivo e abra o instalador.
+1. Abra [Releases](https://github.com/littlefarm7/vortex-studio/releases/latest).
+2. Baixe o arquivo que termina em `windows_x64.exe`.
+3. Abra o instalador.
 
 O instalador ainda não tem assinatura digital, e o Windows pode mostrar um aviso. Continue só se o arquivo veio do endereço acima: clique em **Mais informações** e em **Executar assim mesmo**.
 
