@@ -29,7 +29,7 @@ Depois, feche e abra o Vortex Studio. Ele só encontra programas novos ao inicia
 ## 3. Prepare o aplicativo
 
 1. Em **Ferramentas**, confira se FFmpeg e Node.js aparecem como instalados.
-2. Em **Modelos de IA**, escolha o provedor e o modelo.
+2. Em **Modelos de IA**, conecte a sua assinatura do Claude ou do OpenCode Go, ou outro provedor, e escolha o modelo.
 3. Em **Configurações**, instale um narrador e ouça a amostra.
 4. Em **Produção**, instale o motor de vídeo.
 

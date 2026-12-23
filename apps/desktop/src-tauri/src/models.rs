@@ -28,6 +28,8 @@ pub struct Provider {
     kind: ProviderKind,
     name: &'static str,
     needs_key: bool,
+    /// Usa um programa que cuida do próprio login: não há endereço nem chave.
+    uses_program: bool,
     base_url: String,
     has_key: bool,
     /// Motivo de o cofre do sistema não estar acessível, se for o caso.
@@ -130,6 +132,7 @@ pub fn list_providers(state: State<AppState>) -> CmdResult<Vec<Provider>> {
                 kind,
                 name: kind.name(),
                 needs_key: kind.needs_key(),
+                uses_program: kind.uses_program(),
                 base_url: url.unwrap_or_else(|| kind.default_url().into()),
                 has_key: matches!(key, Ok(Some(_))),
                 vault_error: key.err().map(|e| e.message),
@@ -141,7 +144,7 @@ pub fn list_providers(state: State<AppState>) -> CmdResult<Vec<Provider>> {
 /// Endereço vazio volta ao padrão.
 #[tauri::command(async)]
 pub fn save_provider_url(state: State<AppState>, kind: ProviderKind, url: String) -> CmdResult<()> {
-    if kind.needs_key() {
+    if kind.needs_key() || kind.uses_program() {
         return Err(internal("O endereço deste provedor é fixo."));
     }
     let url = url.trim();

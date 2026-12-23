@@ -16,7 +16,8 @@ O que falta está em [docs/ROADMAP.md](docs/ROADMAP.md).
 - Pasta própria para cada canal, no diretório principal ou em outro disco.
 - Detecção de pasta movida, sem permissão ou trocada, com opção de localizar de novo.
 - Criar vídeos (16:9 ou 9:16), cada um com sua pasta.
-- Escolher o modelo de IA: Ollama, llama.cpp, Claude ou OpenCode Go.
+- Usar a sua assinatura do Claude, pelo Claude Code, ou do OpenCode Go, sem API paga por uso.
+- Ou escolher outro modelo de IA: Ollama, llama.cpp ou a API do Claude.
 - Conversar com o agente dentro do canal. Ele conhece a identidade do canal, lê e grava arquivos, executa programas, cria vídeos e guarda memórias.
 - Autorizar ou negar cada programa e cada troca de arquivo. A versão anterior do arquivo é guardada.
 - Criar, importar, testar e versionar Skills, globais ou de um canal, e voltar a versões anteriores.
@@ -77,6 +78,7 @@ Modelos muito pequenos funcionam, mas erram nomes e instruções com frequência
 |---|---|---|
 | Banco, pastas e ferramentas | `cargo test --workspace` | raiz (rode `npm run build` em `apps/desktop` antes) |
 | Análise de vídeo | `cargo test -p vortex-video-analysis` (exige FFmpeg) | raiz |
+| Assinatura do Claude | `cargo test -p vortex-model-router real_claude -- --ignored` (exige o Claude Code; não usa nenhuma conta) | raiz |
 | Renderização real | `cargo test -p vortex-production --test production -- --ignored` (instala o motor; exige Node.js e uma voz do sistema) | raiz |
 | Vozes naturais | `cargo test -p vortex-production --test narrator -- --ignored` (baixa alguns GB) | raiz |
 | Motor de vídeo | `npm install && npm run typecheck` | `production/remotion` |
@@ -107,3 +109,4 @@ O aplicativo não distribui o Remotion: ele é baixado pelo usuário. O uso é g
 - [Decisão: permissões do agente](docs/adr/0002-permissoes.md)
 - [Decisão: vídeo por camadas, com Remotion](docs/adr/0003-producao.md)
 - [Decisão: narração natural](docs/adr/0004-narracao.md)
+- [Decisão: uso das assinaturas](docs/adr/0005-assinaturas.md)

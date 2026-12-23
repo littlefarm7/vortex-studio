@@ -11,6 +11,7 @@ use sdk::{
             AssistantContentPart, AssistantMessage, MediaPart, Message, TextPart, ToolCallPart,
             ToolResultPart, UserContentPart,
         },
+        options::HttpOptions,
         tools::{ToolDefinition, ToolResultValue},
     },
     AiError, AiErrorReason, Client, Request, StreamEvent,
@@ -76,6 +77,8 @@ pub struct ToolSpec {
 }
 
 pub struct StepRequest<'a> {
+    /// Identifica a conversa, para o provedor reaproveitar o que já leu.
+    pub conversation: &'a str,
     pub system: &'a str,
     pub messages: &'a [ChatMessage],
     pub tools: &'a [ToolSpec],
@@ -180,6 +183,9 @@ impl ChatModel for SdkModel {
                 .iter()
                 .map(|t| ToolDefinition::new(t.name, t.description, t.schema.clone())),
         );
+        if self.connection.kind() == ProviderKind::OpencodeGo {
+            call = call.http(session(request.conversation));
+        }
         if self.connection.kind() == ProviderKind::Anthropic {
             // O limite inclui o raciocínio; o padrão da biblioteca é baixo para um agente.
             call = call.max_tokens(64_000);
@@ -240,6 +246,9 @@ impl ChatModel for SdkModel {
             .collect();
         parts.push(UserContentPart::Text(TextPart::new(prompt)));
         let mut call = Request::prompt_parts(self.model.clone(), parts);
+        if self.connection.kind() == ProviderKind::OpencodeGo {
+            call = call.http(session(&uuid::Uuid::new_v4().to_string()));
+        }
         if self.connection.kind() == ProviderKind::Anthropic {
             call = call.max_tokens(16_000);
         }
@@ -250,6 +259,11 @@ impl ChatModel for SdkModel {
             .map_err(|e| self.explain(e))?;
         Ok(response.message.text())
     }
+}
+
+/// Exigido pelo OpenCode Go em todo pedido.
+fn session(id: &str) -> HttpOptions {
+    HttpOptions::default().header("x-opencode-session", format!("ses_{id}"))
 }
 
 fn to_sdk(message: &ChatMessage) -> Message {

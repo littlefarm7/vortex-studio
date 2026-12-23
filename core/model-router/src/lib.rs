@@ -4,6 +4,8 @@
 //! baixo (`opencode-ai`) não aparece em nenhuma assinatura pública.
 
 mod chat;
+mod claude_code;
+mod mcp;
 mod provider;
 
 pub use chat::{

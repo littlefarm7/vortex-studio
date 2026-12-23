@@ -492,3 +492,36 @@ test("instalar um narrador, escolher a voz do canal e refazer a fala de uma cena
   expect(spoken.plan.scenes[0].narration_take).toBe(1);
   expect(screen.getByRole("button", { name: "Salvar plano" })).toBeEnabled();
 });
+
+test("a assinatura do Claude conecta sem pedir chave", async () => {
+  let ready = false;
+  let chosen: unknown = null;
+  const provider = (kind: string, name: string, needs_key: boolean, uses_program: boolean) => ({
+    kind, name, needs_key, uses_program, base_url: "", has_key: false, vault_error: null,
+  });
+  backend([channel()], {
+    get_model: () => null,
+    set_model: (args) => void (chosen = args.choice),
+    list_providers: () => [
+      provider("claude-code", "Claude pela assinatura", false, true),
+      provider("opencode-go", "OpenCode Go", true, false),
+    ],
+    list_models: () => {
+      if (!ready) throw { code: "authentication", message: "O Claude Code está sem login." };
+      return ["opus", "sonnet"];
+    },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Modelos de IA" }));
+  const claude = within(await screen.findByRole("region", { name: "Claude pela assinatura" }));
+  expect(claude.queryByRole("textbox")).not.toBeInTheDocument();
+  expect(claude.queryByLabelText("Chave de API")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Código da assinatura")).toBeInTheDocument();
+  await user.click(claude.getByRole("button", { name: "Verificar e conectar" }));
+  expect(await claude.findByText("O Claude Code está sem login.")).toBeInTheDocument();
+  ready = true;
+  await user.click(claude.getByRole("button", { name: "Verificar e conectar" }));
+  await user.selectOptions(await claude.findByLabelText("Modelo do agente"), "opus");
+  expect(chosen).toEqual({ provider: "claude-code", model: "opus" });
+});

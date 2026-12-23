@@ -5,8 +5,9 @@ import { ErrorNote, Page, useAction } from "../ui";
 const ABOUT: Record<Provider["kind"], string> = {
   ollama: "Roda neste computador, sem custo por uso. O agente precisa de um modelo com suporte a ferramentas e de contexto de 16.384 tokens ou mais (variável OLLAMA_CONTEXT_LENGTH).",
   "llama.cpp": "Roda neste computador, pelo llama-server. Abra o servidor com --jinja para permitir ferramentas.",
-  anthropic: "Roda na nuvem, com cobrança por uso. Use uma chave de API do Claude Console; a assinatura do Claude não vale aqui.",
-  "opencode-go": "Roda na nuvem, pela assinatura OpenCode Go. Use a chave de API da sua conta OpenCode. Integração ainda não testada com uma conta real.",
+  anthropic: "Roda na nuvem, com cobrança por uso. Exige uma chave de API do Claude Console. Se você tem assinatura, use a opção Claude pela assinatura.",
+  "opencode-go": "Roda na nuvem, com a sua assinatura OpenCode Go, sem cobrança por uso. No Console do OpenCode, abra API keys, crie um código e cole aqui uma vez. Ainda não testado com uma conta real.",
+  "claude-code": "Usa a sua assinatura do Claude pelo Claude Code instalado neste computador, sem chave de API. O uso conta nos limites do seu plano. O Vortex não vê a sua senha.",
 };
 
 export function ModelsView() {
@@ -73,6 +74,7 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
   const connect = () =>
     run(async () => {
       setModels(null);
+      if (provider.uses_program) return setModels(await api.listModels(kind));
       if (!provider.needs_key) await api.saveProviderUrl(kind, url);
       else if (key.trim()) {
         await api.saveProviderKey(kind, key);
@@ -86,6 +88,7 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
     <section aria-label={name}>
       <h2>{name}</h2>
       <p className="muted">{ABOUT[kind]}</p>
+      {provider.uses_program && <ClaudeSteps />}
       <form
         className="provider"
         onSubmit={(e) => {
@@ -93,9 +96,9 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
           void connect();
         }}
       >
-        {provider.needs_key ? (
+        {provider.uses_program ? null : provider.needs_key ? (
           <label className="field">
-            Chave de API
+            {kind === "opencode-go" ? "Código da assinatura" : "Chave de API"}
             <input
               type="password"
               autoComplete="off"
@@ -110,7 +113,7 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
             <input value={url} onChange={(e) => setUrl(e.target.value)} />
           </label>
         )}
-        <button className="button" disabled={busy || !canConnect}>{busy ? "Conectando…" : "Conectar"}</button>
+        <button className="button" disabled={busy || !canConnect}>{busy ? "Conectando…" : provider.uses_program ? "Verificar e conectar" : "Conectar"}</button>
         {provider.has_key && (
           <button
             type="button"
@@ -164,5 +167,22 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
         </div>
       )}
     </section>
+  );
+}
+
+function ClaudeSteps() {
+  const windows = navigator.userAgent.includes("Windows");
+  return (
+    <ol className="steps">
+      <li>
+        Instale o Claude Code. {windows ? "No PowerShell" : "No terminal"}, execute:
+        <pre tabIndex={0}>{windows ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash"}</pre>
+      </li>
+      <li>
+        Entre com a conta da sua assinatura:
+        <pre tabIndex={0}>claude auth login</pre>
+      </li>
+      <li>Volte aqui e clique em Verificar e conectar.</li>
+    </ol>
   );
 }

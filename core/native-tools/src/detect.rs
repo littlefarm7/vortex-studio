@@ -3,6 +3,7 @@
 use serde::Serialize;
 use std::{
     io::Read,
+    path::PathBuf,
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -50,6 +51,11 @@ const PROGRAMS: &[Program] = &[
         version_arg: "",
     },
     Program {
+        id: "claude",
+        commands: &["claude"],
+        version_arg: "--version",
+    },
+    Program {
         id: "ollama",
         commands: &["ollama"],
         version_arg: "--version",
@@ -94,22 +100,34 @@ pub fn first_working(commands: &[&'static str]) -> Option<&'static str> {
 
 /// Procura o programa no PATH, sem executá-lo.
 pub fn is_installed(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| find_in(program, std::env::split_paths(&path)).is_some())
+}
+
+/// Caminho do programa, no PATH ou na pasta pessoal de programas, que o Windows
+/// nem sempre coloca no PATH.
+pub fn find_program(program: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+    let own = home.map(|h| PathBuf::from(h).join(".local").join("bin"));
+    find_in(program, std::env::split_paths(&path).chain(own))
+}
+
+fn find_in(program: &str, dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
     if program.is_empty() || program.contains(['/', '\\']) {
-        return false;
+        return None;
     }
-    let Some(path) = std::env::var_os("PATH") else {
-        return false;
-    };
     let extensions: &[&str] = if cfg!(windows) {
-        &[".exe", ".cmd", ".bat", ""]
+        &[".exe", ".cmd", ".bat"]
     } else {
         &[""]
     };
-    std::env::split_paths(&path).any(|dir| {
+    dirs.flat_map(|dir| {
         extensions
             .iter()
-            .any(|e| dir.join(format!("{program}{e}")).is_file())
+            .map(move |e| dir.join(format!("{program}{e}")))
     })
+    .find(|file| file.is_file())
 }
 
 fn version_of(command: &str, arg: &str) -> Option<String> {

@@ -324,7 +324,7 @@ async fn endless_tool_loop_stops() {
         true,
     )
     .await;
-    assert_eq!(f.seen.lock().unwrap().len(), 30);
+    assert_eq!(f.seen.lock().unwrap().len(), 50);
 }
 
 #[tokio::test]

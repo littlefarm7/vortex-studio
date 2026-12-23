@@ -1,13 +1,15 @@
 use crate::{
     chat::{ChatModel, SdkModel},
+    claude_code::{self, ClaudeCode},
     ModelError,
 };
-use opencode_ai::providers::{
-    anthropic::Anthropic, openai_compatible::OpenAiCompatible, opencode::OpenCode,
-};
+use opencode_ai::providers::{anthropic::Anthropic, openai_compatible::OpenAiCompatible};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{sync::Once, time::Duration};
+
+/// O OpenCode Go pede que cada programa se identifique.
+const USER_AGENT: &str = concat!("vortex-studio/", env!("CARGO_PKG_VERSION"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -15,22 +17,28 @@ pub enum ProviderKind {
     Ollama,
     #[serde(rename = "llama.cpp")]
     LlamaCpp,
-    Anthropic,
+    /// Assinatura do Claude, pelo Claude Code do usuário.
+    ClaudeCode,
+    /// Assinatura OpenCode Go.
     OpencodeGo,
+    /// API da Anthropic, paga por uso.
+    Anthropic,
 }
 
 impl ProviderKind {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
+        Self::ClaudeCode,
+        Self::OpencodeGo,
         Self::Ollama,
         Self::LlamaCpp,
         Self::Anthropic,
-        Self::OpencodeGo,
     ];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Ollama => "ollama",
             Self::LlamaCpp => "llama.cpp",
+            Self::ClaudeCode => "claude-code",
             Self::Anthropic => "anthropic",
             Self::OpencodeGo => "opencode-go",
         }
@@ -40,7 +48,8 @@ impl ProviderKind {
         match self {
             Self::Ollama => "Ollama",
             Self::LlamaCpp => "llama.cpp",
-            Self::Anthropic => "Claude",
+            Self::ClaudeCode => "Claude pela assinatura",
+            Self::Anthropic => "Claude pela API",
             Self::OpencodeGo => "OpenCode Go",
         }
     }
@@ -51,12 +60,19 @@ impl ProviderKind {
         matches!(self, Self::Anthropic | Self::OpencodeGo)
     }
 
+    /// Usa um programa do usuário, que cuida do próprio login.
+    pub fn uses_program(self) -> bool {
+        self == Self::ClaudeCode
+    }
+
     pub fn default_url(self) -> &'static str {
         match self {
             Self::Ollama => "http://127.0.0.1:11434",
             Self::LlamaCpp => "http://127.0.0.1:8080",
             Self::Anthropic => "https://api.anthropic.com",
-            Self::OpencodeGo => "https://opencode.ai/inference/openai",
+            // Só este endereço usa a assinatura. O /inference/openai cobra por uso.
+            Self::OpencodeGo => "https://opencode.ai/inference/go",
+            Self::ClaudeCode => "",
         }
     }
 }
@@ -100,10 +116,13 @@ impl Connection {
 
     /// Modelos disponíveis agora. Também serve como teste de conexão.
     pub async fn list_models(&self) -> Result<Vec<String>, ModelError> {
+        if self.kind == ProviderKind::ClaudeCode {
+            return claude_code::list_models().await;
+        }
         let (path, list, field) = match self.kind {
             ProviderKind::Ollama => ("/api/tags", "models", "name"),
             ProviderKind::Anthropic => ("/v1/models?limit=1000", "data", "id"),
-            ProviderKind::LlamaCpp | ProviderKind::OpencodeGo => ("/v1/models", "data", "id"),
+            _ => ("/v1/models", "data", "id"),
         };
         let body = self.get(path).await?;
         let items = body.get(list).and_then(Value::as_array).ok_or_else(|| {
@@ -117,6 +136,7 @@ impl Connection {
         })?;
         let mut models: Vec<String> = items
             .iter()
+            .filter(|m| self.kind != ProviderKind::OpencodeGo || served_by_go(m))
             .filter_map(|m| m.get(field)?.as_str().map(String::from))
             .collect();
         models.sort();
@@ -131,7 +151,14 @@ impl Connection {
                     .model(model)
             }
             ProviderKind::Anthropic => Anthropic::from_env().api_key(self.key()).model(model),
-            ProviderKind::OpencodeGo => OpenCode::from_env().api_key(self.key()).model(model),
+            ProviderKind::OpencodeGo => {
+                let url = format!("{}/openai/v1", self.base_url);
+                OpenAiCompatible::with_id(self.kind.id(), url)
+                    .api_key(self.key())
+                    .header("user-agent", USER_AGENT)
+                    .model(model)
+            }
+            ProviderKind::ClaudeCode => return Ok(Box::new(ClaudeCode::new(model))),
         };
         Ok(Box::new(SdkModel::new(self.clone(), model)?))
     }
@@ -154,7 +181,7 @@ impl Connection {
                 .await
                 .ok()
                 .and_then(|b| b.pointer("/default_generation_settings/n_ctx")?.as_u64()),
-            ProviderKind::Anthropic | ProviderKind::OpencodeGo => return 120_000,
+            _ => return 120_000,
         };
         reported.filter(|n| *n > 0).unwrap_or(LOCAL_DEFAULT) as usize
     }
@@ -176,7 +203,9 @@ impl Connection {
             ProviderKind::Anthropic => request
                 .header("x-api-key", self.key())
                 .header("anthropic-version", "2023-06-01"),
-            ProviderKind::OpencodeGo => request.bearer_auth(self.key()),
+            ProviderKind::OpencodeGo => request
+                .bearer_auth(self.key())
+                .header("user-agent", USER_AGENT),
             _ => request,
         };
         let response = request.send().await.map_err(|_| self.unreachable())?;
@@ -223,6 +252,13 @@ impl Connection {
             ),
         )
     }
+}
+
+/// O Go também lista modelos de decisão e de busca, que não conversam, e os
+/// gratuitos, que só funcionam dentro do OpenCode.
+fn served_by_go(model: &Value) -> bool {
+    let id = model["id"].as_str().unwrap_or_default();
+    model["type"].as_str().is_none_or(|t| t == "chat") && !id.ends_with("-free")
 }
 
 /// Aceita `http(s)://host[:porta]`, com ou sem `/v1` no fim.
@@ -272,6 +308,14 @@ mod tests {
     }
 
     #[test]
+    fn go_lists_only_models_that_can_chat() {
+        let served = |id, kind| served_by_go(&serde_json::json!({ "id": id, "type": kind }));
+        assert!(served("glm-5.4", "chat"));
+        assert!(!served("jev-1.16", "decision"));
+        assert!(!served("subq-savant-1.4-free", "chat"));
+    }
+
+    #[test]
     fn keys_only_go_to_the_official_address() {
         let c = Connection::new(
             ProviderKind::Anthropic,
@@ -282,5 +326,54 @@ mod tests {
         assert_eq!(c.base_url, "https://api.anthropic.com");
         let missing = Connection::new(ProviderKind::OpencodeGo, None, Some(" ".into()));
         assert_eq!(missing.err().unwrap().code, "missing_key");
+        let go = Connection::new(ProviderKind::OpencodeGo, None, Some("k".into())).unwrap();
+        assert!(go.base_url.ends_with("/inference/go"), "cobraria por uso");
+    }
+
+    #[tokio::test]
+    async fn go_uses_the_subscription_address_and_identifies_itself() {
+        use crate::{ChatMessage, StepRequest};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut data = vec![0; 65536];
+            let n = socket.read(&mut data).await.unwrap();
+            let chunk = r#"{"id":"x","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"content":"oi"},"finish_reason":"stop"}]}"#;
+            let body = format!("data: {chunk}\n\ndata: [DONE]\n\n");
+            let head =
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+            socket
+                .write_all(format!("{head}{body}").as_bytes())
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&data[..n]).to_lowercase()
+        });
+        let mut go =
+            Connection::new(ProviderKind::OpencodeGo, None, Some("oc_teste".into())).unwrap();
+        go.base_url = format!("http://{address}");
+        let request = StepRequest {
+            conversation: "c1",
+            system: "s",
+            messages: &[ChatMessage::User { text: "oi".into() }],
+            tools: &[],
+        };
+        let output = go
+            .open("glm-5.4")
+            .unwrap()
+            .step(request, std::sync::Arc::new(|_| {}))
+            .await
+            .unwrap();
+        assert_eq!(output.turn.text, "oi");
+        let sent = server.await.unwrap();
+        for part in [
+            "post /openai/v1/chat/completions",
+            "x-opencode-session: ses_c1",
+            "user-agent: vortex-studio/",
+            "bearer oc_teste",
+        ] {
+            assert!(sent.contains(part), "{part}: {sent}");
+        }
     }
 }

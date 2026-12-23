@@ -23,7 +23,7 @@ use vortex_skill_factory::{SkillError, Skills};
 use vortex_storage::{StorageError, Store};
 
 /// Limite de chamadas ao modelo por mensagem, contra repetição sem fim.
-const MAX_STEPS: usize = 30;
+const MAX_STEPS: usize = 50;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -206,6 +206,7 @@ impl Agent {
                 .model
                 .step(
                     StepRequest {
+                        conversation,
                         system: &system,
                         messages: &messages,
                         tools: &tools,

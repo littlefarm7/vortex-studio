@@ -56,12 +56,13 @@ export interface ToolStatus {
   version: string | null;
 }
 
-export type ProviderKind = "ollama" | "llama.cpp" | "anthropic" | "opencode-go";
+export type ProviderKind = "claude-code" | "opencode-go" | "ollama" | "llama.cpp" | "anthropic";
 
 export interface Provider {
   kind: ProviderKind;
   name: string;
   needs_key: boolean;
+  uses_program: boolean;
   base_url: string;
   has_key: boolean;
   vault_error: string | null;

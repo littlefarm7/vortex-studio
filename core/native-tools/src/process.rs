@@ -11,8 +11,9 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{
-    io::{AsyncRead, AsyncReadExt},
-    process::Command,
+    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader},
+    process::{Child, Command},
+    sync::mpsc,
 };
 
 const OUTPUT_LIMIT: usize = 64 * 1024;
@@ -104,7 +105,7 @@ pub async fn run(spec: CommandSpec) -> std::io::Result<CommandOutput> {
     execute(spec, None).await
 }
 
-async fn execute(spec: CommandSpec, on_line: Option<LineSink>) -> std::io::Result<CommandOutput> {
+fn command(spec: &CommandSpec) -> Command {
     let mut command = Command::new(&spec.program);
     command
         .args(&spec.args)
@@ -114,21 +115,27 @@ async fn execute(spec: CommandSpec, on_line: Option<LineSink>) -> std::io::Resul
         .stderr(Stdio::piped())
         .kill_on_drop(true);
     for (name, _) in std::env::vars_os() {
-        if is_secret(&name.to_string_lossy()) {
+        let text = name.to_string_lossy();
+        // Se o aplicativo foi aberto de dentro do Claude Code, o que ele abrir não
+        // pode se passar por parte daquela sessão.
+        if is_secret(&text) || text.starts_with("CLAUDE_CODE_") || text == "CLAUDECODE" {
             command.env_remove(name);
         }
     }
     for name in crate::environment::unwanted() {
         command.env_remove(name);
     }
-    command.envs(spec.env);
+    command.envs(spec.env.iter().map(|(name, value)| (name, value)));
     #[cfg(unix)]
     command.process_group(0);
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
+    command
+}
 
+async fn execute(spec: CommandSpec, on_line: Option<LineSink>) -> std::io::Result<CommandOutput> {
     let started = Instant::now();
-    let mut child = command.spawn()?;
+    let mut child = command(&spec).spawn()?;
     let tree = child.id().map(Tree::new);
     let stdout = capture(child.stdout.take(), on_line);
     let stderr = capture(child.stderr.take(), None);
@@ -147,6 +154,54 @@ async fn execute(spec: CommandSpec, on_line: Option<LineSink>) -> std::io::Resul
         stderr: stderr.finish().await,
         timed_out,
         duration,
+    })
+}
+
+/// Programa que continua aberto enquanto a saída é lida. Descartar encerra tudo.
+pub struct Session {
+    /// Linhas inteiras da saída padrão, de qualquer tamanho. Acaba com o programa.
+    pub lines: mpsc::UnboundedReceiver<String>,
+    stderr: Capture,
+    child: Child,
+    _tree: Option<Tree>,
+}
+
+impl Session {
+    /// Código de saída e saída de erro, depois que as linhas acabaram.
+    pub async fn finish(mut self) -> (Option<i32>, String) {
+        let status = tokio::time::timeout(Duration::from_secs(5), self.child.wait()).await;
+        let code = status.ok().and_then(|s| s.ok()?.code());
+        (code, self.stderr.finish().await)
+    }
+}
+
+/// Abre o programa, entrega `input` e fecha a entrada. `spec.timeout` não se aplica.
+pub fn open_session(spec: CommandSpec, input: String) -> std::io::Result<Session> {
+    let mut child = command(&spec).stdin(Stdio::piped()).spawn()?;
+    let tree = child.id().map(Tree::new);
+    let stderr = capture(child.stderr.take(), None);
+    if let Some(mut stdin) = child.stdin.take() {
+        tokio::spawn(async move {
+            // Se o programa fechou antes, o motivo aparece na saída de erro.
+            let _ = stdin.write_all(input.as_bytes()).await;
+        });
+    }
+    let (sender, lines) = mpsc::unbounded_channel();
+    if let Some(stdout) = child.stdout.take() {
+        tokio::spawn(async move {
+            let mut stdout = BufReader::new(stdout).lines();
+            while let Ok(Some(line)) = stdout.next_line().await {
+                if sender.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    Ok(Session {
+        lines,
+        stderr,
+        child,
+        _tree: tree,
     })
 }
 
@@ -255,6 +310,16 @@ mod tests {
             env: vec![],
             timeout: Duration::from_millis(ms),
         }
+    }
+
+    #[tokio::test]
+    async fn session_receives_input_and_streams_long_lines() {
+        let script = "read x; echo \"$x\"; head -c 200000 /dev/zero | tr '\\0' a; echo; echo erro >&2; exit 3";
+        let mut session = open_session(sh(script, 1), "olá\n".into()).unwrap();
+        assert_eq!(session.lines.recv().await.unwrap(), "olá");
+        assert_eq!(session.lines.recv().await.unwrap().len(), 200_000);
+        assert!(session.lines.recv().await.is_none());
+        assert_eq!(session.finish().await, (Some(3), "erro\n".into()));
     }
 
     fn alive(pid: &str) -> bool {
