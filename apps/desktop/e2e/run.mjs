@@ -1,6 +1,6 @@
 // Teste ponta a ponta: controla o aplicativo real (janela, IPC, SQLite e disco).
-// No Linux, requer `cargo install tauri-driver` e o driver do WebView
-// (no Linux, WebKitWebDriver). Usa uma pasta pessoal temporária.
+// No Linux, requer `cargo install tauri-driver` e o WebKitWebDriver, e usa uma pasta
+// pessoal temporária. No Windows, requer o msedgedriver e só roda na integração contínua.
 // E2E_VAULT=1 exige que o cofre do sistema funcione; E2E_SCREENSHOTS=pasta salva telas.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";

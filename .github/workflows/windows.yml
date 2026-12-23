@@ -48,10 +48,14 @@ jobs:
         run: choco install ffmpeg -y --no-progress
       - name: Controle da janela
         run: |
-          driver=${EDGEWEBDRIVER:-$(dirname "$(find /c/SeleniumWebDrivers -name msedgedriver.exe 2>/dev/null | head -1)")}
-          [ -f "$driver/msedgedriver.exe" ] || { echo "::error::msedgedriver não encontrado: $driver; $(ls /c/SeleniumWebDrivers 2>&1)"; exit 1; }
-          cygpath -w "$driver" >> "$GITHUB_PATH"
-          echo "::notice::$("$driver/msedgedriver.exe" --version)"
+          # O controlador precisa ter a mesma versão do WebView, que pode diferir da do Edge.
+          version=$(ls "/c/Program Files (x86)/Microsoft/EdgeWebView/Application" | grep -E '^[0-9.]+$' | sort -V | tail -1)
+          mkdir -p "$RUNNER_TEMP/driver" && cd "$RUNNER_TEMP/driver"
+          curl -fsSL -o driver.zip "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" \
+            || { echo "::error::Sem controlador para o WebView $version"; exit 1; }
+          unzip -q -o driver.zip
+          cygpath -w "$PWD" >> "$GITHUB_PATH"
+          echo "::notice::WebView $version, $(./msedgedriver.exe --version)"
       - name: Aplicativo real, do início ao fim
         working-directory: apps/desktop
         run: |
