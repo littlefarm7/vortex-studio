@@ -56,8 +56,14 @@ jobs:
           /c/Windows/System32/tar.exe -xf driver.zip
           cygpath -w "$PWD" >> "$GITHUB_PATH"
           echo "::notice::WebView $version, $(./msedgedriver.exe --version)"
+      # Com menos de 1200 pontos de largura, o assistente começa fechado.
+      - name: Tela maior
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - name: Aplicativo real, do início ao fim
         working-directory: apps/desktop
+        env:
+          E2E_VAULT: 1
         run: |
           npm ci
           ../../.github/scripts/run.sh node e2e/build-windows.mjs
