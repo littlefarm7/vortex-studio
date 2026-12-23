@@ -75,6 +75,7 @@ pub fn run() {
             models::list_providers,
             models::opencode_sign_in,
             models::opencode_sign_out,
+            models::claude_sign_in,
             models::save_provider_url,
             models::save_provider_key,
             models::remove_provider_key,

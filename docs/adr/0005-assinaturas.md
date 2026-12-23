@@ -14,7 +14,7 @@ As [regras da Anthropic](https://code.claude.com/docs/en/legal-and-compliance), 
 Por isso o Vortex:
 
 1. Executa o Claude Code original (`claude -p`), sem alterar nem distribuir.
-2. Não tem tela de login do Claude. O usuário entra com `claude auth login`.
+2. Não tem login próprio do Claude. O botão **Entrar com a conta Claude** só executa `claude auth login`: o Claude Code abre a página da Anthropic, recebe a resposta e guarda o acesso. O Vortex espera terminar e não lê o que ele escreve.
 3. Não lê os arquivos de credencial do Claude Code. Copiar o token para chamar a API, como fazem alguns programas, foi descartado: contraria as regras e pode bloquear a conta.
 
 ### Como funciona

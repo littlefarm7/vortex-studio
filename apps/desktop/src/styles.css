@@ -196,8 +196,7 @@ progress::-webkit-progress-value { background: var(--red); }
 input[type="color"] { padding: 2px; height: 38px; }
 input[type="range"] { padding: 0; accent-color: var(--red); }
 
-.steps { margin: 0; padding-left: 24px; list-style: decimal; display: grid; gap: 10px; }
-.steps pre { margin: 6px 0 0; padding: 8px 10px; overflow: auto; background: var(--graphite); font-size: 13px; user-select: text; }
+.command { margin: 6px 0; padding: 8px 10px; max-width: 640px; overflow: auto; background: var(--graphite); font-size: 13px; user-select: text; }
 
 /* Assistente */
 .assistant { display: flex; flex-direction: column; min-height: 0; background: var(--graphite); border-left: 1px solid var(--line); }

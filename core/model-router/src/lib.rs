@@ -14,6 +14,7 @@ pub use chat::{
     AssistantTurn, ChatMessage, ChatModel, Finish, StepOutput, StepRequest, TextSink, ToolCall,
     ToolResult, ToolSpec,
 };
+pub use claude_code::sign_in as claude_code_sign_in;
 pub use provider::{Connection, ProviderKind};
 
 /// Falha ao falar com um provedor. A mensagem é exibida ao usuário.

@@ -48,7 +48,7 @@ fn program() -> Result<PathBuf, ModelError> {
     find_program("claude").ok_or_else(|| {
         ModelError::new(
             "missing_program",
-            "O Claude Code não está instalado. Instale-o, abra um terminal, execute claude e entre com a sua conta.",
+            "O Claude Code não está instalado. Instale-o com o comando mostrado em Modelos de IA.",
         )
     })
 }
@@ -56,8 +56,40 @@ fn program() -> Result<PathBuf, ModelError> {
 fn signed_out() -> ModelError {
     ModelError::new(
         "authentication",
-        "O Claude Code está sem login. Abra um terminal, execute claude auth login e entre com a conta da sua assinatura.",
+        "O Claude Code está sem login. Clique em Entrar com a conta Claude, em Modelos de IA.",
     )
+}
+
+/// Abre o login do próprio Claude Code, que mostra a página da Anthropic no
+/// navegador e recebe a resposta. Aqui só se espera o fim: nada do que ele
+/// escreve é lido.
+pub async fn sign_in() -> Result<(), ModelError> {
+    if list_models().await.is_ok() {
+        return Ok(());
+    }
+    let mut session = open_session(
+        CommandSpec {
+            program: program()?.display().to_string(),
+            args: ["auth", "login", "--claudeai"].map(String::from).to_vec(),
+            cwd: std::env::temp_dir(),
+            env: vec![],
+            timeout: DAY,
+        },
+        String::new(),
+    )
+    .map_err(broken)?;
+    let ended = async { while session.lines.recv().await.is_some() {} };
+    if tokio::time::timeout(Duration::from_secs(900), ended)
+        .await
+        .is_err()
+    {
+        return Err(ModelError::new(
+            "timeout",
+            "O login não foi concluído em 15 minutos. Tente de novo.",
+        ));
+    }
+    session.leave().await;
+    list_models().await.map(|_| ())
 }
 
 /// Confere a instalação e o login. Não faz pedidos ao modelo.

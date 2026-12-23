@@ -53,6 +53,15 @@ impl Tree {
     }
 }
 
+impl Tree {
+    fn forget(self) {
+        if let Ok(mut active) = ACTIVE.lock() {
+            active.get_or_insert_default().remove(&self.0);
+        }
+        std::mem::forget(self);
+    }
+}
+
 impl Drop for Tree {
     fn drop(&mut self) {
         kill_tree(self.0);
@@ -122,8 +131,12 @@ fn command(spec: &CommandSpec) -> Command {
             command.env_remove(name);
         }
     }
-    for name in crate::environment::unwanted() {
-        command.env_remove(name);
+    for (name, value) in crate::environment::outside_appimage() {
+        // Uma chave retirada acima não volta.
+        match value {
+            Some(value) if !is_secret(&name.to_string_lossy()) => command.env(name, value),
+            _ => command.env_remove(name),
+        };
     }
     command.envs(spec.env.iter().map(|(name, value)| (name, value)));
     #[cfg(unix)]
@@ -167,6 +180,15 @@ pub struct Session {
 }
 
 impl Session {
+    /// Espera terminar e mantém abertos os programas que ele abriu, como o navegador.
+    pub async fn leave(mut self) -> Option<i32> {
+        let status = self.child.wait().await;
+        if let Some(tree) = self._tree.take() {
+            tree.forget();
+        }
+        status.ok()?.code()
+    }
+
     /// Código de saída e saída de erro, depois que as linhas acabaram.
     pub async fn finish(mut self) -> (Option<i32>, String) {
         let status = tokio::time::timeout(Duration::from_secs(5), self.child.wait()).await;
@@ -310,6 +332,19 @@ mod tests {
             env: vec![],
             timeout: Duration::from_millis(ms),
         }
+    }
+
+    #[tokio::test]
+    async fn programs_opened_by_a_finished_session_stay_open() {
+        let mut session =
+            open_session(sh("sleep 30 >/dev/null 2>&1 & echo $!", 1), String::new()).unwrap();
+        let pid = session.lines.recv().await.unwrap();
+        assert_eq!(session.leave().await, Some(0));
+        assert!(alive(&pid));
+        std::process::Command::new("kill")
+            .arg(&pid)
+            .status()
+            .unwrap();
     }
 
     #[tokio::test]

@@ -7,7 +7,6 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use tauri::{ipc::Channel, AppHandle, State};
-use tauri_plugin_opener::OpenerExt;
 use vortex_model_router::{
     Connection, LoginRequest, LoginStore, ModelError, OpencodeAccount, ProviderKind,
 };
@@ -183,7 +182,7 @@ pub async fn opencode_sign_in(
 ) -> CmdResult<bool> {
     let show = move |request: LoginRequest| {
         // O endereço também aparece na tela, para o caso de o navegador não abrir.
-        if let Err(e) = app.opener().open_url(&request.url, None::<&str>) {
+        if let Err(e) = crate::commands::open_target(&app, &request.url) {
             tracing::warn!("navegador não abriu: {e}");
         }
         let _ = on_request.send(request);
@@ -191,6 +190,15 @@ pub async fn opencode_sign_in(
     state
         .jobs
         .run("opencode-login", state.opencode.sign_in(show))
+        .await
+}
+
+/// Abre o login do Claude Code e espera o usuário concluir no navegador.
+#[tauri::command]
+pub async fn claude_sign_in(state: State<'_, AppState>) -> CmdResult<()> {
+    state
+        .jobs
+        .run("claude-login", vortex_model_router::claude_code_sign_in())
         .await
 }
 

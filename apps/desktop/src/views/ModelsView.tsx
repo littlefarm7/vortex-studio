@@ -111,7 +111,7 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
             <input value={url} onChange={(e) => setUrl(e.target.value)} />
           </label>
         )}
-        <button className="button" disabled={busy || !canConnect}>{busy ? "Conectando…" : provider.uses_program ? "Verificar e conectar" : provider.signed_in ? "Ver modelos" : "Conectar"}</button>
+        <button className="button" disabled={busy || !canConnect}>{busy ? "Conectando…" : provider.uses_program ? "Já entrei, verificar" : provider.signed_in ? "Ver modelos" : "Conectar"}</button>
         {provider.has_key && !provider.signed_in && (
           <button
             type="button"
@@ -141,7 +141,7 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
     <section aria-label={name}>
       <h2>{name}</h2>
       <p className="muted">{ABOUT[kind]}</p>
-      {provider.uses_program && <ClaudeSteps />}
+      {provider.uses_program && <ClaudeAccount onSignedIn={connect} />}
       {kind === "opencode-go" && (
         <OpencodeAccount
           signedIn={provider.signed_in}
@@ -189,20 +189,44 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
   );
 }
 
-function ClaudeSteps() {
+function ClaudeAccount({ onSignedIn }: { onSignedIn: () => Promise<unknown> }) {
+  const job = useJobs()["claude-login"];
+  const { error, run } = useAction();
+  const waiting = job?.running === true;
   const windows = navigator.userAgent.includes("Windows");
   return (
-    <ol className="steps">
-      <li>
-        Instale o Claude Code. {windows ? "No PowerShell" : "No terminal"}, execute:
-        <pre tabIndex={0}>{windows ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash"}</pre>
-      </li>
-      <li>
-        Entre com a conta da sua assinatura:
-        <pre tabIndex={0}>claude auth login</pre>
-      </li>
-      <li>Volte aqui e clique em Verificar e conectar.</li>
-    </ol>
+    <>
+      <div className="actions">
+        <button
+          className="button primary"
+          disabled={waiting}
+          onClick={() =>
+            startJob("claude-login", "Esperando o login", async () => {
+              await api.claudeSignIn();
+              await onSignedIn();
+            })
+          }
+        >
+          Entrar com a conta Claude
+        </button>
+        {waiting && <button className="button" onClick={() => run(() => api.cancelProduction("claude-login"))}>Cancelar</button>}
+      </div>
+      {waiting && (
+        <p role="status">
+          O Claude Code abriu a página de login da Anthropic no navegador. Entre com a conta da sua assinatura e volte aqui.
+        </p>
+      )}
+      <ErrorNote message={error ?? job?.error ?? null} />
+      <details open={job?.error?.includes("não está instalado")}>
+        <summary>Instalar o Claude Code</summary>
+        <p className="muted">
+          É necessário uma vez. {windows ? "No PowerShell" : "No terminal"}, execute o comando abaixo e volte aqui.
+        </p>
+        <pre className="command" tabIndex={0}>{windows ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash"}</pre>
+        <p className="muted">Se o navegador não abrir pelo botão, entre pelo terminal:</p>
+        <pre className="command" tabIndex={0}>claude auth login</pre>
+      </details>
+    </>
   );
 }
 

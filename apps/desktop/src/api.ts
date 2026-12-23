@@ -555,6 +555,7 @@ export const api = {
     channel.onmessage = onRequest;
     return invoke<boolean>("opencode_sign_in", { onRequest: channel });
   },
+  claudeSignIn: () => invoke<void>("claude_sign_in"),
   opencodeSignOut: () => invoke<void>("opencode_sign_out"),
   narratorStatus: () => invoke<NarratorStatus>("narrator_status"),
   installNarrator: (component: NarratorComponent, onStep: (s: Step) => void) =>

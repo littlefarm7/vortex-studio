@@ -139,8 +139,11 @@ fn version_of(command: &str, arg: &str) -> Option<String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    for name in crate::environment::unwanted() {
-        cmd.env_remove(name);
+    for (name, value) in crate::environment::outside_appimage() {
+        match value {
+            Some(value) => cmd.env(name, value),
+            None => cmd.env_remove(name),
+        };
     }
     #[cfg(windows)]
     {

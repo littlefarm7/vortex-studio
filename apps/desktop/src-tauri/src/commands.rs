@@ -5,7 +5,6 @@ use crate::AppState;
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_opener::OpenerExt;
 use vortex_native_tools::ToolStatus;
 use vortex_storage::{Channel, ChannelIdentity, Event, Format, Project, StorageError, Store};
 
@@ -152,16 +151,34 @@ pub fn open_project_folder(app: AppHandle, state: State<AppState>, id: String) -
     open_folder(&app, dir)
 }
 
+/// Abre uma pasta ou página no programa padrão do sistema.
+pub(crate) fn open_target(app: &AppHandle, target: &str) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = app;
+        vortex_native_tools::open_external(target).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        let opener = app.opener();
+        let opened = if target.starts_with("https://") {
+            opener.open_url(target, None::<&str>)
+        } else {
+            opener.open_path(target, None::<&str>)
+        };
+        opened.map_err(|e| e.to_string())
+    }
+}
+
 pub(crate) fn open_folder(app: &AppHandle, dir: PathBuf) -> CmdResult<()> {
-    app.opener()
-        .open_path(dir.to_string_lossy(), None::<&str>)
-        .map_err(|e| {
-            tracing::warn!("não abriu {}: {e}", dir.display());
-            internal(format!(
-                "O sistema não conseguiu abrir {}: {e}",
-                dir.display()
-            ))
-        })
+    open_target(app, &dir.to_string_lossy()).map_err(|e| {
+        tracing::warn!("não abriu {}: {e}", dir.display());
+        internal(format!(
+            "O sistema não conseguiu abrir {}: {e}",
+            dir.display()
+        ))
+    })
 }
 
 #[tauri::command(async)]

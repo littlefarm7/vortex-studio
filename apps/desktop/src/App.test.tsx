@@ -495,6 +495,7 @@ test("instalar um narrador, escolher a voz do canal e refazer a fala de uma cena
 
 test("a assinatura do Claude conecta sem pedir chave", async () => {
   let ready = false;
+  let finish = () => {};
   let chosen: unknown = null;
   const provider = (kind: string, name: string, needs_key: boolean, uses_program: boolean) => ({
     kind, name, needs_key, uses_program, base_url: "", has_key: false, signed_in: false, vault_error: null,
@@ -506,6 +507,10 @@ test("a assinatura do Claude conecta sem pedir chave", async () => {
       provider("claude-code", "Claude pela assinatura", false, true),
       provider("opencode-go", "OpenCode Go", true, false),
     ],
+    claude_sign_in: () => new Promise<void>((resolve) => (finish = () => {
+      ready = true;
+      resolve();
+    })),
     list_models: () => {
       if (!ready) throw { code: "authentication", message: "O Claude Code está sem login." };
       return ["opus", "sonnet"];
@@ -518,10 +523,11 @@ test("a assinatura do Claude conecta sem pedir chave", async () => {
   expect(claude.queryByRole("textbox")).not.toBeInTheDocument();
   expect(claude.queryByLabelText("Chave de API")).not.toBeInTheDocument();
   expect(screen.getByLabelText("Código da assinatura")).toBeInTheDocument();
-  await user.click(claude.getByRole("button", { name: "Verificar e conectar" }));
+  await user.click(claude.getByRole("button", { name: "Já entrei, verificar" }));
   expect(await claude.findByText("O Claude Code está sem login.")).toBeInTheDocument();
-  ready = true;
-  await user.click(claude.getByRole("button", { name: "Verificar e conectar" }));
+  await user.click(claude.getByRole("button", { name: "Entrar com a conta Claude" }));
+  expect(await claude.findByText(/página de login da Anthropic/)).toBeInTheDocument();
+  await act(async () => finish());
   await user.selectOptions(await claude.findByLabelText("Modelo do agente"), "opus");
   expect(chosen).toEqual({ provider: "claude-code", model: "opus" });
 });
