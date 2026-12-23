@@ -121,6 +121,9 @@ fn version_of(command: &str, arg: &str) -> Option<String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    for name in crate::environment::unwanted() {
+        cmd.env_remove(name);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

@@ -1,0 +1,90 @@
+# Gera os pacotes dos três sistemas, abre cada um e publica em Releases.
+# Uma etiqueta v0.0.0 publica; uma mudança neste arquivo só testa os pacotes.
+name: Lançamento
+
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths: [".github/workflows/release.yml"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pacote:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # A versão mais antiga do Ubuntu amplia os Linux compatíveis.
+          - { nome: linux, os: ubuntu-22.04, args: "--bundles appimage" }
+          - { nome: windows, os: windows-latest, args: "--bundles nsis" }
+          - { nome: macos, os: macos-latest, args: "--bundles dmg --target universal-apple-darwin" }
+    name: ${{ matrix.nome }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: A etiqueta combina com a versão do aplicativo
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::Etiqueta $GITHUB_REF_NAME, aplicativo $version"; exit 1; }
+
+      - name: Preparar o Linux
+        if: matrix.nome == 'linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev patchelf file xvfb \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+
+      - name: Preparar e testar no macOS
+        if: matrix.nome == 'macos'
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          brew install -q ffmpeg
+          .github/scripts/run.sh cargo test --workspace --no-fail-fast
+
+      - name: Compilar
+        working-directory: apps/desktop
+        run: npm ci && ../../.github/scripts/run.sh npx tauri build ${{ matrix.args }}
+
+      - name: Instalar e abrir o pacote pronto
+        run: .github/scripts/open-package.sh ${{ matrix.nome }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pacote-${{ matrix.nome }}
+          path: pronto/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publicar:
+    needs: pacote
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: pacote-*
+          merge-multiple: true
+          path: pronto
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd pronto && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt && cd ..
+          gh release create "$GITHUB_REF_NAME" pronto/* --verify-tag \
+            --title "Vortex Studio ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/${GITHUB_REF_NAME#v}.md"

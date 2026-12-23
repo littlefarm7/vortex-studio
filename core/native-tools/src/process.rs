@@ -118,6 +118,9 @@ async fn execute(spec: CommandSpec, on_line: Option<LineSink>) -> std::io::Resul
             command.env_remove(name);
         }
     }
+    for name in crate::environment::unwanted() {
+        command.env_remove(name);
+    }
     command.envs(spec.env);
     #[cfg(unix)]
     command.process_group(0);

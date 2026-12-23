@@ -23,6 +23,7 @@ pub(crate) struct AppState {
 }
 
 pub fn run() {
+    vortex_native_tools::include_common_programs();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
