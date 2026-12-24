@@ -443,11 +443,35 @@ async fn produces_a_real_video() {
             .unwrap()
             .success());
     }
+    // Um clipe com som próprio, como os gerados por IA.
+    let clip = f.dir.join("Assets/Graphics/clipe.mp4");
+    fs::create_dir_all(clip.parent().unwrap()).unwrap();
+    assert!(Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=1280x720:d=4:r=24"
+        ])
+        .args(["-f", "lavfi", "-i", "sine=f=440:d=4", "-pix_fmt", "yuv420p"])
+        .arg(&clip)
+        .status()
+        .unwrap()
+        .success());
     let mut plan = f.with_layer(json!({"type": "map", "center": [60, 60], "zoom": 2, "to_zoom": 3, "highlight": ["RUS"], "labels": true}));
     plan.music = Some(Music {
         file: "Assets/Audio/trilha.wav".into(),
         volume: 0.3,
     });
+    plan.scenes[0].layers.insert(
+        0,
+        serde_json::from_value(
+            json!({"type": "video", "src": "Assets/Graphics/clipe.mp4", "sound": 0.2, "end": 2.0}),
+        )
+        .unwrap(),
+    );
     plan.scenes[1].transition = Transition::Fade;
     plan.scenes[1].sound_effects =
         vec![

@@ -7,6 +7,7 @@
 mod assets;
 mod audio;
 mod engine;
+mod generate;
 mod inspect;
 mod narrator;
 mod package;
@@ -17,6 +18,7 @@ mod render;
 pub use assets::{import as import_assets, list as list_assets, Asset, AssetKind};
 pub use audio::{speak_sample, Voice, VoiceEngine};
 pub use engine::{Engine, EngineStatus};
+pub use generate::{origins, GeneratedMedia, Generator, MediaKind, MediaRequest, Origin, Source};
 pub use inspect::{Finding, Level};
 pub use narrator::{
     Component, Narrator, NarratorStatus, NarratorVoice, VoiceStudioState, VoiceStudioStatus,

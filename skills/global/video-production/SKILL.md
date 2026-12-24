@@ -33,7 +33,9 @@ x, y, w e h são % do quadro. Sem eles, a camada ocupa tudo. Cores são #rrggbb;
 - contador: {"type":"counter","from":0,"to":12.5,"decimals":1,"suffix":"%","size":24,"x":10,"y":30,"w":80,"h":40}
 - imagem: {"type":"image","src":"Assets/Images/arquivo.png","fit":"cover","motion":"zoom_in"}
   motion: none, zoom_in, zoom_out, pan_left, pan_right, pan_up ou pan_down. Só arquivos listados por get_production.
-- vídeo: {"type":"video","src":"Assets/Graphics/arquivo.mp4","from":0}
+- vídeo: {"type":"video","src":"Assets/Graphics/arquivo.mp4","from":0,"sound":0.2}
+  sound é o volume do som do próprio vídeo. Sem ele, fica mudo.
+  Se o pedido escolher visual por IA ou misto, carregue a Skill generated-media e gere os clipes antes de planejar.
 - forma: {"type":"shape","shape":"line","x":8,"y":70,"w":30,"h":1,"thickness":0.8,"enter":"wipe"}
   shape: rect, ellipse ou line. thickness 0 preenche. color2 e angle fazem degradê. radius arredonda os cantos: 1 a 3 para selo, 10 para pílula.
   Selo de conceito: um rect com enter wipe e, por cima, um text com o mesmo start.

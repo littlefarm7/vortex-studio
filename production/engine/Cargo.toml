@@ -7,6 +7,7 @@ publish.workspace = true
 description = "Transforma um roteiro em vídeo: plano, narração, renderização, inspeção e pacote de publicação."
 
 [dependencies]
+base64 = "0.22"
 serde.workspace = true
 serde_json.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }

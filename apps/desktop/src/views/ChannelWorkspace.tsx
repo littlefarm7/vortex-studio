@@ -4,6 +4,7 @@ import { AREA_GROUPS } from "../areas";
 import { send } from "../assistant";
 import { ErrorNote, FOLDER_STATUS, FolderState, formatDate, Page, useAction } from "../ui";
 import { AssistantPanel } from "./AssistantPanel";
+import { CreateView } from "./CreateView";
 import { IdentityFields } from "./IdentityFields";
 import { AssetsView } from "./AssetsView";
 import { AnalysisView } from "./AnalysisView";
@@ -34,6 +35,12 @@ export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }:
   const [assistant, setAssistant] = useState(() => window.innerWidth >= 1200);
 
   /** Envia um pedido pronto ao assistente, com o painel aberto para acompanhar. */
+  const [video, setVideo] = useState<string | null>(null);
+  const openVideo = (id: string) => {
+    setVideo(id);
+    onArea("production");
+  };
+  const creating = area === "create";
   const ask = (text: string) => {
     setAssistant(true);
     void send(channel.id, text, () => void props.onChanged());
@@ -41,6 +48,13 @@ export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }:
 
   function content() {
     switch (area) {
+      case "create":
+        return (
+          <CreateView
+            key={channel.id} channel={channel} projects={props.projects} onChanged={props.onChanged}
+            onModels={onModels} onArea={onArea} onOpenVideo={openVideo}
+          />
+        );
       case "overview":
         return <ChannelOverview {...props} onArea={onArea} />;
       case "identity":
@@ -60,7 +74,7 @@ export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }:
       case "scripts":
         return <ScriptsView channel={channel} onChanged={props.onChanged} onAsk={ask} />;
       case "production":
-        return <ProductionArea {...props} onAsk={ask} />;
+        return <ProductionArea {...props} open={video} onOpen={setVideo} onCreate={() => onArea("create")} onAsk={ask} />;
       case "assets":
         return <AssetsView channel={channel} />;
       case "history":
@@ -71,7 +85,7 @@ export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }:
   }
 
   return (
-    <div className={assistant ? "workspace with-assistant" : "workspace"}>
+    <div className={assistant && !creating ? "workspace with-assistant" : "workspace"}>
       <nav className="areas" aria-label={`Áreas de ${channel.name}`}>
         <p className="areas-title">{channel.name}</p>
         {AREA_GROUPS.map((group) => (
@@ -82,7 +96,11 @@ export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }:
                 key={a.id}
                 className="nav-item"
                 aria-current={a.id === area ? "page" : undefined}
-                onClick={() => onArea(a.id)}
+                onClick={() => {
+                  // Pelo menu, Produção abre na lista.
+                  setVideo(null);
+                  onArea(a.id);
+                }}
               >
                 {a.label}
               </button>
@@ -94,9 +112,11 @@ export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }:
         {channel.folder_status !== "available" && <FolderProblem {...props} />}
         {content()}
       </div>
-      {assistant ? (
+      {creating ? null : assistant ? (
         <AssistantPanel
-          channelId={channel.id}
+          channel={channel}
+          projects={props.projects}
+          onOpenVideo={openVideo}
           onChanged={props.onChanged}
           onModels={onModels}
           onClose={() => setAssistant(false)}

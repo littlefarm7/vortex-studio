@@ -8,8 +8,8 @@
 
 ## O caminho mais curto
 
-1. No painel do assistente, marque **Fazer tudo sem perguntar**, se quiser que ele não pare.
-2. Em **Produção**, preencha **Fazer um vídeo completo** e clique em **Fazer vídeo**.
+1. Na tela **Criar**, escreva o tema e escolha estilo, proporção, duração, visual e voz.
+2. Marque **Fazer tudo sem perguntar**, se quiser que ele não pare, e envie.
 
 Para um vídeo que já existe, use **Produzir até o fim** na página dele.
 

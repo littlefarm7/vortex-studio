@@ -6,8 +6,8 @@ use serde_json::{json, Value};
 use std::{fmt::Write, future::Future, pin::Pin, sync::Arc};
 use vortex_model_router::{ToolCall, ToolSpec};
 use vortex_production::{
-    self as production, Chapter, Engine, Layer, Level, Music, Narrator, PlanDoc, RenderOptions,
-    SoundEffect, Transition, Voice,
+    self as production, Chapter, Engine, Generator, Layer, Level, MediaKind, MediaRequest, Music,
+    Narrator, PlanDoc, RenderOptions, SoundEffect, Transition, Voice,
 };
 use vortex_storage::{Author, Format, Project};
 use vortex_video_analysis::{columns, overview, sheet};
@@ -26,6 +26,8 @@ pub struct Studio {
     pub narrator: Narrator,
     /// Adianta a narração enquanto o visual é planejado. Opcional.
     pub ahead: Option<NarrateAhead>,
+    /// Gera imagens e vídeos por IA. Sem ele, as ferramentas não aparecem.
+    pub generator: Option<Generator>,
 }
 
 #[derive(Deserialize)]
@@ -79,6 +81,21 @@ struct SavePackage {
     tags: Option<Vec<String>>,
     chapters: Option<Vec<Chapter>>,
     thumbnail_layers: Option<Vec<Layer>>,
+}
+
+/// Ferramentas que só existem quando o usuário ligou a geração por IA.
+const GENERATORS: [&str; 2] = ["generate_image", "generate_video"];
+
+#[derive(Deserialize)]
+struct Generate {
+    name: String,
+    prompt: String,
+    format: Format,
+    #[serde(default)]
+    seconds: Option<u32>,
+    #[serde(default)]
+    references: Vec<String>,
+    continue_from: Option<String>,
 }
 
 pub(crate) fn specs() -> Vec<ToolSpec> {
@@ -178,6 +195,34 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
             ),
         },
         ToolSpec {
+            name: "generate_image",
+            description: "Gera uma imagem com o Muse Image e a guarda em Assets/Images. Antes, carregue a Skill generated-media.",
+            schema: object(
+                json!({
+                    "name": { "type": "string", "description": "Nome do arquivo, em poucas palavras." },
+                    "prompt": { "type": "string", "description": "Em inglês. Chame as referências de @Image1, @Image2..." },
+                    "format": { "type": "string", "enum": ["16:9", "9:16"] },
+                    "references": { "type": "array", "items": { "type": "string" }, "description": "Imagens do canal, até 10." }
+                }),
+                &["name", "prompt", "format"],
+            ),
+        },
+        ToolSpec {
+            name: "generate_video",
+            description: "Gera um vídeo com som no Muse Video e o guarda em Assets/Graphics. Leva alguns minutos. Antes, carregue a Skill generated-media.",
+            schema: object(
+                json!({
+                    "name": { "type": "string", "description": "Nome do arquivo, em poucas palavras." },
+                    "prompt": { "type": "string", "description": "Em inglês, uma tomada só. Chame as referências de @Image1, @Image2..." },
+                    "format": { "type": "string", "enum": ["16:9", "9:16"] },
+                    "seconds": { "type": "integer", "description": "De 4 a 30." },
+                    "references": { "type": "array", "items": { "type": "string" }, "description": "Imagens do canal, até 20: personagens, lugares ou o primeiro quadro." },
+                    "continue_from": { "type": "string", "description": "Vídeo do canal que este continua, do último quadro." }
+                }),
+                &["name", "prompt", "format", "seconds"],
+            ),
+        },
+        ToolSpec {
             name: "compare_style",
             description: "Compara as cenas de um vídeo com as referências do molde do canal, como um diretor de arte, e lista o que corrigir.",
             schema: object(json!({ "video": video }), &["video"]),
@@ -212,6 +257,11 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
     ]
 }
 
+fn name(call: &ToolCall) -> String {
+    let name = call.input.get("name").and_then(Value::as_str);
+    crate::context::cut(name.unwrap_or_default(), 80).to_string()
+}
+
 pub(crate) fn summary(call: &ToolCall) -> Option<String> {
     let video = call.input.get("video").and_then(Value::as_u64).unwrap_or(0);
     Some(match call.name.as_str() {
@@ -220,6 +270,8 @@ pub(crate) fn summary(call: &ToolCall) -> Option<String> {
         "preview_scenes" => format!("Conferir cenas do vídeo {video:03}"),
         "render_video" => format!("Renderizar o vídeo {video:03}"),
         "inspect_render" => format!("Inspecionar o vídeo {video:03}"),
+        "generate_image" => format!("Gerar imagem: {}", name(call)),
+        "generate_video" => format!("Gerar vídeo: {}", name(call)),
         "compare_style" => format!("Comparar o vídeo {video:03} com o molde"),
         "get_package" => format!("Consultar o pacote do vídeo {video:03}"),
         "save_package" => format!("Gravar o pacote do vídeo {video:03}"),
@@ -256,6 +308,8 @@ impl Agent {
             "preview_scenes" => run!(preview_scenes),
             "render_video" => run!(render_video),
             "inspect_render" => run!(inspect_render),
+            "generate_image" => run!(generate_image),
+            "generate_video" => run!(generate_video),
             "compare_style" => run!(compare_style),
             "get_package" => run!(get_package),
             "save_package" => run!(save_package),
@@ -527,6 +581,108 @@ Responda em português.",
             let _ = write!(out, "\n- Problema visto pelo motor. {finding}");
         }
         out.push_str("\n\nO avaliador vê imagens paradas e pode errar: confira cada correção com o Blueprint antes de aplicar. Faça no máximo duas rodadas.");
+        Ok(out)
+    }
+
+    /// Todas as ferramentas, menos as que o usuário não ligou.
+    pub(crate) fn tools(&self) -> Vec<ToolSpec> {
+        let on = self.studio.as_ref().is_some_and(|s| s.generator.is_some());
+        let mut specs = crate::tools::specs();
+        specs.retain(|t| on || !GENERATORS.contains(&t.name));
+        specs
+    }
+
+    async fn generate_image(&self, channel_id: &str, args: Generate) -> Result<String, String> {
+        self.generate(channel_id, args, MediaKind::Image).await
+    }
+
+    async fn generate_video(&self, channel_id: &str, args: Generate) -> Result<String, String> {
+        self.generate(channel_id, args, MediaKind::Video).await
+    }
+
+    async fn generate(
+        &self,
+        channel_id: &str,
+        args: Generate,
+        kind: MediaKind,
+    ) -> Result<String, String> {
+        let studio = self.studio()?;
+        let Some(generator) = &studio.generator else {
+            return Err("A geração por IA está desligada. O usuário liga em Modelos de IA.".into());
+        };
+        let portrait = args.format == Format::Portrait;
+        let request = MediaRequest {
+            kind,
+            name: args.name,
+            prompt: args.prompt,
+            format: args.format,
+            seconds: args.seconds.unwrap_or(8),
+            references: args.references,
+            continues: args.continue_from,
+        };
+        let what = match kind {
+            MediaKind::Image => "Gerar uma imagem".to_string(),
+            MediaKind::Video => format!("Gerar um vídeo de {} s", request.seconds),
+        };
+        let title = match generator.estimate(&request) {
+            Some(cost) => format!("{what} por US$ {}", format!("{cost:.2}").replace('.', ",")),
+            None => format!("{what}, da cota da sua assinatura"),
+        };
+        if !self
+            .authorize(channel_id, title, request.prompt.clone())
+            .await
+        {
+            self.record(channel_id, "denied", "Geração por IA negada");
+            return Err(crate::tools::DENIED.into());
+        }
+        let dir = self.store().channel_dir(channel_id).map_err(text)?;
+        let quiet: production::Progress = Arc::new(|_, _| {});
+        let made = generator
+            .generate(&dir, &request, &quiet)
+            .await
+            .map_err(text)?;
+        self.record(
+            channel_id,
+            "media_generated",
+            &format!("Gerado por IA: {}", made.path),
+        );
+        let mut out = format!("Guardado em {}.", made.path);
+        if let Some(cost) = made.cost_usd {
+            let _ = write!(out, " Custo: US$ {cost:.2}.");
+        }
+        // Um defeito visto agora evita renderizar o vídeo inteiro com ele.
+        let file = dir.join(&made.path);
+        let images = match kind {
+            MediaKind::Image => std::fs::read(&file).map(|b| vec![b]).map_err(text),
+            MediaKind::Video => {
+                let end = f64::from(request.seconds);
+                let times: Vec<f64> = (0..6).map(|i| end * (f64::from(i) + 0.5) / 6.0).collect();
+                match vortex_video_analysis::frames_at(&file, &times).await {
+                    Ok(frames) => sheet(&frames, columns(6, portrait))
+                        .await
+                        .map(|s| vec![s])
+                        .map_err(text),
+                    Err(e) => Err(text(e)),
+                }
+            }
+        };
+        let question = format!(
+            "Este material foi gerado por IA com o pedido abaixo. Descreva o que aparece e aponte defeitos: anatomia errada, \
+texto ilegível, objeto que muda ou some, diferença do pedido. Responda em português, em até 6 linhas.{}\n\nPedido: {}",
+            if kind == MediaKind::Video { " A imagem é uma folha com 6 instantes, na ordem." } else { "" },
+            request.prompt
+        );
+        let seen = match images {
+            Ok(images) => {
+                let model = self.vision.as_deref().unwrap_or(self.model.as_ref());
+                model
+                    .look(&question, images)
+                    .await
+                    .unwrap_or_else(|e| format!("Não foi visto: {e}"))
+            }
+            Err(e) => format!("Não foi visto: {e}"),
+        };
+        let _ = write!(out, "\n{seen}");
         Ok(out)
     }
 

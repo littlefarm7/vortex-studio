@@ -4583,6 +4583,7 @@ dependencies = [
 name = "vortex-production"
 version = "0.2.0"
 dependencies = [
+ "base64 0.22.1",
  "reqwest",
  "rustls",
  "serde",

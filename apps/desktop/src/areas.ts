@@ -1,4 +1,4 @@
-// As 12 áreas do canal, na ordem do fluxo de produção.
+// As áreas do canal, na ordem do fluxo de produção.
 
 export interface Area {
   id: string;
@@ -9,6 +9,7 @@ export const AREA_GROUPS: { label: string; areas: Area[] }[] = [
   {
     label: "Canal",
     areas: [
+      { id: "create", label: "Criar" },
       { id: "overview", label: "Visão geral" },
       { id: "identity", label: "Identidade do canal" },
     ],

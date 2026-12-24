@@ -119,6 +119,8 @@ pub async fn send_message(
     channel_id: String,
     conversation_id: Option<String>,
     text: String,
+    // Falso quando o usuário escolheu um vídeo só em código.
+    generated: Option<bool>,
     on_event: Channel<AgentEvent>,
 ) -> CmdResult<bool> {
     let choice = with_store(&state, "send_message", |s| {
@@ -136,6 +138,10 @@ pub async fn send_message(
         Some(c) => Some(models::connect(&state, c.provider).await?.open(&c.model)?),
         None => None,
     };
+    let mut studio = crate::production::studio(&app, &state, &channel_id)?;
+    if generated == Some(false) {
+        studio.generator = None;
+    }
     let run = state.runs.begin(&channel_id)?;
     let model = models::connect(&state, choice.provider)
         .await?
@@ -157,7 +163,7 @@ pub async fn send_message(
     )
     .with_autonomy(autonomous)
     .with_vision(vision)
-    .with_studio(crate::production::studio(&app, &state, &channel_id)?);
+    .with_studio(studio);
     tracing::info!(
         channel = channel_id,
         provider = choice.provider.id(),

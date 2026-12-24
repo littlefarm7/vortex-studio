@@ -317,6 +317,7 @@ async fn builtin_skills_are_installed_once_and_respect_the_user() {
             "channel-research",
             "code-scenes",
             "content-packaging",
+            "generated-media",
             "scriptwriting",
             "video-blueprint",
             "video-production"

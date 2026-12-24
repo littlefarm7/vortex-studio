@@ -19,7 +19,7 @@ pub use library::{
     add_file, add_link, analyze, attach_file, download, frame, import_transcript, transcribe,
 };
 pub use measure::{Measurements, Shot, Swatch};
-pub use sheet::{columns, moments, motion, overview, sheet};
+pub use sheet::{columns, frames_at, moments, motion, overview, sheet};
 pub use transcript::{Segment, Transcript};
 
 use vortex_skill_factory::SkillError;

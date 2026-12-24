@@ -37,6 +37,7 @@ const startDriver = () => {
 
 // Faz o papel do Ollama com respostas fixas: aqui se testa o aplicativo, não a IA.
 const requests = [];
+const muse = [];
 const llm = createServer((req, res) => {
   let body = "";
   req.on("data", (c) => (body += c));
@@ -50,6 +51,13 @@ const llm = createServer((req, res) => {
     if (req.url === "/artigo") {
       const p = "<p>O gelo do Ártico recuou, segundo este texto fictício escrito para o teste automático do aplicativo. Nenhum dado aqui é real.</p>";
       return res.setHeader("content-type", "text/html; charset=utf-8").end(`<html><head><title>Gelo do Ártico recua</title></head><body><article>${p.repeat(4)}</article></body></html>`);
+    }
+    if (req.url.startsWith("/muse/")) {
+      assert.equal(req.headers.authorization, "Bearer teste");
+      if (req.url === "/muse/models") return json({ data: [{ id: "muse-video-2.0" }] });
+      if (req.url === "/muse/videos/v1/content") return res.setHeader("content-type", "video/mp4").end(readFileSync(join(home, "muse.mp4")));
+      if (req.method === "POST") muse.push(JSON.parse(body));
+      return json({ id: "v1", status: req.method === "POST" ? "queued" : "completed" });
     }
     const { messages } = JSON.parse(body);
     requests.push(messages);
@@ -69,7 +77,9 @@ const llm = createServer((req, res) => {
       return res.end("data: [DONE]\n\n");
     }
     const blueprint = prompt.includes("grave um Blueprint");
-    if (blueprint && last.role !== "tool") tool("view_frames", { id: 1, question: "O que aparece?" });
+    if (prompt.includes("Faça um vídeo completo") && last.role !== "tool") {
+      tool("generate_video", { name: "Quebra-gelo", prompt: "An icebreaker at dusk. No speech, no music.", format: "9:16", seconds: 4 });
+    } else if (blueprint && last.role !== "tool") tool("view_frames", { id: 1, question: "O que aparece?" });
     else if (blueprint && JSON.stringify(last.content).includes("fundo vermelho")) {
       tool("save_blueprint", {
         title: "Cores chapadas", references: [1],
@@ -136,6 +146,7 @@ return (t) => { box.rotation.set(0.5, t, 0); renderer.render(scene, camera); };`
 });
 await new Promise((r) => llm.listen(0, "127.0.0.1", r));
 const llmPort = llm.address().port;
+env.VORTEX_TEST_MUSE = `http://127.0.0.1:${llmPort}/muse`;
 env.VORTEX_TEST_WEB = `http://127.0.0.1:${llmPort}`;
 const driver = startDriver();
 const llmUrl = `http://127.0.0.1:${llm.address().port}`;
@@ -168,6 +179,7 @@ const click = (xpath) => until(xpath, async () => {
 const type = async (xpath, text) =>
   wd("POST", `/session/${session}/element/${await until(xpath, () => find(xpath))}/value`, { text });
 const button = (text, scope = "") => `${scope}//button[normalize-space()="${text}"]`;
+const action = (label) => `//button[@aria-label="${label}"]`;
 const area = (text) => `//nav[contains(@class,"areas")]//button[starts-with(normalize-space(),"${text}")]`;
 const field = (text) => `//label[starts-with(normalize-space(),"${text}")]//*[self::input or self::textarea]`;
 const sees = (text) => until(`ver "${text}"`, () => js("return document.querySelector('main').innerText.includes(arguments[0])", text));
@@ -218,8 +230,10 @@ try {
   await type(field("Estilo audiovisual"), "Documentário cinematográfico com mapas animados");
   await shot("02-novo-canal");
   await click(button("Criar canal"));
-  await sees("Pasta disponível");
+  await sees("Que vídeo você quer criar?");
   await shot("03-canal");
+  await click(area("Visão geral"));
+  await sees("Pasta disponível");
 
   const [ch] = (await invoke("list_channels")).ok;
   const dir = ch.dir_path;
@@ -258,6 +272,7 @@ try {
   const moved = join(home, "movido");
   renameSync(dir, moved);
   await click(button("Geopolítica Oculta", '//nav[@aria-label="Canais"]'));
+  await click(area("Visão geral"));
   await js("window.dispatchEvent(new Event('focus'))");
   await sees("Pasta não encontrada");
   await shot("06-pasta-ausente");
@@ -285,11 +300,12 @@ try {
   console.log(`ok: modelo escolhido; cofre do sistema ${claude.has_key ? "funcionou" : "ausente, com aviso"}`);
 
   await click(button("Geopolítica Oculta", '//nav[@aria-label="Canais"]'));
+  await click(area("Visão geral"));
   const ask = async (text) => {
     await type('//textarea[@aria-label="Mensagem"]', text);
-    await click(button("Enviar"));
+    await click(action("Enviar"));
   };
-  const idle = () => until("fim da resposta", () => find('//button[normalize-space()="Enviar"]'));
+  const idle = () => until("fim da resposta", () => find(action("Enviar")));
   await ask("Escreva o roteiro da abertura");
   await sees("Tarefa encerrada.");
   assert.equal(readFileSync(join(moved, "Scripts/abertura.md"), "utf8"), "O gelo recuou.");
@@ -309,7 +325,7 @@ try {
   await shot("13-conversa");
   await ask("Conte uma história");
   await sees("parte 3");
-  await click(button("Parar"));
+  await click(action("Parar"));
   await sees("Resposta interrompida.");
   await idle();
   console.log("ok: agente grava arquivo, pede autorização, respeita a recusa e para");
@@ -344,7 +360,7 @@ try {
   await click(button("Biblioteca de Skills", '//nav[@aria-label="Principal"]'));
   await sees("Contagem");
 
-  assert.deepEqual((await invoke("list_skills", { channelId: null })).ok.map((s) => s.slug), ["channel-research", "code-scenes", "contagem", "content-packaging", "scriptwriting", "video-blueprint", "video-production"]);
+  assert.deepEqual((await invoke("list_skills", { channelId: null })).ok.map((s) => s.slug), ["channel-research", "code-scenes", "contagem", "content-packaging", "generated-media", "scriptwriting", "video-blueprint", "video-production"]);
   const source = join(home, "importada");
   mkdirSync(source);
   writeFileSync(join(source, "SKILL.md"), "---\nname: Legendas\ndescription: Cria legendas curtas.\n---\nEscreva uma frase por legenda.");
@@ -352,6 +368,7 @@ try {
   console.log("ok: Skill criada pelo agente, testada, versionada, restaurada, copiada e importada");
 
   await click(button("Geopolítica Oculta", '//nav[@aria-label="Canais"]'));
+  await click(area("Visão geral"));
   await click(area("Pesquisa editorial"));
   await type(field("Buscar"), "ártico");
   await click(button("Buscar"));
@@ -465,6 +482,35 @@ try {
     await click('//label[contains(normalize-space(),"Fazer tudo sem perguntar")]/input');
     await until("autonomia desligada", async () => (await invoke("get_autonomy")).ok === false);
     console.log("ok: autonomia, e comparação com o molde");
+    // Tela Criar com o Muse ligado, contra um servidor que imita a API da Meta.
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280:d=4:r=24", "-f", "lavfi", "-i", "sine=f=220:d=4", "-pix_fmt", "yuv420p", "-c:a", "aac", join(home, "muse.mp4")]);
+    await invoke("set_generator", { choice: { source: "muse-api", limit: 1 } });
+    assert.deepEqual(await invoke("test_generator"), { ok: null });
+    await click(button("Modelos de IA"));
+    await sees("Gasto máximo por pedido");
+    await js("document.querySelector('[aria-label=\"Imagem e vídeo por IA\"]').scrollIntoView()");
+    await shot("33-muse");
+    await click(button("Geopolítica Oculta", '//nav[@aria-label="Canais"]'));
+    await click(button("Novo vídeo"));
+    await sees("Que vídeo você quer criar?");
+    await click('//summary[@aria-label="Visual"]');
+    await shot("34-criar");
+    await click('//label[contains(.,"Os dois")]//input');
+    await type('//textarea[@aria-label="Temas"]', "A corrida pelo Ártico");
+    await click(action("Enviar"));
+    await sees("Gerar um vídeo de 4 s por US$ 0,32");
+    await shot("35-custo");
+    await click(button("Autorizar"));
+    await sees("Tarefa encerrada.");
+    assert.deepEqual(muse, [{ duration: 4, model: "muse-video-2.0", prompt: "An icebreaker at dusk. No speech, no music.", ratio: "9:16" }]);
+    assert.ok(existsSync(join(moved, "Assets/Graphics/Quebra-gelo.mp4")));
+    assert.ok(readFileSync(join(moved, "Assets/gerados.json"), "utf8").includes("icebreaker"));
+    const heard = JSON.stringify(requests.at(-1).at(-1));
+    assert.ok(heard.includes("Custo: US$ 0.32") && heard.includes("fundo vermelho"), heard.slice(0, 500));
+    await shot("36-conversa");
+    await click(area("Produção"));
+    await click('//button[@aria-label="Produzir A corrida pelo Ártico"]');
+    console.log("ok: tela Criar, e vídeo gerado pelo Muse com custo autorizado");
     // Voz do canal: a natural, se houver um narrador instalado.
     if (process.env.VORTEX_NARRATOR_DIR) {
       const engine = process.env.E2E_VOICE ?? "kokoro";
@@ -526,6 +572,7 @@ try {
   await stop();
   await start();
   await click(button("Geopolítica Oculta", '//nav[@aria-label="Canais"]'));
+  await click(area("Visão geral"));
   await click('//select[@aria-label="Conversa"]/option[2]');
   await sees("Tarefa encerrada.");
   await stop();

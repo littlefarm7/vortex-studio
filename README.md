@@ -114,6 +114,7 @@ O aplicativo não distribui o Remotion: ele é baixado pelo usuário. O uso é g
 - [Decisão: narração natural](docs/adr/0004-narracao.md)
 - [Decisão: uso das assinaturas](docs/adr/0005-assinaturas.md)
 - [Manual de uso](docs/MANUAL.md)
+- [Decisão: IA generativa com o Muse](docs/adr/0009-ia-generativa.md)
 - [Decisão: VoiceStudio como narrador](docs/adr/0008-voicestudio.md)
 - [Decisão: cenas em código](docs/adr/0007-cenas-em-codigo.md)
 - [Decisão: assistente sem interrupções](docs/adr/0006-autonomia.md)

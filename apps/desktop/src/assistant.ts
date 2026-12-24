@@ -18,9 +18,17 @@ export interface Chat {
   items: Item[];
   running: boolean;
   permission: Permission | null;
+  /** Pedidos à espera. Cada um começa em uma conversa nova. */
+  queue: Request[];
 }
 
-const EMPTY: Chat = { conversationId: null, items: [], running: false, permission: null };
+export interface Request {
+  text: string;
+  /** Falso impede o uso de IA generativa neste pedido. */
+  generated: boolean | null;
+}
+
+const EMPTY: Chat = { conversationId: null, items: [], running: false, permission: null, queue: [] };
 const chats = new Map<string, Chat>();
 const listeners = new Set<() => void>();
 
@@ -79,6 +87,8 @@ function savedSummary(name: string, input: Record<string, unknown>): string {
   if (name === "preview_scenes") return `Conferir cenas do vídeo ${video}`;
   if (name === "render_video") return `Renderizar o vídeo ${video}`;
   if (name === "inspect_render") return `Inspecionar o vídeo ${video}`;
+  if (name === "generate_image") return `Gerar imagem: ${value("name")}`;
+  if (name === "generate_video") return `Gerar vídeo: ${value("name")}`;
   if (name === "compare_style") return `Comparar o vídeo ${video} com o molde`;
   if (name === "get_package") return `Consultar o pacote do vídeo ${video}`;
   if (name === "save_package") return `Gravar o pacote do vídeo ${video}`;
@@ -152,7 +162,7 @@ function apply(channelId: string, event: AgentEvent) {
 }
 
 /** `onAction` é chamado depois de cada ferramenta, para atualizar as telas. */
-export async function send(channelId: string, text: string, onAction: () => void) {
+export async function send(channelId: string, text: string, onAction: () => void, generated: boolean | null = null): Promise<void> {
   const { conversationId, running } = get(channelId);
   if (running) return;
   update(channelId, (c) => ({ running: true, items: [...c.items, { kind: "user", text }] }));
@@ -168,15 +178,37 @@ export async function send(channelId: string, text: string, onAction: () => void
       ],
     }));
   try {
-    const completed = await api.sendMessage(channelId, conversationId, text, (event) => {
+    const completed = await api.sendMessage(channelId, conversationId, text, generated, (event) => {
       apply(channelId, event);
       if (event.type === "tool_finished") onAction();
     });
+    // Parar vale para tudo o que foi pedido.
+    if (!completed) update(channelId, () => ({ queue: [] }));
     finish(completed ? [] : [{ kind: "notice", text: "Resposta interrompida." }]);
   } catch (e) {
     finish([{ kind: "error", text: errorMessage(e) }]);
   }
   onAction();
+  const [next, ...rest] = get(channelId).queue;
+  if (!next) return;
+  update(channelId, () => ({ queue: rest, conversationId: null, items: [] }));
+  await send(channelId, next.text, onAction, next.generated);
+}
+
+/** Começa cada pedido em uma conversa própria, um depois do outro. */
+export function sendAll(channelId: string, requests: Request[], onAction: () => void) {
+  const [first, ...rest] = requests;
+  if (!first) return;
+  if (get(channelId).running) {
+    update(channelId, (c) => ({ queue: [...c.queue, ...requests] }));
+    return;
+  }
+  update(channelId, () => ({ queue: rest, conversationId: null, items: [] }));
+  void send(channelId, first.text, onAction, first.generated);
+}
+
+export function clearQueue(channelId: string) {
+  update(channelId, () => ({ queue: [] }));
 }
 
 export async function answer(channelId: string, allow: boolean) {

@@ -1,31 +1,30 @@
 import { useEffect, useState } from "react";
 import { api, type Channel, type EngineStatus, type Format, type Project } from "../api";
-import { useChat } from "../assistant";
 import { startJob, useJobs } from "../jobs";
 import { ErrorNote, formatDate, Page, useAction, videoNumber } from "../ui";
 import { VideoPage } from "./VideoPage";
 
-export function ProductionArea({ channel, projects, onChanged, onAsk }: {
+export function ProductionArea({ channel, projects, open, onOpen, onCreate, onChanged, onAsk }: {
   channel: Channel;
   projects: Project[];
+  open: string | null;
+  onOpen: (id: string | null) => void;
+  onCreate: () => void;
   onChanged: () => Promise<void>;
   onAsk: (text: string) => void;
 }) {
-  const [open, setOpen] = useState<string | null>(null);
   const [title, setTitle] = useState("");
-  const [ready, setReady] = useState(false);
   const [format, setFormat] = useState<Format>("16:9");
   const { busy, error, run } = useAction();
   const project = projects.find((p) => p.id === open);
   if (project) {
-    return <VideoPage key={project.id} channel={channel} project={project} onBack={() => setOpen(null)} onAsk={onAsk} />;
+    return <VideoPage key={project.id} channel={channel} project={project} onBack={() => onOpen(null)} onAsk={onAsk} />;
   }
   return (
-    <Page title="Produção">
-      <EnginePanel onReady={() => setReady(true)} />
-      <WholeVideo channel={channel} ready={ready} onAsk={onAsk} />
+    <Page title="Produção" actions={<button className="button primary" onClick={onCreate}>Novo vídeo</button>}>
+      <EnginePanel />
       <ErrorNote message={error} />
-      {projects.length === 0 && <p>Nenhum vídeo. Escreva um roteiro e clique em Criar vídeo.</p>}
+      {projects.length === 0 && <p>Nenhum vídeo. Clique em Novo vídeo e escreva um tema.</p>}
       <ul className="rows">
         {projects.map((p) => (
           <li key={p.id}>
@@ -36,7 +35,7 @@ export function ProductionArea({ channel, projects, onChanged, onAsk }: {
               <span className="muted">{p.format}, criado em {formatDate(p.created_at)}</span>
             </div>
             <div className="actions">
-              <button className="button primary" aria-label={`Produzir ${p.title}`} onClick={() => setOpen(p.id)}>Produzir</button>
+              <button className="button primary" aria-label={`Produzir ${p.title}`} onClick={() => onOpen(p.id)}>Produzir</button>
               <button className="button" disabled={busy} onClick={() => run(() => api.openProjectFolder(p.id))}>Abrir pasta</button>
             </div>
           </li>
@@ -75,55 +74,6 @@ export function ProductionArea({ channel, projects, onChanged, onAsk }: {
         </form>
       </details>
     </Page>
-  );
-}
-
-/** Um pedido só, do tema ao vídeo pronto. */
-function WholeVideo({ channel, ready, onAsk }: { channel: Channel; ready: boolean; onAsk: (text: string) => void }) {
-  const { running } = useChat(channel.id);
-  const [subject, setSubject] = useState("");
-  const [format, setFormat] = useState<Format>("16:9");
-  const [seconds, setSeconds] = useState(45);
-  return (
-    <section aria-label="Vídeo completo">
-      <h2>Fazer um vídeo completo</h2>
-      <p className="muted">
-        O assistente pesquisa, escreve, monta as cenas, renderiza e prepara a publicação, sem parar. Para ele não pedir
-        nenhuma autorização, marque “Fazer tudo sem perguntar” no painel do assistente.
-      </p>
-      <form
-        className="provider"
-        onSubmit={(e) => {
-          e.preventDefault();
-          onAsk(
-            `Faça um vídeo completo sobre "${subject.trim()}", em ${format}, com cerca de ${seconds} segundos, sem parar para perguntar. ` +
-              "Use as Skills scriptwriting, video-production e content-packaging, nesta ordem: pesquise e leia as fontes, grave o roteiro, " +
-              "crie o vídeo com create_video_from_script, planeje e confira todas as cenas, renderize e grave o pacote de publicação. " +
-              "Se o canal tiver uma Skill de produção, siga o estilo dela. No fim, diga onde está o vídeo e o que conferir.",
-          );
-          setSubject("");
-        }}
-      >
-        <label className="field">
-          Tema
-          <input value={subject} onChange={(e) => setSubject(e.target.value)} />
-        </label>
-        <label className="field">
-          Proporção do vídeo
-          <select value={format} onChange={(e) => setFormat(e.target.value as Format)}>
-            <option value="16:9">16:9</option>
-            <option value="9:16">9:16</option>
-          </select>
-        </label>
-        <label className="field">
-          Segundos
-          <input type="number" min={10} max={900} step={5} value={seconds || ""} onChange={(e) => setSeconds(Number(e.target.value))} />
-        </label>
-        <button className="button primary" disabled={!ready || running || !subject.trim() || !(seconds >= 10) || channel.folder_status !== "available"}>
-          Fazer vídeo
-        </button>
-      </form>
-    </section>
   );
 }
 

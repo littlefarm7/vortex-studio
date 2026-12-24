@@ -1,0 +1,13 @@
+{
+  "id": "generated-media",
+  "name": "Generated Media",
+  "description": "Cria imagens e vídeos com IA generativa (Muse Image e Muse Video) para usar nas cenas: tomadas cinematográficas, personagens, lugares, produtos e fundos realistas. Use sempre que o pedido falar em vídeo gerado por IA, imagem de IA, cena realista, filmagem, personagem ou visual misto, e antes de chamar generate_image ou generate_video.",
+  "quality": [
+    "O usuário escolheu usar IA generativa neste vídeo.",
+    "Cada clipe tem uma ideia, com sujeito, ação, câmera e luz.",
+    "Personagens e lugares repetidos usam as mesmas imagens de referência.",
+    "Textos, números, mapas e dados são feitos em camadas ou em código, não gerados.",
+    "Nenhum pedido imita pessoa real, marca ou personagem conhecido.",
+    "Cada material foi visto antes de entrar no plano."
+  ]
+}

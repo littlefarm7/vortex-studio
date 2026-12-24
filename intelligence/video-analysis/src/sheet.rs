@@ -157,7 +157,8 @@ pub async fn moments(
     frames_at(&video, times).await
 }
 
-async fn frames_at(video: &Path, times: &[f64]) -> Result<Vec<Vec<u8>>> {
+/// Quadros de um arquivo qualquer, nos segundos pedidos.
+pub async fn frames_at(video: &Path, times: &[f64]) -> Result<Vec<Vec<u8>>> {
     let last = probe(video).await?.duration - 0.05;
     let tmp = tempfile::TempDir::new()?;
     let video = std::path::absolute(video)?.display().to_string();

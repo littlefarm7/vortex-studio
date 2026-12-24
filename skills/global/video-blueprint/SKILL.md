@@ -32,7 +32,7 @@ Grave com save_blueprint. Para uma nova versão, envie id e só o que mudou.
 - **signature:** de 3 a 5 traços que fazem alguém reconhecer o canal em um segundo. São os que não podem faltar ao refazer.
   Fraco: "visual moderno". Forte: "número branco enorme no centro, que sobe sem parar sobre fundo #0b0c0f".
 - **elements:** cada peça que volta na mesma posição. place em % do quadro (x, y, largura, altura); look com tipo de fonte, peso, tamanho em % do menor lado e cores em hexadecimal; motion com o que entra, em quanto tempo e em que ordem.
-- **feasibility:** comece com "Sim", "Em parte" ou "Não" e diga por quê. O Vortex desenha fundos, textos, mapas, gráficos, contadores, formas, SVG, imagens e vídeos do canal. Em código, faz 3D com Three.js, partículas, coreografias, D3 e shaders. Não gera filmagem realista, pessoas nem personagens com esqueleto: diga qual troca chega mais perto e que material o usuário precisa fornecer.
+- **feasibility:** comece com "Sim", "Em parte" ou "Não" e diga por quê. O Vortex desenha fundos, textos, mapas, gráficos, contadores, formas, SVG, imagens e vídeos do canal. Em código, faz 3D com Three.js, partículas, coreografias, D3 e shaders. Filmagem realista e pessoas só com o Muse ligado (Skill generated-media) ou com material do usuário. Não anima personagens com esqueleto: diga qual troca chega mais perto e que material o usuário precisa fornecer.
 - **visual:** composition, typography, colors, lighting, camera, animation, transitions, effects, graphics, aesthetic. Deixe vazio o que não existe no vídeo.
 - **rhythm:** duração dos planos por parte do vídeo, trechos parados, primeira mudança e relação do corte com a fala.
 - **narrative:** a sequência de funções, com o segundo em que cada uma começa.

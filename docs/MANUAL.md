@@ -58,12 +58,23 @@ Depois de atualizar o aplicativo, este botão pode aparecer de novo. Clique nele
 
 ## 6. Fazer um vídeo do jeito rápido
 
-1. No painel do assistente, marque **Fazer tudo sem perguntar**.
-2. Em **Produção**, vá até **Fazer um vídeo completo**.
-3. Escreva o tema, escolha a proporção e a duração.
-4. Clique em **Fazer vídeo**.
-5. Acompanhe pelo painel do assistente. Para interromper, clique em **Parar**.
-6. No fim, abra o vídeo na lista, com **Produzir**, e assista antes de publicar.
+1. Abra o canal. A tela **Criar** aparece primeiro.
+2. Escreva o tema. Um tema por linha: cada linha vira um vídeo, um depois do outro.
+3. Escolha embaixo da caixa:
+   - **Estilo:** um dos prontos ou um Blueprint do canal.
+   - **Proporção:** 9:16 ou 16:9. Clique para trocar.
+   - **Duração:** de 20 segundos a 5 minutos.
+   - **Visual:** código, IA generativa ou os dois.
+   - **Voz e legenda:** o narrador e as legendas.
+4. Se não quiser confirmar cada ação, marque **Fazer tudo sem perguntar**.
+5. Clique na seta ou aperte Enter. Para escrever outra linha, use Shift+Enter.
+6. Acompanhe a conversa. O vídeo pronto aparece nela.
+7. Assista e peça mudanças ali mesmo, como em um chat.
+
+As outras abas da caixa:
+
+- **Referências:** cole links de vídeos que você tem permissão para estudar. O assistente grava o estilo deles.
+- **Roteiro e voz:** cole um texto pronto. Ele é narrado como está.
 
 O tema fica melhor quando é específico. Fraco: “Ártico”. Bom: “Por que a Rússia está construindo quebra-gelos no Ártico”.
 
@@ -118,35 +129,52 @@ Exemplos de pedido:
 
 O 3D é o mais lento. Em um computador com 4 núcleos e sem placa de vídeo, 3 segundos de um globo em 1080p levaram 16 segundos. As cenas prontas são reaproveitadas.
 
-O aplicativo não gera filmagem realista nem pessoas. Para isso, adicione imagens e vídeos seus em **Assets**.
+Para filmagens e pessoas, ligue a IA generativa, no capítulo 10, ou adicione vídeos seus em **Assets**.
 
-## 10. Corrigir e melhorar
+## 10. Cenas geradas por IA
+
+Opcional. O Muse, da Meta, cria filmagens e imagens para as cenas.
+
+1. Em **Modelos de IA**, vá até **Imagem e vídeo por IA**.
+2. Escolha o gerador:
+   - **Muse pela assinatura:** instale o Muse Code com o comando da tela, execute `muse` no terminal e entre pelo navegador. Usa a cota do seu plano.
+   - **Muse pela API:** crie uma chave em dev.meta.ai e salve. Cobra US$ 0,08 por segundo de vídeo e US$ 0,01 por imagem.
+3. Clique em **Testar conexão**. O teste não gera nada nem cobra.
+4. Na API, defina o **Gasto máximo por pedido**.
+5. Na tela **Criar**, em **Visual**, escolha **IA generativa** ou **Os dois**.
+
+**Os dois** costuma ser a melhor escolha: a IA filma lugares e pessoas, e o código faz textos, mapas e números, que a IA erra.
+
+Várias plataformas pedem que você avise que o vídeo tem cenas feitas com IA. A Meta recusa famosos, políticos, marcas e personagens conhecidos.
+
+## 11. Corrigir e melhorar
 
 - Peça uma mudança por cena, com o número dela: “Na cena 3, aumente o título e troque o mapa por um gráfico”.
 - Uma fala saiu estranha? Clique em **Refazer narração** ou mude o texto.
 - Não gostou da mudança? Abra **Versões do plano** e clique em **Restaurar esta versão**.
 - O mesmo problema volta sempre? Peça ao assistente para guardar a regra na memória do canal.
 
-## 11. Antes de publicar
+## 12. Antes de publicar
 
 1. Assista ao vídeo inteiro.
 2. Confira números, nomes e datas nas fontes. A IA erra.
 3. Leia os avisos do relatório.
 4. Confira se você pode usar as imagens, as músicas e a voz.
 
-## 12. Problemas comuns
+## 13. Problemas comuns
 
 - **“Instale o motor de vídeo”:** abra **Produção** e clique em **Instalar motor**.
 - **FFmpeg ou Node.js não encontrado:** instale, feche e abra o aplicativo.
 - **O assistente diz que não viu as cenas:** escolha um modelo com visão em **Modelos de IA**.
 - **O assistente para e pede autorização:** clique em **Autorizar** ou marque **Fazer tudo sem perguntar**.
 - **“A cena não terminou de desenhar”:** peça ao assistente para simplificar o código dessa cena.
+- **“O limite por pedido” do Muse foi atingido:** aumente-o em **Modelos de IA** ou use menos cenas geradas.
 - **Limite da assinatura atingido:** espere a renovação ou troque o modelo.
 - **A pasta do canal sumiu:** se você a moveu, o aplicativo oferece localizar a pasta.
 - **O VoiceStudio não aparece conectado:** abra-o, espere carregar e clique em **Verificar de novo**.
 - **A voz sai robótica:** instale um narrador em **Configurações**.
 
-## 13. Onde ficam os arquivos
+## 14. Onde ficam os arquivos
 
 Na pasta do canal, que abre em **Abrir pasta**:
 

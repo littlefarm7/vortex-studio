@@ -570,7 +570,7 @@ fn split(text: &str) -> Vec<String> {
     parts
 }
 
-fn client_builder() -> reqwest::ClientBuilder {
+pub(crate) fn client_builder() -> reqwest::ClientBuilder {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         #[allow(deprecated)]

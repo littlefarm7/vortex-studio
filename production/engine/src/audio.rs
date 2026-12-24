@@ -3,7 +3,7 @@
 use crate::{
     fail,
     narrator::{Line, Narrator},
-    plan::PlanDoc,
+    plan::{LayerKind, PlanDoc},
     Progress, Result,
 };
 use serde::{Deserialize, Serialize};
@@ -317,6 +317,13 @@ pub(crate) async fn duration(file: &Path) -> Result<f64> {
     }
 }
 
+async fn has_sound(file: &Path) -> Result<bool> {
+    let args = "-v error -select_streams a -show_entries stream=index -of csv=p=0";
+    let mut args: Vec<String> = args.split(' ').map(String::from).collect();
+    args.push(file.display().to_string());
+    Ok(!tool("ffprobe", args).await?.stdout.trim().is_empty())
+}
+
 /// Junta narração, trilha e efeitos e coloca o som no vídeo mudo. Devolve
 /// `false` se não havia nenhum som.
 pub(crate) async fn mix(
@@ -335,7 +342,19 @@ pub(crate) async fn mix(
     let mut inputs = 1;
     let mut start = 0.0;
     for ((scene, speech), length) in plan.scenes.iter().zip(speeches).zip(lengths) {
-        let mut place = |file: &Path, at: f64, volume: f64, list: &mut Vec<String>| {
+        let mut place = |file: &Path,
+                         cut: Option<(f64, f64)>,
+                         at: f64,
+                         volume: f64,
+                         list: &mut Vec<String>| {
+            if let Some((from, seconds)) = cut {
+                args.extend([
+                    "-ss".into(),
+                    from.to_string(),
+                    "-t".into(),
+                    seconds.to_string(),
+                ]);
+            }
             args.extend(["-i".into(), file.display().to_string()]);
             let ms = (at * 1000.0).round() as u64;
             let label = format!("[s{inputs}]");
@@ -346,12 +365,33 @@ pub(crate) async fn mix(
             inputs += 1;
         };
         if let Some(speech) = speech {
-            place(&speech.file, start + LEAD, 1.0, &mut voices);
+            place(&speech.file, None, start + LEAD, 1.0, &mut voices);
+        }
+        for layer in &scene.layers {
+            let LayerKind::Video {
+                src, from, sound, ..
+            } = &layer.kind
+            else {
+                continue;
+            };
+            let file = channel_dir.join(src);
+            if *sound <= 0.0 || layer.start >= *length || !has_sound(&file).await? {
+                continue;
+            }
+            let end = layer.end.unwrap_or(*length).min(*length);
+            place(
+                &file,
+                Some((*from, end - layer.start)),
+                start + layer.start,
+                *sound,
+                &mut effects,
+            );
         }
         for effect in &scene.sound_effects {
             let at = start + effect.at.min(*length);
             place(
                 &channel_dir.join(&effect.file),
+                None,
                 at,
                 effect.volume,
                 &mut effects,

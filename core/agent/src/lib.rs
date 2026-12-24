@@ -204,7 +204,7 @@ impl Agent {
         // O começo do pedido fica igual durante toda a rodada.
         let skills = self.skills.available(channel_id)?;
         let system = context::system_prompt(&self.store(), channel_id, &skills, self.autonomous)?;
-        let tools = tools::specs();
+        let tools = self.tools();
         let fixed = system.len()
             + tools
                 .iter()

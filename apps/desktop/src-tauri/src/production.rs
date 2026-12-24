@@ -2,18 +2,19 @@
 
 use crate::{
     commands::{internal, with_store, CmdResult, CommandError},
+    models::{read_secret, remove_secret, save_secret},
     video::{own_store, Jobs},
     AppState,
 };
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
 use tauri::{ipc::Channel, AppHandle, Manager, State};
 use vortex_agent::{NarrateAhead, Studio};
 use vortex_production::{
-    self as production, Asset, Component, Engine, EngineStatus, Finding, Narrator, NarratorStatus,
-    NarratorVoice, PackageDoc, PlanDoc, ProductionError, Progress, RenderOptions, Voice,
-    VoiceStudioStatus,
+    self as production, Asset, Component, Engine, EngineStatus, Finding, Generator, Narrator,
+    NarratorStatus, NarratorVoice, PackageDoc, PlanDoc, ProductionError, Progress, RenderOptions,
+    Source, Voice, VoiceStudioStatus,
 };
 use vortex_storage::{Author, DocKind, DocVersion, Format, Render, Store};
 
@@ -99,7 +100,111 @@ pub(crate) fn studio(app: &AppHandle, state: &AppState, channel: &str) -> CmdRes
         voice,
         narrator,
         ahead: Some(ahead),
+        generator: generator(state)?,
     })
+}
+
+const GENERATOR: &str = "generator";
+const MUSE_KEY: &str = "muse-api";
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GeneratorSource {
+    Off,
+    MuseCode,
+    MuseApi,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct GeneratorChoice {
+    source: GeneratorSource,
+    /// Gasto máximo por pedido ao assistente, em dólares. Só vale para a API.
+    limit: f64,
+}
+
+#[derive(Serialize)]
+pub struct GeneratorStatus {
+    #[serde(flatten)]
+    choice: GeneratorChoice,
+    has_key: bool,
+    /// O Muse Code foi encontrado neste computador.
+    installed: bool,
+}
+
+fn generator_choice(store: &Store) -> CmdResult<GeneratorChoice> {
+    let saved = store.setting(GENERATOR)?;
+    Ok(saved
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or(GeneratorChoice {
+            source: GeneratorSource::Off,
+            limit: 5.0,
+        }))
+}
+
+fn generator(state: &AppState) -> CmdResult<Option<Generator>> {
+    let choice = with_store(state, "generator", |s| generator_choice(s))?;
+    // O teste ponta a ponta fala com um servidor de mentira, sem cofre nem chave.
+    #[cfg(debug_assertions)]
+    if let (Ok(base), true) = (
+        std::env::var("VORTEX_TEST_MUSE"),
+        choice.source == GeneratorSource::MuseApi,
+    ) {
+        let source = Source::MuseApi {
+            key: "teste".into(),
+        };
+        let wait = std::time::Duration::from_millis(50);
+        return Ok(Some(
+            Generator::new(source, choice.limit).with_address(&base, wait),
+        ));
+    }
+    let source = match choice.source {
+        GeneratorSource::Off => return Ok(None),
+        GeneratorSource::MuseCode => Source::MuseCode,
+        GeneratorSource::MuseApi => match read_secret(MUSE_KEY)? {
+            Some(key) => Source::MuseApi { key },
+            None => return Ok(None),
+        },
+    };
+    Ok(Some(Generator::new(source, choice.limit)))
+}
+
+#[tauri::command(async)]
+pub fn get_generator(state: State<AppState>) -> CmdResult<GeneratorStatus> {
+    let choice = with_store(&state, "get_generator", |s| generator_choice(s))?;
+    Ok(GeneratorStatus {
+        choice,
+        has_key: matches!(read_secret(MUSE_KEY), Ok(Some(_))),
+        installed: vortex_native_tools::find_program("muse").is_some(),
+    })
+}
+
+#[tauri::command(async)]
+pub fn set_generator(state: State<AppState>, choice: GeneratorChoice) -> CmdResult<()> {
+    if !(0.01..=500.0).contains(&choice.limit) {
+        return Err(internal("O limite vai de US$ 0,01 a US$ 500."));
+    }
+    let json = serde_json::to_string(&choice).map_err(|e| internal(e.to_string()))?;
+    with_store(&state, "set_generator", |s| {
+        Ok(s.set_setting(GENERATOR, Some(&json))?)
+    })
+}
+
+/// Chave nula exclui a salva.
+#[tauri::command(async)]
+pub fn save_generator_key(key: Option<String>) -> CmdResult<()> {
+    match key.as_deref().map(str::trim) {
+        None => remove_secret(MUSE_KEY),
+        Some("") => Err(internal("Digite a chave.")),
+        Some(key) => save_secret(MUSE_KEY, key),
+    }
+}
+
+/// Confere o login ou a chave. Não gera nem cobra nada.
+#[tauri::command]
+pub async fn test_generator(state: State<'_, AppState>) -> CmdResult<()> {
+    match generator(&state)? {
+        Some(generator) => Ok(generator.test().await?),
+        None => Err(internal("Salve a chave antes de testar.")),
+    }
 }
 
 #[derive(Clone, Serialize)]

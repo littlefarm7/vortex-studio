@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type AgentModel, type Provider } from "../api";
+import { api, type AgentModel, type GeneratorStatus, type Provider } from "../api";
 import { startJob, useJobs } from "../jobs";
 import { ErrorNote, Page, useAction } from "../ui";
 
@@ -55,6 +55,7 @@ export function ModelsView() {
       {providers.map((p) => (
         <ProviderSection key={p.kind} provider={p} chosen={chosen} vision={vision} onChanged={load} />
       ))}
+      <MediaGenerator />
     </Page>
   );
 }
@@ -185,6 +186,114 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
           <span className="state ok">Conectado</span>
         </div>
       )}
+    </section>
+  );
+}
+
+/** Muse, da Meta. Desligado até o usuário escolher. */
+function MediaGenerator() {
+  const [status, setStatus] = useState<GeneratorStatus | null>(null);
+  const [key, setKey] = useState("");
+  const [limit, setLimit] = useState("");
+  const [works, setWorks] = useState(false);
+  const { busy, error, run } = useAction();
+  const windows = navigator.userAgent.includes("Windows");
+  const load = async () => {
+    const found = await api.getGenerator();
+    setStatus(found);
+    setLimit(String(found.limit));
+  };
+  useEffect(() => void run(load), []);
+  const act = (work: () => Promise<unknown>) => {
+    setWorks(false);
+    return run(async () => {
+      await work();
+      await load();
+    });
+  };
+  const test = async () => {
+    await api.testGenerator();
+    setWorks(true);
+  };
+  if (!status) return <ErrorNote message={error} />;
+  const amount = Number(limit.replace(",", "."));
+  return (
+    <section aria-label="Imagem e vídeo por IA">
+      <h2>Imagem e vídeo por IA</h2>
+      <p className="muted">
+        Opcional. Com o Muse Image e o Muse Video, da Meta, o assistente também cria cenas filmadas. A escolha é feita em cada
+        vídeo, no menu Visual da tela Criar. Os textos e imagens do pedido são enviados à Meta.
+      </p>
+      <div className="provider">
+        <label className="field">
+          Gerador
+          <select
+            value={status.source}
+            disabled={busy}
+            onChange={(e) => act(() => api.setGenerator(e.target.value as GeneratorStatus["source"], status.limit))}
+          >
+            <option value="off">Desligado</option>
+            <option value="muse-code">Muse pela assinatura, com o Muse Code</option>
+            <option value="muse-api">Muse pela API, pago por uso</option>
+          </select>
+        </label>
+        {status.source !== "off" && (
+          <button className="button" disabled={busy || (status.source === "muse-api" && !status.has_key)} onClick={() => run(test)}>
+            {busy ? "Verificando…" : "Testar conexão"}
+          </button>
+        )}
+        {works && <span className="state ok">Conectado</span>}
+      </div>
+      {status.source === "muse-code" && (
+        <ol className="steps">
+          <li>
+            {status.installed ? "O Muse Code está instalado." : <>Instale o Muse Code. {windows ? "No PowerShell" : "No terminal"}, execute:</>}
+            {!status.installed && <pre className="command" tabIndex={0}>{windows ? "irm https://dev.meta.ai/install.ps1 | iex" : "curl -fsSL https://dev.meta.ai/install.sh | bash"}</pre>}
+          </li>
+          <li>Execute <code>muse</code> no terminal e entre pelo navegador com a conta da assinatura.</li>
+          <li>Volte aqui e clique em Testar conexão.</li>
+        </ol>
+      )}
+      {status.source === "muse-api" && (
+        <>
+          <form
+            className="provider"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void act(async () => {
+                await api.saveGeneratorKey(key);
+                setKey("");
+                await test();
+              });
+            }}
+          >
+            <label className="field">
+              Chave da Meta Model API
+              <input type="password" autoComplete="off" value={key} placeholder={status.has_key ? "Chave salva. Digite para substituir." : ""} onChange={(e) => setKey(e.target.value)} />
+            </label>
+            <button className="button" disabled={busy || !key.trim()}>Salvar chave do Muse</button>
+            {status.has_key && <button type="button" className="button" disabled={busy} onClick={() => act(() => api.saveGeneratorKey(null))}>Excluir chave do Muse</button>}
+          </form>
+          <p className="muted">
+            Crie a chave em dev.meta.ai. Ela fica no cofre de senhas do sistema. Preço da Meta em dezembro de 2026: US$ 0,08 por
+            segundo de vídeo e US$ 0,01 por imagem. Um vídeo de 40 segundos todo gerado custa perto de US$ 3,20.
+          </p>
+          <form
+            className="provider"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void act(() => api.setGenerator(status.source, amount));
+            }}
+          >
+            <label className="field">
+              Gasto máximo por pedido, em dólares
+              <input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} />
+            </label>
+            <button className="button" disabled={busy || !(amount > 0) || amount === status.limit}>Salvar limite</button>
+          </form>
+        </>
+      )}
+      <ErrorNote message={error} />
     </section>
   );
 }

@@ -79,7 +79,7 @@ export function ChannelVoice({ channel }: { channel: Channel }) {
   );
 }
 
-function VoicePicker({ status, channelId }: { status: NarratorStatus; channelId: string | null }) {
+export function VoicePicker({ status, channelId }: { status: NarratorStatus; channelId: string | null }) {
   // Nulo só em um canal: usa a voz de Configurações.
   const [voice, setVoice] = useState<Voice | null | undefined>(undefined);
   const [sample, setSample] = useState("");

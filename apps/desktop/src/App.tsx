@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage, type Channel, type Project } from "./api";
+import { Logo } from "./Logo";
 import { ErrorNote } from "./ui";
 import { ManualView } from "./views/ManualView";
 import { ModelsView } from "./views/ModelsView";
@@ -49,7 +50,7 @@ export function App() {
   }, [refresh]);
 
   const active = data?.channels.filter((c) => c.archived_at === null) ?? [];
-  const openChannel = (id: string, area = "overview") => setRoute({ view: "channel", id, area });
+  const openChannel = (id: string, area = "create") => setRoute({ view: "channel", id, area });
 
   function content() {
     if (!data) return null;
@@ -107,7 +108,7 @@ export function App() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 3h8l3 6 3-6h8L12 22z" /></svg>
+          <Logo />
           <div>
             <strong>Vortex Studio</strong>
             <span>Knowledge into Motion</span>

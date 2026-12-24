@@ -254,6 +254,9 @@ pub enum LayerKind {
         /// Segundo do arquivo em que começa.
         #[serde(default)]
         from: f64,
+        /// Volume do som do próprio vídeo, de 0 a 1. Zero o deixa mudo.
+        #[serde(default)]
+        sound: f64,
         #[serde(flatten)]
         area: Area,
     },
@@ -574,6 +577,9 @@ fn layer_problems(layer: &Layer) -> Vec<String> {
             if !(1.0..=60.0).contains(size) || *decimals > 4 {
                 out.push("size vai de 1 a 60 e decimals, de 0 a 4.".into());
             }
+        }
+        LayerKind::Video { from, sound, .. } if !(0.0..=1.0).contains(sound) || *from < 0.0 => {
+            out.push("from não pode ser negativo, e sound vai de 0 a 1.".into());
         }
         LayerKind::Svg { markup, .. } => {
             if !markup.contains("<svg") || markup.len() > 100_000 {

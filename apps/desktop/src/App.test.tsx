@@ -29,6 +29,8 @@ function backend(channels: Channel[], handlers: Record<string, (args: any) => un
     if (cmd === "get_settings") return { storage_root: "/docs/VortexStudio", database: "", logs: null, version: "0.1.0" };
     if (cmd === "engine_status") return "ready";
     if (cmd === "get_autonomy") return false;
+    if (cmd === "get_generator") return { source: "off", limit: 5, has_key: false, installed: false };
+    if (cmd === "list_blueprints") return [];
     if (cmd === "detect_tools") return [];
     if (cmd === "media_base") return "http://127.0.0.1:1/t";
     if (cmd === "get_model") return { provider: "ollama", model: "modelo-local" };
@@ -57,7 +59,7 @@ test("cria um canal e abre o espaço dele", async () => {
   await user.type(screen.getByLabelText("Nome"), "Geopolítica Oculta");
   await user.click(screen.getByLabelText("TikTok"));
   await user.click(screen.getByRole("button", { name: "Criar canal" }));
-  await screen.findByRole("heading", { name: "Geopolítica Oculta" });
+  await screen.findByRole("heading", { name: "Que vídeo você quer criar?" });
   expect(sent.identity.platforms).toEqual(["TikTok"]);
   expect(sent.parent).toBeNull();
 });
@@ -74,13 +76,13 @@ test("mostra o erro do backend e mantém o que foi digitado", async () => {
   expect(screen.getByLabelText("Nome")).toHaveValue("Repetido");
 });
 
-test("as 12 áreas do canal abrem uma tela própria", async () => {
+test("as 13 áreas do canal abrem uma tela própria", async () => {
   backend([channel()]);
   const user = userEvent.setup();
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
-  expect(AREAS).toHaveLength(12);
-  for (const area of AREAS.slice(1)) {
+  expect(AREAS).toHaveLength(13);
+  for (const area of AREAS.slice(2)) {
     await user.click(areaNav(new RegExp(`^${area.label}`)));
     expect(await screen.findByRole("heading", { level: 1, name: area.label })).toBeInTheDocument();
   }
@@ -132,6 +134,7 @@ test("assistente mostra texto, pede autorização e envia a resposta", async () 
   const user = userEvent.setup();
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  await user.click(areaNav(/^Visão geral/));
   await screen.findByText("modelo-local");
   await user.type(screen.getByLabelText("Mensagem"), "Veja a versão{Enter}");
   act(() => {
@@ -607,29 +610,101 @@ test("o manual abre com capítulos, passos e nomes em destaque", async () => {
   expect(document.querySelector(".manual")?.textContent).not.toMatch(/\*\*|`/);
 });
 
-test("um pedido só faz o vídeo inteiro, e a autonomia fica gravada", async () => {
+test("tela Criar: cada tema vira um vídeo, com as escolhas do usuário", async () => {
+  localStorage.clear();
   let autonomous = false;
-  let sent = "";
+  const sent: { text: string; generated: boolean; conversationId: string | null }[] = [];
+  const finish: ((v: boolean) => void)[] = [];
   backend([channel()], {
     get_autonomy: () => autonomous,
     set_autonomy: (args) => void (autonomous = args.on as boolean),
+    get_generator: () => ({ source: "muse-code", limit: 5, has_key: false, installed: true }),
+    list_blueprints: () => [{ id: 4, title: "Mapas sóbrios", is_mold: true }],
+    narrator_status: () => ({ kokoro: true, qwen: false, designer: false, voices: [] }),
+    get_voice: () => null,
     send_message: (args) => {
-      sent = args.text as string;
-      return true;
+      sent.push(args as never);
+      return new Promise((resolve) => finish.push(resolve));
     },
   });
   const user = userEvent.setup();
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  expect(await screen.findByRole("heading", { name: "Que vídeo você quer criar?" })).toBeInTheDocument();
   await user.click(await screen.findByLabelText("Fazer tudo sem perguntar"));
   expect(autonomous).toBe(true);
   expect(await screen.findByText(/executa comandos no seu computador/)).toBeInTheDocument();
-  await user.click(areaNav(/^Produção/));
-  const make = await screen.findByRole("button", { name: "Fazer vídeo" });
-  expect(make).toBeDisabled();
-  await user.type(screen.getByLabelText("Tema"), "A corrida pelo Ártico");
-  await user.selectOptions(screen.getByLabelText("Proporção do vídeo"), "9:16");
-  await user.click(make);
-  expect(sent).toContain('"A corrida pelo Ártico", em 9:16, com cerca de 45 segundos');
-  expect(sent).toContain("sem parar para perguntar");
+  expect(screen.getByRole("button", { name: "Enviar" })).toBeDisabled();
+
+  const open = (name: string) => user.click(document.querySelector(`summary[aria-label="${name}"]`)!);
+  await open("Estilo");
+  await user.click(await screen.findByRole("radio", { name: /Mapas sóbrios/ }));
+  await user.click(screen.getByRole("button", { name: /^Proporção 9:16/ }));
+  await open("Duração");
+  await user.click(await screen.findByRole("radio", { name: "1 min" }));
+  await open("Visual");
+  await user.click(await screen.findByRole("radio", { name: /^Os dois/ }));
+  await open("Voz e legenda");
+  await user.click(await screen.findByLabelText("Mostrar legendas"));
+  await user.type(screen.getByLabelText("Temas"), "A corrida pelo Ártico{Shift>}{Enter}{/Shift}O canal do Panamá");
+  expect(screen.getByText(/2 temas viram 2 vídeos/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Enviar" }));
+
+  expect(sent).toHaveLength(1);
+  expect(sent[0].generated).toBe(true);
+  expect(sent[0].text).toMatch(/^A corrida pelo Ártico\n/);
+  expect(sent[0].text).toContain("Formato 16:9, cerca de 60 segundos. Sem legendas");
+  expect(sent[0].text).toContain('Blueprint "Mapas sóbrios"');
+  // A conversa mostra o tema e as escolhas, sem as instruções.
+  expect(screen.getByText("A corrida pelo Ártico")).toBeInTheDocument();
+  expect(screen.getByText("60 s")).toBeInTheDocument();
+  expect(screen.queryByText(/Vá até o fim/)).not.toBeInTheDocument();
+  expect(screen.getByText(/1 tema na fila/)).toBeInTheDocument();
+  await act(async () => finish[0](true));
+  await vi.waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1].text).toMatch(/^O canal do Panamá/);
+  expect(sent[1].conversationId).toBeNull();
+  await act(async () => finish[1](true));
+});
+
+test("sem gerador ligado, o vídeo é só em código, e o roteiro pronto vai sem mudança", async () => {
+  localStorage.clear();
+  const sent: { text: string; generated: boolean }[] = [];
+  backend([channel()], { send_message: (args) => (sent.push(args as never), true) });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  await user.click(await screen.findByRole("tab", { name: "Roteiro e voz" }));
+  await user.click(document.querySelector('summary[aria-label="Visual"]')!);
+  expect(await screen.findByRole("radio", { name: /^IA generativa/ })).toBeDisabled();
+  await user.type(screen.getByLabelText("Roteiro pronto"), "O gelo recuou.{Enter}");
+  expect(sent[0].generated).toBe(false);
+  expect(sent[0].text).toContain("sem mudar as palavras da narração");
+});
+
+test("Muse pela API: chave salva, conexão testada e limite de gasto", async () => {
+  const status = { source: "off", limit: 5, has_key: false, installed: false };
+  let tested = 0;
+  backend([], {
+    list_providers: () => [],
+    get_model: () => null,
+    get_generator: () => ({ ...status }),
+    set_generator: (args) => void Object.assign(status, args.choice),
+    save_generator_key: (args) => void (status.has_key = args.key !== null),
+    test_generator: () => void tested++,
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Modelos de IA" }));
+  await user.selectOptions(await screen.findByLabelText("Gerador"), "muse-code");
+  expect(await screen.findByText(/dev\.meta\.ai\/install/)).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText("Gerador"), "muse-api");
+  await user.type(await screen.findByLabelText("Chave da Meta Model API"), "LLM_teste");
+  await user.click(screen.getByRole("button", { name: "Salvar chave do Muse" }));
+  expect(await screen.findByText("Conectado")).toBeInTheDocument();
+  expect([tested, status.has_key]).toEqual([1, true]);
+  await user.clear(screen.getByLabelText(/^Gasto máximo/));
+  await user.type(screen.getByLabelText(/^Gasto máximo/), "2,5");
+  await user.click(screen.getByRole("button", { name: "Salvar limite" }));
+  await vi.waitFor(() => expect(status.limit).toBe(2.5));
 });

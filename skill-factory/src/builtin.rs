@@ -24,6 +24,10 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("../../skills/global/code-scenes/SKILL.md"),
     ),
     (
+        include_str!("../../skills/global/generated-media/skill.json"),
+        include_str!("../../skills/global/generated-media/SKILL.md"),
+    ),
+    (
         include_str!("../../skills/global/content-packaging/skill.json"),
         include_str!("../../skills/global/content-packaging/SKILL.md"),
     ),

@@ -437,6 +437,13 @@ export interface NarratorStatus {
   voices: NarratorVoice[];
 }
 
+export interface GeneratorStatus {
+  source: "off" | "muse-code" | "muse-api";
+  limit: number;
+  has_key: boolean;
+  installed: boolean;
+}
+
 export interface VoiceStudioStatus {
   state: "running" | "starting" | "stopped" | "absent";
   version: string | null;
@@ -578,6 +585,10 @@ export const api = {
   setAutonomy: (on: boolean) => invoke<void>("set_autonomy", { on }),
   claudeSignIn: () => invoke<void>("claude_sign_in"),
   opencodeSignOut: () => invoke<void>("opencode_sign_out"),
+  getGenerator: () => invoke<GeneratorStatus>("get_generator"),
+  setGenerator: (source: GeneratorStatus["source"], limit: number) => invoke<void>("set_generator", { choice: { source, limit } }),
+  saveGeneratorKey: (key: string | null) => invoke<void>("save_generator_key", { key }),
+  testGenerator: () => invoke<void>("test_generator"),
   voicestudioStatus: () => invoke<VoiceStudioStatus>("voicestudio_status"),
   openVoicestudio: (onStep: (s: Step) => void) => invoke<void>("open_voicestudio", { onStep: steps(onStep) }),
   narratorStatus: () => invoke<NarratorStatus>("narrator_status"),
@@ -616,10 +627,10 @@ export const api = {
   listMemories: (channelId: string) => invoke<Memory[]>("list_memories", { channelId }),
   deleteMemory: (channelId: string, id: number) => invoke<void>("delete_memory", { channelId, id }),
   /** Resolve quando a resposta termina; `false` se foi cancelada. */
-  sendMessage: (channelId: string, conversationId: string | null, text: string, onEvent: (e: AgentEvent) => void) => {
+  sendMessage: (channelId: string, conversationId: string | null, text: string, generated: boolean | null, onEvent: (e: AgentEvent) => void) => {
     const channel = new IpcChannel<AgentEvent>();
     channel.onmessage = onEvent;
-    return invoke<boolean>("send_message", { channelId, conversationId, text, onEvent: channel });
+    return invoke<boolean>("send_message", { channelId, conversationId, text, generated, onEvent: channel });
   },
   cancelMessage: (channelId: string) => invoke<void>("cancel_message", { channelId }),
   answerPermission: (id: string, allow: boolean) => invoke<void>("answer_permission", { id, allow }),
