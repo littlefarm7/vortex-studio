@@ -35,4 +35,4 @@ jobs:
       - name: FFmpeg
         run: choco install ffmpeg -y --no-progress
       - name: Teste real
-        run: .github/scripts/run.sh cargo test -p vortex-production --test ${{ matrix.teste }} -- --ignored --nocapture
+        run: .github/scripts/run.sh cargo test -p vortex-production --test ${{ matrix.teste }} -- --ignored --nocapture --test-threads=1

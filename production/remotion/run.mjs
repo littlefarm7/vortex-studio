@@ -69,8 +69,10 @@ if (job.action === "setup") {
   await bundle({ entryPoint: join(here, "src/index.ts"), outDir: serveUrl, publicDir: join(here, "public") });
 } else {
   const inputProps = { plan: { ...job.plan, check: job.action === "stills" } };
-  // WebGL por software: funciona sem placa de vídeo e dá o mesmo quadro em qualquer computador.
-  const chromiumOptions = { gl: "swangle" };
+  // WebGL só quando há cena em código: ligá-lo sempre atrasa os outros vídeos. No Linux
+  // é calculado por software; no Windows e no macOS, o sistema usa a placa, se houver.
+  const code = job.plan.scenes.some((s) => s.layers.some((l) => l.type === "code"));
+  const chromiumOptions = { gl: !code ? null : process.platform === "linux" ? "swangle" : "angle" };
   const common = { chromiumOptions, serveUrl, inputProps, browserExecutable, onBrowserLog, logLevel: "error" };
   // Um navegador só para tudo: abrir um por imagem era o mais demorado.
   common.puppeteerInstance = browser = await openBrowser("chrome", { chromiumOptions, browserExecutable, logLevel: "error" });

@@ -398,7 +398,8 @@ async fn code_scene_examples_really_draw() {
     )
     .await
     .unwrap();
-    println!("nove cenas em {:.1?}: {findings:#?}", started.elapsed());
+    println!("ok: nove cenas em código em {:.1?}", started.elapsed());
+    println!("{findings:#?}");
     if let Ok(out) = std::env::var("VORTEX_OUT") {
         for (n, jpeg) in &images {
             fs::write(format!("{out}/exemplo-{n}.jpg"), jpeg).unwrap();
@@ -425,7 +426,9 @@ async fn produces_a_real_video() {
         }
     });
     if engine.status() != EngineStatus::Ready {
+        let started = std::time::Instant::now();
         engine.install(&progress).await.unwrap();
+        println!("ok: motor instalado em {:.1?}", started.elapsed());
     }
     assert_eq!(engine.status(), EngineStatus::Ready);
 
@@ -459,6 +462,7 @@ async fn produces_a_real_video() {
         narrator: Narrator::new(f.tmp.path().join("narrator")),
     };
     let voice = Voice::default();
+    let started = std::time::Instant::now();
     let first = render(
         &f.store,
         &engine,
@@ -469,6 +473,11 @@ async fn produces_a_real_video() {
     )
     .await
     .unwrap();
+    println!(
+        "ok: primeira renderização, {:.1} s de vídeo, em {:.1?}",
+        first.seconds,
+        started.elapsed()
+    );
     println!("{:#}", first.report);
     assert_eq!(first.report["approved"], true);
     assert!(
@@ -495,7 +504,7 @@ async fn produces_a_real_video() {
     )
     .await
     .unwrap();
-    println!("sem mudanças: {:.1?}", started.elapsed());
+    println!("ok: sem mudanças em {:.1?}", started.elapsed());
     assert_eq!((again.seconds, parts()), (first.seconds, before));
     let info = probe(&last, "stream=codec_name,width,height");
     assert!(info.contains("h264,960,540"), "{info}");

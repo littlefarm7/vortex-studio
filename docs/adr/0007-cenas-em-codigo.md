@@ -38,5 +38,6 @@ Várias abas desenham o vídeo ao mesmo tempo. O código prepara a cena uma vez 
 
 ## Consequências
 
-- O WebGL é calculado pelo processador, para funcionar em qualquer computador. O 3D é a parte mais lenta da renderização.
+- No Linux, o WebGL é calculado pelo processador, para funcionar em qualquer computador. No Windows e no macOS, o sistema usa a placa de vídeo, se houver. O 3D é a parte mais lenta da renderização.
+- Vídeos sem cena em código são desenhados sem WebGL.
 - As bibliotecas são baixadas pelo npm na instalação do motor, com versões fixas.
