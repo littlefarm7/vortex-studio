@@ -10,6 +10,9 @@ Aplicativo desktop para gerenciar canais de conteúdo, estudar referências, esc
 
 O que falta está em [docs/ROADMAP.md](docs/ROADMAP.md).
 
+
+Página e downloads: https://littlefarm7.github.io/vortex-studio/. O código dela fica em `site/` e é publicado no ramo `gh-pages`.
+
 ## O que funciona hoje
 
 - Criar, editar, arquivar e restaurar canais.
