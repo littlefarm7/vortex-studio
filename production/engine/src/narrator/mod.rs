@@ -482,47 +482,65 @@ impl Narrator {
         let mut request = tempfile::NamedTempFile::new()?;
         request.write_all(job.to_string().as_bytes())?;
         progress("Preparando a voz", None);
-        let ended = Arc::new(Mutex::new(false));
-        let (seen, report) = (ended.clone(), progress.clone());
-        let out = run_with(
-            CommandSpec {
-                program: self.python(owner).display().to_string(),
-                args: vec![
-                    "-I".into(),
-                    script.display().to_string(),
-                    request.path().display().to_string(),
-                ],
-                cwd: self.dir.clone(),
-                env: vec![("PYTHONUTF8", "1".into())],
-                timeout: Duration::from_secs(12 * 3600),
-            },
-            Arc::new(move |line: &str| {
-                let Ok(event) = serde_json::from_str::<Value>(line) else {
-                    return;
-                };
-                if let Some(item) = event["item"].as_u64() {
-                    let percent = (item + 1) * 100 / total.max(1) as u64;
-                    report("Gerando a narração", Some(percent.min(100) as u8));
-                }
-                if event["done"] == true {
-                    *seen.lock().unwrap_or_else(|e| e.into_inner()) = true;
-                }
-            }),
-        )
-        .await?;
-        if out.exit_code != Some(0) || !*ended.lock().unwrap_or_else(|e| e.into_inner()) {
-            let reason = out
-                .stderr
-                .lines()
-                .rfind(|l| !l.trim().is_empty())
-                .unwrap_or("sem detalhes");
-            let reason: String = reason.chars().take(300).collect();
-            return fail(
-                "voice",
-                format!("A voz não gerou o áudio. Pode ter faltado memória. Detalhe: {reason}"),
-            );
+        let mut again = true;
+        loop {
+            let ended = Arc::new(Mutex::new(false));
+            let (seen, report) = (ended.clone(), progress.clone());
+            let out = run_with(
+                CommandSpec {
+                    program: self.python(owner).display().to_string(),
+                    args: vec![
+                        "-I".into(),
+                        script.display().to_string(),
+                        request.path().display().to_string(),
+                    ],
+                    cwd: self.dir.clone(),
+                    env: vec![("PYTHONUTF8", "1".into())],
+                    timeout: Duration::from_secs(12 * 3600),
+                },
+                Arc::new(move |line: &str| {
+                    let Ok(event) = serde_json::from_str::<Value>(line) else {
+                        return;
+                    };
+                    if let Some(item) = event["item"].as_u64() {
+                        let percent = (item + 1) * 100 / total.max(1) as u64;
+                        report("Gerando a narração", Some(percent.min(100) as u8));
+                    }
+                    if event["done"] == true {
+                        *seen.lock().unwrap_or_else(|e| e.into_inner()) = true;
+                    }
+                }),
+            )
+            .await?;
+            if out.exit_code == Some(0) && *ended.lock().unwrap_or_else(|e| e.into_inner()) {
+                return Ok(());
+            }
+            let (crashed, reason) = why_it_stopped(out.exit_code, &out.stderr);
+            if !(crashed && again) {
+                return fail("voice", format!("A voz não gerou o áudio. {reason}"));
+            }
+            // Uma queda do modelo costuma ser falta de memória no momento: a segunda
+            // tentativa quase sempre passa.
+            again = false;
+            progress("O modelo de voz parou. Tentando de novo", None);
         }
-        Ok(())
+    }
+}
+
+/// Diz se o processo caiu, em vez de avisar um erro, e o motivo para o usuário.
+fn why_it_stopped(code: Option<i32>, stderr: &str) -> (bool, String) {
+    let lines = stderr.lines().map(str::trim);
+    // O Python termina um erro com "Tipo: mensagem". O resto são avisos de bibliotecas.
+    let error = lines.rev().find(|l| {
+        let name = l.split(':').next().unwrap_or_default();
+        l.contains(": ") && !name.contains(' ') && name.ends_with("Error")
+    });
+    match error {
+        Some(error) => (false, error.chars().take(300).collect()),
+        None => {
+            let code = code.map_or("sem código".into(), |c| format!("código {c}"));
+            (true, format!("O modelo parou de repente, {code}. Pode ter faltado memória: feche outros programas ou use a voz Kokoro."))
+        }
     }
 }
 
@@ -723,6 +741,19 @@ mod tests {
         assert!(split(&endless)
             .iter()
             .all(|p| p.chars().count() < PART + 20));
+    }
+
+    #[test]
+    fn a_crash_is_told_apart_from_an_error() {
+        let sox = "SoX could not be found!\n    If you do have SoX, double-check your\n    path variables.\n";
+        let (crashed, reason) = why_it_stopped(Some(-1073741819), sox);
+        assert!(crashed && reason.contains("memória") && !reason.contains("path"));
+        let python =
+            format!("{sox}Traceback (most recent call last):\n  File x\nValueError: texto vazio\n");
+        assert_eq!(
+            why_it_stopped(Some(1), &python),
+            (false, "ValueError: texto vazio".into())
+        );
     }
 
     #[tokio::test]
