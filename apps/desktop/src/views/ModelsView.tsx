@@ -7,7 +7,7 @@ const ABOUT: Record<Provider["kind"], string> = {
   ollama: "Roda neste computador, sem custo por uso. O agente precisa de um modelo com suporte a ferramentas e de contexto de 16.384 tokens ou mais (variável OLLAMA_CONTEXT_LENGTH).",
   "llama.cpp": "Roda neste computador, pelo llama-server. Abra o servidor com --jinja para permitir ferramentas.",
   anthropic: "Roda na nuvem, com cobrança por uso. Exige uma chave de API do Claude Console. Se você tem assinatura, use a opção Claude pela assinatura.",
-  "opencode-go": "Roda na nuvem, com a sua assinatura OpenCode Go, sem cobrança por uso. Entre com a sua conta pelo navegador; o Vortex não vê a sua senha. Ainda não testado com uma assinatura real.",
+  "opencode-go": "Roda na nuvem, com a sua assinatura OpenCode Go, sem cobrança por uso. Entre com a sua conta pelo navegador; o Vortex não vê a sua senha.",
   "claude-code": "Usa a sua assinatura do Claude pelo Claude Code instalado neste computador, sem chave de API. O uso conta nos limites do seu plano. O Vortex não vê a sua senha.",
 };
 
