@@ -103,10 +103,11 @@ Se o roteiro já estiver bom, o botão **Produzir até o fim** faz as etapas 5 a
 2. Em **Engenharia reversa**, clique em **Analisar**.
 3. Marque de uma a três referências do mesmo estilo e clique em **Pedir Blueprint ao assistente**.
 4. Abra o Blueprint e leia **Reconhecível em um segundo** e **Viabilidade no Vortex**. Corrija o que estiver errado em **Editar**.
-5. Clique em **Usar como molde do canal**.
-6. Clique em **Gerar Skill de produção**.
+5. Pronto: o primeiro Blueprint já é o molde do canal, e já é uma Skill própria dele. Se o canal tiver outro molde, clique em **Usar como molde do canal** para trocar.
 
-A partir daí, os vídeos do canal seguem esse estilo. Para comparar, peça ao assistente: “Compare o vídeo 3 com o molde”.
+O assistente vê cada vídeo uma vez e guarda o que viu. Um novo pedido com o mesmo vídeo começa pela escrita.
+
+Os vídeos do canal seguem esse estilo. Para comparar, peça ao assistente: “Compare o vídeo 3 com o molde”.
 
 O aplicativo copia o estilo, não o conteúdo. Marcas, personagens e músicas da referência ficam de fora.
 

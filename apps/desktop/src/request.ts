@@ -49,8 +49,8 @@ function details(o: Options, mold: string | null): string {
     chips.join(" | "),
     `Formato ${o.format}, cerca de ${o.seconds} segundos. ${o.captions ? "Com legendas." : "Sem legendas: grave captions como false no plano."}`,
     VISUAL_TEXT[o.visual],
-    mold ? `Siga o estilo do Blueprint "${mold}".` : style?.about ?? "",
-    "Se o canal tiver uma Skill de produção, siga o estilo dela.",
+    mold ? `Siga o estilo do Blueprint "${mold}": carregue a Skill "Produção: ${mold}".` : style?.about ?? "",
+    mold ? "" : "Se o canal tiver um molde, siga a Skill de produção dele.",
   ].filter(Boolean).join("\n");
 }
 
@@ -69,5 +69,5 @@ ${FINISH}`;
 
 export const studyReferences = (ids: number[]) =>
   `Estude ${ids.length === 1 ? "a referência" : "as referências"} ${ids.join(", ")} e grave um Blueprint${MARK}Estudo de estilo
-Analise o que ainda não tiver medidas, siga a Skill video-blueprint e grave um Blueprint.
+Siga a Skill video-blueprint: estude tudo de uma vez com study_references e grave o molde, que já vira uma Skill do canal.
 Diga o que identifica o estilo, o que o Vortex refaz e o que não refaz.`;

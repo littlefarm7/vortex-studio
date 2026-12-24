@@ -16,9 +16,9 @@ use std::{
 use vortex_research::Web;
 use vortex_storage::{StorageError, Store, VideoRef};
 
-type SharedStore = Mutex<Store>;
+pub type SharedStore = Mutex<Store>;
 
-fn lock(store: &SharedStore) -> MutexGuard<'_, Store> {
+pub(crate) fn lock(store: &SharedStore) -> MutexGuard<'_, Store> {
     store.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -138,7 +138,7 @@ async fn copy_in(
     Ok(store.get_video_ref(channel_id, id)?)
 }
 
-fn paths(store: &SharedStore, channel_id: &str, id: i64) -> Result<(PathBuf, PathBuf)> {
+pub(crate) fn paths(store: &SharedStore, channel_id: &str, id: i64) -> Result<(PathBuf, PathBuf)> {
     let store = lock(store);
     let reference = store.get_video_ref(channel_id, id)?;
     let Some(file) = reference.file else {

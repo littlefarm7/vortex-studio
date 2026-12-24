@@ -2,31 +2,25 @@
 
 Objetivo: um documento tão preciso que alguém refaça o estilo sem rever o original. O produto é o estilo, com outra história; o conteúdo da obra não é copiado.
 
-Vá do geral para o detalhe: uma folha com o vídeo inteiro responde quase tudo e custa um pedido só. Amplie apenas o que ela não mostrar.
+São três passos: estudar uma vez, gravar uma vez, contar o resultado. Ver o vídeo é o que mais demora, e olhar de novo quase nunca muda a resposta.
 
-## 1. Medir
+## 1. Estudar
 
-1. get_reference sem id lista as referências. Se faltar o arquivo de alguma, siga com as outras e avise no fim.
-2. Sem medidas, use analyze_reference.
-3. get_reference com id traz planos, pulso da imagem, paleta e transcrição.
-
-## 2. Ver
-
-1. **O todo.** view_frames só com id. Peça: base da imagem em cada quadro, o que está por cima dela, o que se repete, tipos de tela que existem.
-2. **O movimento.** view_frames com motion_at, em 2 a 4 pontos: a entrada de um texto, uma troca de cena, o gancho dos primeiros segundos e um plano longo. Um quadro parado não prova animação, câmera nem transição; a tira prova.
-3. **O detalhe.** view_frames com seconds, ou com frames, até 6: um de cada tipo de tela. Peça posição e tamanho dos elementos em % do quadro, fontes, pesos, cores e contornos. Peça para medir, não para elogiar.
+1. Use só as referências citadas no pedido, no máximo 3. Sem citação, get_reference sem id lista as que existem; escolha as do mesmo estilo.
+2. Chame study_references uma vez, com todas elas. A ferramenta mede o que faltar e devolve o vídeo inteiro, o movimento e os detalhes, além de planos, paleta e transcrição. O que já foi estudado volta na hora.
+3. Siga direto para a escrita. Use view_frames só se faltar um valor de signature ou elements, e pergunte tudo de uma vez. Dúvida menor vai para unknowns.
 
 Com duas ou mais referências, o estilo é o que se repete entre elas. O que aparece em uma só pertence à história.
 
-## 3. Separar
+## 2. Separar
 
 - **Base e pacote.** Base é a imagem de fundo: filmagem, foto com movimento, animação 2D, render 3D, gráfico por código, captura de tela ou imagem que parece gerada por IA. Pacote é o que a edição pôs por cima: legendas, títulos, selos, setas, molduras. Eles são refeitos de formas diferentes.
-- **Visto e deduzido.** Escreva "visto no quadro 4", "na tira de 12 s" ou "dedução". Na dúvida entre filmagem e IA, diga "a confirmar" e o motivo. Certeza inventada estraga o molde.
+- **Visto e deduzido.** Marque o que for "dedução". Na dúvida entre filmagem e IA, diga "a confirmar" e o motivo. Certeza inventada estraga o molde.
 - **Função de cada trecho.** Prender, situar, explicar, provar, virar, concluir ou chamar para ação. A ordem dessas funções é a fórmula do vídeo.
 
-## 4. Escrever
+## 3. Escrever
 
-Grave com save_blueprint. Para uma nova versão, envie id e só o que mudou.
+Grave com save_blueprint, completo, em uma chamada. Ela grava também a Skill do molde no canal: escreva pensando em quem vai produzir com ela. Para uma nova versão, envie id e só o que mudou.
 
 - **summary:** o estilo em até três frases.
 - **signature:** de 3 a 5 traços que fazem alguém reconhecer o canal em um segundo. São os que não podem faltar ao refazer.
@@ -44,8 +38,8 @@ Grave com save_blueprint. Para uma nova versão, envie id e só o que mudou.
 
 As medidas são preenchidas pelo aplicativo: não invente números que não vieram de uma ferramenta.
 
-## 5. Conferir e entregar
+## 4. Entregar
 
-1. Releia signature e elements como se fosse refazer o vídeo agora. Se faltar um valor, volte ao passo 2 e veja só aquilo.
-2. Se o canal já tiver um vídeo feito com este molde, compare_style mostra o que ainda difere. Corrija o Blueprint quando o erro estiver nele.
-3. Diga em poucas linhas: o que identifica o estilo, o que o Vortex refaz e o que não refaz, e o que ficou a confirmar. Sugira definir como molde e gerar a Skill de produção; se o pedido já incluir isso, faça.
+Diga em poucas linhas: o que identifica o estilo, o que o Vortex refaz e o que não refaz, e o que ficou a confirmar. Informe o nome da Skill do molde. Não crie outra Skill nem peça autorização para isso.
+
+Se o pedido for corrigir um molde que já tem vídeo pronto, compare_style mostra o que ainda difere.

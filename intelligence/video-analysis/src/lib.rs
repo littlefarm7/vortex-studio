@@ -9,6 +9,7 @@ mod library;
 mod link;
 mod measure;
 mod sheet;
+mod study;
 mod transcript;
 
 pub use blueprint::{
@@ -20,6 +21,7 @@ pub use library::{
 };
 pub use measure::{Measurements, Shot, Swatch};
 pub use sheet::{columns, frames_at, moments, motion, overview, sheet};
+pub use study::{save_study, saved_study, study_points, Points};
 pub use transcript::{Segment, Transcript};
 
 use vortex_skill_factory::SkillError;

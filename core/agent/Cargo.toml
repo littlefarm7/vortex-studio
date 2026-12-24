@@ -21,6 +21,7 @@ vortex-production = { path = "../../production/engine" }
 vortex-skill-factory = { path = "../../skill-factory" }
 vortex-native-tools = { path = "../native-tools" }
 vortex-storage = { path = "../../storage" }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tempfile.workspace = true

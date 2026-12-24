@@ -6,7 +6,10 @@ use std::{
     collections::VecDeque,
     fs,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicUsize, Ordering::SeqCst},
+        Arc, Mutex,
+    },
     time::Duration,
 };
 use tempfile::TempDir;
@@ -667,22 +670,124 @@ async fn reference_becomes_blueprint_and_skill() {
             && text.contains("Uma cor por plano")
     );
 
-    f.run(
-        vec![call("create_production_skill", json!({"id": 1})), say("ok")],
-        false,
-    )
-    .await;
-    assert!(f.last_result().is_error);
+    // Cada gravação atualizou a Skill, sem pedir nada, e o primeiro molde já é o do canal.
+    let mold = f.store().list_blueprints(&f.channel).unwrap().remove(0);
+    assert!(mold.is_mold && mold.skill_id.is_some());
     f.run(
         vec![
-            call("create_production_skill", json!({"id": 1})),
             call("load_skill", json!({"skill": "producao-cores"})),
             say("ok"),
         ],
         true,
     )
     .await;
-    assert!(f.last_result().content.contains("Uma cor por plano"));
+    let skill = f.last_result().content;
+    assert!(skill.contains("Uma cor por plano") && skill.contains("Fixa"));
+    assert_eq!(f.asked(), 0);
+}
+
+/// Conta as consultas e quantas estavam abertas ao mesmo tempo.
+#[derive(Default)]
+struct Looks {
+    total: AtomicUsize,
+    open: AtomicUsize,
+    most: AtomicUsize,
+}
+
+struct Vision(Arc<Looks>);
+
+#[async_trait]
+impl ChatModel for Vision {
+    async fn step(&self, _: StepRequest<'_>, _: TextSink) -> Result<StepOutput, ModelError> {
+        unreachable!()
+    }
+    async fn context_tokens(&self) -> usize {
+        8_000
+    }
+    async fn look(&self, _: &str, images: Vec<Vec<u8>>) -> Result<String, ModelError> {
+        assert!(images.iter().all(|i| i.starts_with(&[0xff, 0xd8])));
+        self.0.total.fetch_add(1, SeqCst);
+        let open = self.0.open.fetch_add(1, SeqCst) + 1;
+        self.0.most.fetch_max(open, SeqCst);
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        self.0.open.fetch_sub(1, SeqCst);
+        Ok("Fundo chapado.".into())
+    }
+}
+
+#[tokio::test]
+async fn references_are_seen_once_and_all_together() {
+    let f = Fixture::new();
+    let clip = f.tmp.path().join("clipe.mp4");
+    let filter = "testsrc=s=160x90:d=3[a];color=blue:s=160x90:d=2[b];[a][b]concat=n=2:v=1";
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-filter_complex", filter])
+        .args(["-pix_fmt", "yuv420p"])
+        .arg(&clip)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let store = Mutex::new(f.store());
+    for _ in 0..2 {
+        vortex_video_analysis::add_file(&store, &f.channel, &clip)
+            .await
+            .unwrap();
+    }
+    let looks = Arc::new(Looks::default());
+    let study = || call("study_references", json!({"ids": [1, 2, 1]}));
+    let ask = || {
+        call(
+            "view_frames",
+            json!({"id": 1, "seconds": [1.0], "question": "Cor?"}),
+        )
+    };
+    let run = |steps| {
+        let agent = f
+            .agent(steps, Answer(false))
+            .with_vision(Some(Box::new(Vision(looks.clone()))));
+        let channel = f.channel.clone();
+        async move { agent.run(&channel, None, "Faça").await.unwrap() }
+    };
+    run(vec![study(), say("ok")]).await;
+    let text = f.last_result().content;
+    for part in [
+        "[1]",
+        "[2]",
+        "## Movimento",
+        "## Detalhes",
+        "Planos",
+        "save_blueprint",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    // Três consultas por vídeo, todas abertas juntas.
+    assert_eq!((looks.total.load(SeqCst), looks.most.load(SeqCst)), (6, 6));
+
+    // Em outro pedido, nada é visto de novo, nem pela visão geral.
+    let whole = call("view_frames", json!({"id": 1, "question": "Estilo?"}));
+    run(vec![study(), whole, say("ok")]).await;
+    assert!(f.last_result().content.contains("## Movimento"));
+    assert_eq!(looks.total.load(SeqCst), 6);
+
+    // Dúvidas têm limite.
+    run(vec![ask(), ask(), ask(), say("ok")]).await;
+    assert!(f.last_result().is_error && f.last_result().content.contains("save_blueprint"));
+    assert_eq!(looks.total.load(SeqCst), 8);
+
+    // Outro arquivo pede outro estudo.
+    let other = f.tmp.path().join("outro.mp4");
+    std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-i"])
+        .arg(&clip)
+        .args(["-t", "4", "-pix_fmt", "yuv420p"])
+        .arg(&other)
+        .status()
+        .unwrap();
+    vortex_video_analysis::attach_file(&store, &f.channel, 1, &other)
+        .await
+        .unwrap();
+    run(vec![study(), say("ok")]).await;
+    assert_eq!(looks.total.load(SeqCst), 11);
 }
 
 #[tokio::test]

@@ -69,13 +69,22 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
             schema: object(json!({ "id": id }), &[]),
         },
         ToolSpec {
+            name: "study_references",
+            description: "Estuda de 1 a 3 referências de uma vez: mede o que faltar e vê o vídeo inteiro, o movimento e os detalhes. \
+O resultado fica guardado. Use uma vez, antes de save_blueprint.",
+            schema: object(
+                json!({ "ids": { "type": "array", "items": { "type": "integer" } } }),
+                &["ids"],
+            ),
+        },
+        ToolSpec {
             name: "analyze_reference",
             description: "Mede cortes, cores, movimento e som de uma referência e extrai quadros. Pode demorar.",
             schema: object(json!({ "id": id }), &["id"]),
         },
         ToolSpec {
             name: "view_frames",
-            description: "Pergunta a um modelo com visão sobre uma referência. Só com id, mostra até 20 quadros do vídeo inteiro de uma vez. \
+            description: "Tira uma dúvida que study_references não respondeu, até 2 vezes por referência. Só com id, mostra até 20 quadros do vídeo inteiro de uma vez. \
 Com motion_at, mostra 8 instantes seguidos, para ver animação e transição. Com frames ou seconds, até 6 quadros grandes.",
             schema: object(
                 json!({
@@ -96,7 +105,7 @@ Com motion_at, mostra 8 instantes seguidos, para ver animação e transição. C
         },
         ToolSpec {
             name: "save_blueprint",
-            description: "Cria um Video Blueprint ou, com id, uma nova versão. As medidas são preenchidas pelo aplicativo. \
+            description: "Cria o molde (Video Blueprint) ou, com id, uma nova versão, e grava junto a Skill dele no canal. As medidas são preenchidas pelo aplicativo. \
 Em uma nova versão, campos ausentes de interpretation mantêm o valor.",
             schema: object(
                 json!({
@@ -148,7 +157,7 @@ Em uma nova versão, campos ausentes de interpretation mantêm o valor.",
         },
         ToolSpec {
             name: "create_production_skill",
-            description: "Gera ou atualiza a Skill de produção de um Blueprint. O usuário precisa autorizar.",
+            description: "Gera a Skill de um Blueprint antigo, que ainda não tem. save_blueprint já faz isso.",
             schema: object(json!({ "id": id }), &["id"]),
         },
     ]
@@ -159,6 +168,15 @@ pub(crate) fn summary(call: &ToolCall) -> Option<String> {
     Some(match (call.name.as_str(), id) {
         ("get_reference", Some(id)) => format!("Consultar a referência {id}"),
         ("get_reference", None) => "Listar as referências".into(),
+        ("study_references", _) => {
+            let ids: Vec<String> = call.input["ids"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|v| v.to_string())
+                .collect();
+            format!("Estudar as referências {}", ids.join(", "))
+        }
         ("analyze_reference", id) => format!("Analisar a referência {}", id.unwrap_or_default()),
         ("view_frames", id) => format!("Ver quadros da referência {}", id.unwrap_or_default()),
         ("get_blueprint", _) => "Consultar Blueprints".into(),
@@ -208,18 +226,31 @@ impl Agent {
                 },
                 Err(e) => Err(e),
             },
+            "study_references" => self.study_references(channel_id, call, limit).await,
             "view_frames" => match parse(call) {
                 Ok(args) => self.view_frames(channel_id, args).await,
                 Err(e) => Err(e),
             },
             "get_blueprint" => parse(call).and_then(|a| self.get_blueprint(channel_id, a, limit)),
-            "save_blueprint" => parse(call).and_then(|a| self.save_blueprint(channel_id, a)),
+            "save_blueprint" => match parse(call) {
+                Ok(args) => self.save_mold(channel_id, args).await,
+                Err(e) => Err(e),
+            },
             "create_production_skill" => match parse(call) {
                 Ok(args) => self.create_production_skill(channel_id, args).await,
                 Err(e) => Err(e),
             },
             _ => return None,
         })
+    }
+
+    pub(crate) fn describe_reference(
+        &self,
+        channel_id: &str,
+        id: i64,
+        limit: usize,
+    ) -> Result<String, String> {
+        self.get_reference(channel_id, OptionalId { id: Some(id) }, limit)
     }
 
     fn get_reference(
@@ -342,6 +373,15 @@ Paleta: {}. Brilho {}, contraste {}, saturação {}.\n",
         if args.frames.len().max(args.seconds.len()) > MAX_FRAMES {
             return Err(format!("Peça até {MAX_FRAMES} quadros por vez."));
         }
+        // A visão geral já foi feita no estudo: a mesma pergunta teria a mesma resposta.
+        let whole = args.frames.is_empty() && args.seconds.is_empty() && args.motion_at.is_none();
+        if let Some(study) = whole
+            .then(|| video::saved_study(&self.store, channel_id, args.id))
+            .flatten()
+        {
+            return Ok(study);
+        }
+        self.count_look(args.id)?;
         let list = |items: Vec<String>| items.join(", ");
         let (images, what) = if let Some(at) = args.motion_at {
             let seconds = args.motion_seconds.unwrap_or(1.5);
@@ -378,19 +418,7 @@ Paleta: {}. Brilho {}, contraste {}, saturação {}.\n",
                 format!("As imagens são os quadros {numbers} de um vídeo, nesta ordem."),
             )
         };
-        let prompt = format!(
-            "{what} Descreva só o que está visível. Se algo não puder ser visto, diga isso. \
-Responda em português, citando o número ou o segundo.\n\n{}",
-            args.question
-        );
-        let model = self.vision.as_deref().unwrap_or(self.model.as_ref());
-        let answer = model
-            .look(&prompt, images)
-            .await
-            .map_err(|e| format!("Não foi possível ver os quadros. {e} O usuário pode escolher um modelo com visão em Modelos de IA."))?;
-        if answer.trim().is_empty() {
-            return Err("O modelo com visão não respondeu.".into());
-        }
+        let answer = self.look_at(&what, &args.question, images).await?;
         self.store()
             .mark_frames_viewed(channel_id, args.id)
             .map_err(text)?;
@@ -421,7 +449,42 @@ Responda em português, citando o número ou o segundo.\n\n{}",
         Ok(cut(&doc.markdown(), limit))
     }
 
-    fn save_blueprint(&self, channel_id: &str, args: SaveBlueprint) -> Result<String, String> {
+    /// O molde nasce como Skill do canal. É um texto feito dos dados do Blueprint, sem
+    /// programas: não há o que autorizar.
+    async fn save_mold(&self, channel_id: &str, args: SaveBlueprint) -> Result<String, String> {
+        let (id, saved) = self.save_blueprint(channel_id, args)?;
+        let skill = video::create_skill(&self.store, &self.skills, channel_id, id, Author::Agent)
+            .await
+            .map_err(|e| format!("{saved} A Skill do molde não foi criada: {e}"))?;
+        let state = if skill.status == VersionStatus::Valid {
+            "em uso"
+        } else {
+            "reprovada na validação"
+        };
+        let store = self.store();
+        let all = store.list_blueprints(channel_id).map_err(text)?;
+        let mold = match all.iter().find(|b| b.is_mold) {
+            Some(b) if b.id == id => "É o molde do canal.".to_string(),
+            Some(b) => format!(
+                "O molde do canal continua sendo \"{}\"; o usuário troca em Molde do canal.",
+                b.title
+            ),
+            None => {
+                store.set_mold(channel_id, id).map_err(text)?;
+                "Agora é o molde do canal.".to_string()
+            }
+        };
+        Ok(format!(
+            "{saved}\nSkill do molde gravada, versão {}, {state}. {mold} Não é preciso criar outra Skill.",
+            skill.version
+        ))
+    }
+
+    fn save_blueprint(
+        &self,
+        channel_id: &str,
+        args: SaveBlueprint,
+    ) -> Result<(i64, String), String> {
         let mut store = self.store();
         let current = match args.id {
             Some(id) => Some(video::load(&store, channel_id, id).map_err(|_| {
@@ -457,9 +520,12 @@ Responda em português, citando o número ou o segundo.\n\n{}",
             &args.notes,
         )
         .map_err(text)?;
-        Ok(format!(
-            "Blueprint {} gravado, versão {}: {}",
-            saved.id, saved.version, saved.title
+        Ok((
+            saved.id,
+            format!(
+                "Blueprint {} gravado, versão {}: {}.",
+                saved.id, saved.version, saved.title
+            ),
         ))
     }
 

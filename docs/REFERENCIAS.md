@@ -9,8 +9,15 @@ O objetivo é aprender a técnica de um estilo, sem copiar o conteúdo. O usuár
 3. Clique em **Analisar**.
 4. Opcional: importe uma legenda `.srt` ou `.vtt`, ou transcreva com o Whisper. Isso permite estudar a narrativa.
 5. **Engenharia reversa:** marque as referências e clique em **Pedir Blueprint ao assistente**.
-6. Confira o Blueprint, edite e clique em **Usar como molde do canal**.
-7. **Molde do canal:** clique em **Gerar Skill de produção**.
+6. Confira o Blueprint e edite, se precisar. Ele já é uma Skill do canal, e cada mudança atualiza a Skill.
+7. O primeiro Blueprint vira o molde do canal. Para trocar, abra outro e clique em **Usar como molde do canal**.
+
+## Como o assistente estuda
+
+1. `study_references` recebe de uma a três referências e mede as que faltarem.
+2. De cada uma, três consultas saem ao mesmo tempo: o vídeo inteiro em uma folha, três trechos em movimento e cinco quadros grandes.
+3. A resposta fica em `estudo.json`. O mesmo vídeo não é visto de novo, a não ser que o arquivo mude.
+4. Depois disso, o assistente pode tirar até duas dúvidas por referência em cada pedido.
 
 ## O que é medido
 
@@ -23,7 +30,7 @@ O objetivo é aprender a técnica de um estilo, sem copiar o conteúdo. O usuár
 | Volume e silêncio | Norma EBU R128; silêncio abaixo de -40 dB por 0,4 s | Não identifica música nem efeitos |
 | Fala | Legenda ou transcrição | Depende da qualidade do texto |
 
-Um vídeo de 10 minutos em Full HD levou 46 segundos em um computador de 4 núcleos.
+Um vídeo de 10 minutos em Full HD levou 46 segundos em um computador de 4 núcleos. Desde a versão 0.3.2, o som é medido junto com a imagem, e um vídeo de 5 minutos caiu de 33 para 28 segundos.
 
 ## Programas opcionais
 
@@ -36,7 +43,7 @@ O assistente precisa de um modelo que analise imagens para ver os quadros. Se o 
 
 ## Arquivos
 
-- `References/<número>-<título>/`: vídeo, quadros e `measurements.json`.
+- `References/<número>-<título>/`: vídeo, quadros e `measurements.json` e `estudo.json`.
 - `Blueprints/<número>-<título>/`: `blueprint.md` e `blueprint.json`.
 
 ## Origem do método

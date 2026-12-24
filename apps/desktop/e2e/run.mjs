@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { phone } from "./phone.mjs";
@@ -80,7 +80,7 @@ const llm = createServer((req, res) => {
     const blueprint = prompt.includes("grave um Blueprint");
     if (prompt.includes("Faça um vídeo completo") && last.role !== "tool") {
       tool("generate_video", { name: "Quebra-gelo", prompt: "An icebreaker at dusk. No speech, no music.", format: "9:16", seconds: 4 });
-    } else if (blueprint && last.role !== "tool") tool("view_frames", { id: 1, question: "O que aparece?" });
+    } else if (blueprint && last.role !== "tool") tool("study_references", { ids: [1] });
     else if (blueprint && JSON.stringify(last.content).includes("fundo vermelho")) {
       tool("save_blueprint", {
         title: "Cores chapadas", references: [1],
@@ -433,12 +433,12 @@ try {
   await sees("Vermelho em tela cheia");
   await sees("Fundo");
   await shot("27-blueprint");
-  await click(button("Usar como molde do canal"));
-  await sees("Definido como molde do canal");
+  // O molde já nasceu como Skill do canal, e o estudo ficou guardado.
+  await sees("Este molde é uma Skill do canal");
   await click(area("Molde do canal"));
-  await click(button("Gerar Skill de produção"));
-  await sees("Skill de produção em uso, versão 1");
+  await sees("Reconhecível em um segundo");
   await shot("21-molde");
+  assert.ok(readdirSync(join(moved, "References")).some((d) => existsSync(join(moved, "References", d, "estudo.json"))));
   assert.ok(existsSync(join(moved, "Skills/producao-cores-chapadas/v1/blueprint.json")));
   assert.ok(readFileSync(join(moved, "Blueprints/001-Cores-chapadas/blueprint.md"), "utf8").includes("Trilha sonora"));
   assert.deepEqual((await invoke("list_references", { channelId: second.ok.id })).ok, []);

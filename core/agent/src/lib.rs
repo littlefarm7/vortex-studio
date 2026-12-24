@@ -8,6 +8,7 @@
 mod context;
 mod editorial;
 mod production;
+mod study;
 mod tools;
 mod video;
 
@@ -115,6 +116,8 @@ pub struct Agent {
     autonomous: bool,
     /// Narração adiantada enquanto o agente planeja o visual.
     ahead: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// Quantas vezes cada referência foi olhada de novo neste pedido.
+    looks: Mutex<std::collections::HashMap<i64, u32>>,
     emit: EventSink,
 }
 
@@ -146,6 +149,7 @@ impl Agent {
             permissions,
             autonomous: false,
             ahead: Mutex::default(),
+            looks: Mutex::default(),
             emit,
         }
     }

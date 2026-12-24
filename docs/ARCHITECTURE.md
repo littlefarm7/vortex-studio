@@ -61,9 +61,9 @@ A interface só fala com `src/api.ts`, que chama os comandos em `src-tauri/src/c
 
 1. **Medido e interpretado ficam separados.** O campo `measured` é calculado pelo aplicativo a cada gravação. O agente só escreve `interpretation`.
 2. **O agente só descreve o que observou.** Sem quadros vistos, não grava a parte visual; sem transcrição, não descreve a fala; trilha e efeitos, nunca, porque nada no aplicativo ouve o som.
-3. **Visão por pergunta.** `view_frames` envia os quadros a um modelo e devolve texto. Funciona mesmo que o modelo do agente não enxergue.
+3. **Visão em um passo.** `study_references` faz todas as consultas ao mesmo tempo e guarda a resposta. `view_frames` só tira dúvidas, com limite, e envia os quadros a um modelo e devolve texto. Funciona mesmo que o modelo do agente não enxergue.
 4. **Trabalhos longos** usam conexão própria com o banco, um por referência, e podem ser interrompidos.
-5. **O molde é um Blueprint escolhido.** Cada canal tem no máximo um. A Skill gerada guarda a versão de origem nas notas.
+5. **O molde é um Blueprint escolhido, e todo Blueprint é uma Skill.** Cada canal tem no máximo um molde. A Skill é gravada junto, sem autorização, porque é só texto feito dos dados do Blueprint. Ela guarda a versão de origem nas notas.
 
 ## Produção
 

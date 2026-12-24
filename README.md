@@ -4,7 +4,7 @@ Knowledge into Motion.
 
 Aplicativo desktop para gerenciar canais de conteúdo, estudar referências, escrever roteiros e produzir vídeos por código.
 
-**Estado: versão 0.3.1.** Testada no Linux e no Windows. No macOS, só a abertura e os testes internos.
+**Estado: versão 0.3.2.** Testada no Linux e no Windows. No macOS, só a abertura e os testes internos.
 
 **[Baixar para Windows, macOS ou Linux](https://github.com/littlefarm7/vortex-studio/releases/latest)**
 

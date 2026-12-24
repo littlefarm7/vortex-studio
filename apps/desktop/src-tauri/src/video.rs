@@ -272,13 +272,15 @@ pub struct BlueprintInput {
     notes: String,
 }
 
-#[tauri::command(async)]
-pub fn save_blueprint(
-    state: State<AppState>,
+/// Grava o Blueprint e a Skill dele.
+#[tauri::command]
+pub async fn save_blueprint(
+    app: AppHandle,
+    state: State<'_, AppState>,
     channel_id: String,
     input: BlueprintInput,
 ) -> CmdResult<Blueprint> {
-    with_store(&state, "save_blueprint", |s| {
+    let saved = with_store(&state, "save_blueprint", |s| {
         Ok(video::save(
             s,
             &channel_id,
@@ -289,14 +291,29 @@ pub fn save_blueprint(
             Author::User,
             &input.notes,
         )?)
+    })?;
+    create_blueprint_skill(app, channel_id.clone(), saved.id).await?;
+    with_store(&state, "save_blueprint", |s| {
+        Ok(s.get_blueprint(&channel_id, saved.id)?)
     })
 }
 
-#[tauri::command(async)]
-pub fn set_channel_mold(state: State<AppState>, channel_id: String, id: i64) -> CmdResult<()> {
-    with_store(&state, "set_channel_mold", |s| {
-        Ok(s.set_mold(&channel_id, id)?)
-    })
+/// Um Blueprint antigo pode ainda não ter Skill: sem ela, o molde não seria seguido.
+#[tauri::command]
+pub async fn set_channel_mold(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    channel_id: String,
+    id: i64,
+) -> CmdResult<()> {
+    let missing = with_store(&state, "set_channel_mold", |s| {
+        s.set_mold(&channel_id, id)?;
+        Ok(s.get_blueprint(&channel_id, id)?.skill_id.is_none())
+    })?;
+    if missing {
+        create_blueprint_skill(app, channel_id, id).await?;
+    }
+    Ok(())
 }
 
 #[tauri::command]

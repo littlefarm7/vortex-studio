@@ -87,6 +87,7 @@ export function BlueprintPage({ channel, id, backLabel, onBack, onAsk }: {
         {m.references.map((r) => r.title).join("; ")}.
       </p>
       {blueprint.is_mold && <span className="state ok">Molde do canal</span>}
+      {blueprint.skill_id && <p className="muted">Este molde é uma Skill do canal, e o assistente a segue ao produzir. Cada mudança aqui atualiza a Skill.</p>}
       {i.summary && <p className="lead">{i.summary}</p>}
       <ErrorNote message={error} />
       <p role="status" className={message ? "toast ok" : undefined}>{message}</p>
@@ -106,25 +107,27 @@ export function BlueprintPage({ channel, id, backLabel, onBack, onAsk }: {
                 Usar como molde do canal
               </button>
             )}
-            <button
-              className={blueprint.is_mold ? "button primary" : "button"}
-              disabled={busy}
-              onClick={() =>
-                act(async () => {
-                  const saved = await api.createBlueprintSkill(channel.id, id);
-                  return saved.status === "valid"
-                    ? `Skill de produção em uso, versão ${saved.version}`
-                    : "A Skill foi criada, mas não passou na validação. Veja em Biblioteca de Skills.";
-                })
-              }
-            >
-              {blueprint.skill_id ? "Atualizar Skill de produção" : "Gerar Skill de produção"}
-            </button>
+            {!blueprint.skill_id && (
+              <button
+                className="button"
+                disabled={busy}
+                onClick={() =>
+                  act(async () => {
+                    const saved = await api.createBlueprintSkill(channel.id, id);
+                    return saved.status === "valid"
+                      ? `Skill do molde em uso, versão ${saved.version}`
+                      : "A Skill foi criada, mas não passou na validação. Veja em Biblioteca de Skills.";
+                  })
+                }
+              >
+                Criar a Skill do molde
+              </button>
+            )}
             <button className="button" onClick={() => setEditing(true)}>Editar</button>
             <button
               className="button"
               disabled={running}
-              onClick={() => onAsk(`Revise o Blueprint ${id}, "${doc.title}", com a Skill video-blueprint. Veja mais quadros das referências ${references.join(", ")} e grave uma nova versão.`)}
+              onClick={() => onAsk(`Revise o Blueprint ${id}, "${doc.title}", com a Skill video-blueprint. Use o estudo já feito das referências ${references.join(", ")}, tire só as dúvidas que faltarem e grave uma nova versão.`)}
             >
               Pedir revisão ao assistente
             </button>

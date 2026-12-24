@@ -1,6 +1,7 @@
 //! Medições objetivas com FFmpeg.
 
 use crate::{fail, Result};
+use futures_util::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{fs, path::Path, time::Duration};
@@ -10,6 +11,8 @@ const MAX_DURATION: f64 = 3.0 * 3600.0;
 const MAX_FRAMES: usize = 40;
 const MIN_SHOT: f64 = 0.15;
 const TIMEOUT: Duration = Duration::from_secs(3600);
+/// Quadros extraídos ao mesmo tempo.
+const TOGETHER: usize = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Shot {
@@ -98,31 +101,37 @@ pub(crate) async fn measure(
     let info = probe(video).await?;
     let tmp = tempfile::TempDir::new()?;
 
-    progress("Detectando cortes e medindo a imagem");
+    progress("Detectando cortes, medindo a imagem e o som");
     // Os filtros gravam em arquivos do diretório atual: caminhos com ":" e
     // espaços exigiriam escape diferente em cada sistema.
     let graph = "[0:v:0]scale=320:-2,split=2[a][b];\
         [a]scdet=t=10,metadata=mode=print:key=lavfi.scd.time:file=cuts.txt[x];\
         [b]fps=4,signalstats,metadata=mode=print:file=stats.txt[y]";
-    ffmpeg(
-        tmp.path(),
-        video,
-        &[
-            "-filter_complex",
-            graph,
-            "-map",
-            "[x]",
-            "-f",
-            "null",
-            "-",
-            "-map",
-            "[y]",
-            "-f",
-            "null",
-            "-",
-        ],
-    )
-    .await?;
+    let args = [
+        "-filter_complex",
+        graph,
+        "-map",
+        "[x]",
+        "-f",
+        "null",
+        "-",
+        "-map",
+        "[y]",
+        "-f",
+        "null",
+        "-",
+    ];
+    // O som usa pouco processador: mede junto com a imagem.
+    let sound = async {
+        if info.has_audio {
+            let filter = "silencedetect=noise=-40dB:d=0.4,ebur128=metadata=1,\
+                ametadata=mode=print:file=audio.txt";
+            let args = ["-map", "0:a:0", "-af", filter, "-f", "null", "-"];
+            ffmpeg(tmp.path(), video, &args).await?;
+        }
+        Ok(())
+    };
+    tokio::try_join!(ffmpeg(tmp.path(), video, &args), sound)?;
     let mut shots = shots(&read(tmp.path(), "cuts.txt"), info.duration);
     let stats = read(tmp.path(), "stats.txt");
     let average = |key| mean(&values(&stats, key));
@@ -135,15 +144,6 @@ pub(crate) async fn measure(
     let mut loudness_curve = vec![];
     let mut silence_share = 1.0;
     if info.has_audio {
-        progress("Medindo o som");
-        let filter = "silencedetect=noise=-40dB:d=0.4,ebur128=metadata=1,\
-            ametadata=mode=print:file=audio.txt";
-        ffmpeg(
-            tmp.path(),
-            video,
-            &["-map", "0:a:0", "-af", filter, "-f", "null", "-"],
-        )
-        .await?;
         let audio = read(tmp.path(), "audio.txt");
         // -70 é o valor que o filtro usa quando não há som suficiente para medir.
         loudness = values(&audio, "lavfi.r128.I")
@@ -310,33 +310,45 @@ fn shots(cuts: &str, duration: f64) -> Vec<Shot> {
 async fn extract_frames(video: &Path, dir: &Path, shots: &mut [Shot]) -> Result<()> {
     let total = shots.len();
     let wanted = total.min(MAX_FRAMES);
-    for i in 0..wanted {
-        let shot = &mut shots[i * total / wanted];
-        let number = i as u32 + 1;
-        let at = format!("{:.3}", (shot.start + shot.end) / 2.0);
-        let mut args: Vec<String> = ["-hide_banner", "-nostdin", "-v", "error", "-ss", &at, "-i"]
-            .map(String::from)
-            .to_vec();
-        args.push(video.display().to_string());
-        args.extend(
-            [
-                "-frames:v",
-                "1",
-                "-vf",
-                "scale='min(960,iw)':-2",
-                "-q:v",
-                "4",
-                "-y",
-            ]
-            .map(String::from),
-        );
-        args.push(frame_name(number));
-        execute("ffmpeg", args, dir, Duration::from_secs(120)).await?;
+    let jobs: Vec<_> = (0..wanted)
+        .map(|i| {
+            let at = i * total / wanted;
+            (at, i as u32 + 1, (shots[at].start + shots[at].end) / 2.0)
+        })
+        .collect();
+    let mut done = stream::iter(jobs)
+        .map(|(shot, number, at)| async move {
+            let at = format!("{at:.3}");
+            let mut args: Vec<String> =
+                ["-hide_banner", "-nostdin", "-v", "error", "-ss", &at, "-i"]
+                    .map(String::from)
+                    .to_vec();
+            args.push(video.display().to_string());
+            args.extend(
+                [
+                    "-frames:v",
+                    "1",
+                    "-vf",
+                    "scale='min(960,iw)':-2",
+                    "-q:v",
+                    "4",
+                    "-y",
+                ]
+                .map(String::from),
+            );
+            args.push(frame_name(number));
+            execute("ffmpeg", args, dir, Duration::from_secs(120)).await?;
+            Ok::<_, crate::VideoError>((shot, number))
+        })
+        .buffer_unordered(TOGETHER);
+    while let Some(result) = done.next().await {
+        let (shot, number) = result?;
         // Perto do fim, o vídeo pode acabar antes do instante pedido.
         if dir.join(frame_name(number)).is_file() {
-            shot.frame = Some(number);
+            shots[shot].frame = Some(number);
         }
     }
+    drop(done);
     if shots.iter().all(|s| s.frame.is_none()) {
         return fail(
             "invalid_video",

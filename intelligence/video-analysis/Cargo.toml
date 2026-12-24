@@ -7,6 +7,7 @@ publish.workspace = true
 description = "Mede vídeos de referência com FFmpeg e monta o Video Blueprint."
 
 [dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
