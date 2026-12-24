@@ -9,8 +9,8 @@ all=$(jq -c --arg v "$current" --arg c "$GITHUB_SHA" \
 if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
   chosen='[]'
   for version in $(jq -r '.[].versao' <<< "$all"); do
-    files=$(gh release view "v$version" --json assets --jq '[.assets[].name] | map(select(test("\\.(exe|AppImage)$"))) | length' 2> /dev/null || echo 0)
-    [ "$files" = 2 ] || chosen=$(jq -c --arg v "$version" --argjson all "$all" '. + [$all[] | select(.versao == $v)]' <<< "$chosen")
+    files=$(gh release view "v$version" --json assets --jq '[.assets[].name] | map(select(test("\\.(exe|AppImage|dmg)$"))) | length' 2> /dev/null || echo 0)
+    [ "$files" = 3 ] || chosen=$(jq -c --arg v "$version" --argjson all "$all" '. + [$all[] | select(.versao == $v)]' <<< "$chosen")
   done
 else
   if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$current" ]; then

@@ -2,6 +2,7 @@
 #
 # "Run workflow" publica todas as versões de .github/versoes.json que ainda não têm os arquivos.
 # Uma etiqueta v0.0.0 publica a versão dela. Uma mudança neste arquivo só testa os pacotes.
+# O macOS vem por último, separado: a fila dele no GitHub pode demorar e não segura os outros.
 name: Lançamento
 
 on:
@@ -100,4 +101,64 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [ -n "$(ls pronto 2> /dev/null)" ] || { echo "::error::Nenhum pacote desta versão ficou pronto."; exit 1; }
+          .github/scripts/publicar.sh "${{ matrix.alvo.versao }}" "${{ matrix.alvo.commit }}" "${{ needs.plano.outputs.atual }}"
+
+  macos:
+    needs: [plano, publicar]
+    if: ${{ !cancelled() && needs.plano.result == 'success' && needs.plano.outputs.versoes != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        alvo: ${{ fromJSON(needs.plano.outputs.versoes) }}
+    name: macos ${{ matrix.alvo.versao }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.alvo.commit }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Preparar e testar
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          brew install -q ffmpeg
+          .github/scripts/run.sh cargo test --workspace --no-fail-fast
+      - name: Compilar
+        working-directory: apps/desktop
+        run: npm ci && ../../.github/scripts/run.sh npx tauri build --bundles dmg --target universal-apple-darwin
+      - name: Instalar e abrir o pacote pronto
+        run: .github/scripts/open-package.sh macos
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pacote-${{ matrix.alvo.versao }}-macos
+          path: pronto/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publicar-macos:
+    needs: [plano, publicar, macos]
+    if: ${{ !cancelled() && needs.publicar.result != 'skipped' && needs.plano.outputs.versoes != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        alvo: ${{ fromJSON(needs.plano.outputs.versoes) }}
+    name: publicar macos ${{ matrix.alvo.versao }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: pacote-${{ matrix.alvo.versao }}-macos
+          merge-multiple: true
+          path: pronto
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -n "$(ls pronto 2> /dev/null)" ] || { echo "::warning::O pacote do macOS desta versão não ficou pronto."; exit 0; }
           .github/scripts/publicar.sh "${{ matrix.alvo.versao }}" "${{ matrix.alvo.commit }}" "${{ needs.plano.outputs.atual }}"

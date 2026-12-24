@@ -86,7 +86,7 @@ tabs.forEach((tab, i) => {
 
 // Downloads: os arquivos vêm da última versão publicada no GitHub.
 const agent = navigator.userAgent;
-const system = /iPhone|iPad/.test(agent) ? null : /Android/.test(agent) ? "android" : /Windows/.test(agent) ? "windows" : /Linux/.test(agent) ? "linux" : null;
+const system = /iPhone|iPad/.test(agent) ? null : /Android/.test(agent) ? "android" : /Windows/.test(agent) ? "windows" : /Mac/.test(agent) ? "macos" : /Linux/.test(agent) ? "linux" : null;
 const mains = document.querySelectorAll("[data-main]");
 const mine = document.querySelector(`[data-os="${system}"]`);
 mine?.classList.add("yours-os");
