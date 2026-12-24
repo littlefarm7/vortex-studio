@@ -1,18 +1,15 @@
 // Cenas do filme: início em segundos, tecnologia e o que ela desenha.
 const SCENES = [
-  {from: 0, to: 5, tech: "Three.js", text: "Three.js: um globo em 3D, com luz e câmera em movimento."},
-  {from: 5, to: 11, tech: "D3", text: "D3: os dados viram desenho, com a proporção exata."},
-  {from: 11, to: 18.1, tech: "Canvas", text: "Canvas e shader: 150 placas de gelo derretem sobre a água."},
-  {from: 18.1, to: 24.1, tech: "Mapa", text: "Mapa do Vortex: a rota é traçada por coordenadas reais."},
-  {from: 24.1, to: 31.2, tech: "anime.js", text: "anime.js: as barras crescem em sequência, na mesma escala."},
-  {from: 31.2, to: 37.2, tech: "Canvas", text: "Canvas e D3: o polo visto de cima, com os cinco países em destaque."},
+  { from: 0, to: 5.8, tech: "D3", text: "D3: os dados viram desenho, na proporção exata." },
+  { from: 5.8, to: 12.9, tech: "Canvas", text: "Canvas e shader: 150 placas de gelo derretem sobre a água." },
+  { from: 12.9, to: 18.9, tech: "Mapa", text: "Mapa do Vortex: a rota é traçada por coordenadas reais." },
+  { from: 18.9, to: 26, tech: "anime.js", text: "anime.js: as barras crescem em sequência, na mesma escala." },
+  { from: 26, to: 32, tech: "Canvas e D3", text: "Canvas e D3: o polo visto de cima, com os cinco países em destaque." },
 ];
 const film = document.getElementById("film");
 const track = document.getElementById("track");
 const play = document.getElementById("play");
-const sound = document.getElementById("sound");
 const label = document.getElementById("scene");
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const buttons = SCENES.map((scene, i) => {
   const button = document.createElement("button");
@@ -21,8 +18,8 @@ const buttons = SCENES.map((scene, i) => {
   button.innerHTML = `<span>${scene.tech}</span>`;
   button.setAttribute("aria-label", `Cena ${i + 1}, ${scene.tech}`);
   button.addEventListener("click", () => {
-    film.currentTime = scene.from + 0.6;
-    if (!calm) void film.play().catch(() => {});
+    film.currentTime = scene.from + 0.05;
+    void film.play();
     draw();
   });
   track.append(button);
@@ -39,28 +36,32 @@ function draw() {
   buttons.forEach((b, i) => (i === now ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current")));
   label.textContent = SCENES[now].text;
 }
-(function tick() {
-  if (!film.paused) draw();
-  requestAnimationFrame(tick);
-})();
+const tick = () => {
+  draw();
+  if (!film.paused) requestAnimationFrame(tick);
+};
 draw();
 film.addEventListener("seeked", draw);
-
-const names = () => (play.textContent = film.paused ? "Reproduzir" : "Pausar");
-film.addEventListener("play", names);
-film.addEventListener("pause", names);
-play.addEventListener("click", () => (film.paused ? film.play() : film.pause()));
-sound.addEventListener("click", () => {
-  film.muted = !film.muted;
-  sound.textContent = film.muted ? "Ligar o som" : "Desligar o som";
-  sound.setAttribute("aria-pressed", String(!film.muted));
-  // Quem liga o som quer ouvir a história do começo.
-  if (!film.muted) {
-    film.currentTime = 0;
-    void film.play();
-  }
+film.addEventListener("play", () => {
+  // Depois do primeiro clique, os controles do navegador cuidam de som, pausa e tela cheia.
+  play.hidden = true;
+  film.controls = true;
+  tick();
 });
-if (!calm) void film.play().catch(() => {});
+play.addEventListener("click", () => {
+  void film.play();
+  film.focus();
+});
+
+// O menu acompanha a parte da página que está na tela.
+const links = [...document.querySelectorAll(".top nav a")];
+const parts = links.map((l) => document.querySelector(l.getAttribute("href")));
+const follow = () => {
+  const at = parts.findLastIndex((p) => p.getBoundingClientRect().top < innerHeight * 0.4);
+  links.forEach((l, i) => (i === Math.max(0, at) ? l.setAttribute("aria-current", "true") : l.removeAttribute("aria-current")));
+};
+addEventListener("scroll", follow, { passive: true });
+follow();
 
 // Etapas: clique ou setas do teclado.
 const tabs = [...document.querySelectorAll('[role="tab"]')];
@@ -86,17 +87,17 @@ tabs.forEach((tab, i) => {
 // Downloads: os arquivos vêm da última versão publicada no GitHub.
 const agent = navigator.userAgent;
 const system = /Android|iPhone|iPad/.test(agent) ? null : /Windows/.test(agent) ? "windows" : /Mac/.test(agent) ? "macos" : /Linux/.test(agent) ? "linux" : null;
-const main = document.querySelector("[data-main]");
-const note = document.querySelector("[data-main-note]");
+const mains = document.querySelectorAll("[data-main]");
 const mine = document.querySelector(`[data-os="${system}"]`);
 mine?.classList.add("yours-os");
+if (system) document.querySelectorAll("[data-icon] use").forEach((u) => u.setAttribute("href", `#i-${system}`));
 
 fetch("https://api.github.com/repos/littlefarm7/vortex-studio/releases/latest")
   .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
   .then((release) => {
     const version = release.tag_name.replace(/^v/, "");
-    document.querySelector("[data-version]").textContent =
-      `Versão ${version}, de ${new Date(release.published_at).toLocaleDateString("pt-BR")}. Gratuito.`;
+    const day = new Date(release.published_at).toLocaleDateString("pt-BR");
+    document.querySelector("[data-version]").textContent = `Versão ${version}, de ${day}. Gratuito.`;
     for (const link of document.querySelectorAll("[data-file]")) {
       const file = release.assets.find((a) => a.name.endsWith(link.dataset.file));
       if (!file) continue;
@@ -104,11 +105,7 @@ fetch("https://api.github.com/repos/littlefarm7/vortex-studio/releases/latest")
       link.closest("li").querySelector("[data-size]").textContent = `${Math.round(file.size / 1e6)} MB`;
     }
     const link = mine?.querySelector("[data-file]");
-    if (link?.href.includes("/download/")) {
-      main.href = link.href;
-      main.textContent = `Baixar para ${mine.querySelector("strong").textContent}`;
-      note.textContent = `Versão ${version}, gratuita`;
-    }
+    if (link?.href.includes("/download/")) mains.forEach((m) => (m.href = link.href));
   })
   .catch((status) => {
     // Sem nenhuma versão publicada, o GitHub responde 404. Outros erros mantêm os links.
