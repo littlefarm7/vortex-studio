@@ -31,6 +31,15 @@ Opcionais: yt-dlp, para baixar referências por link, e Whisper, para transcreve
 
 Cada canal pode ter a própria voz, em **Identidade do canal**.
 
+Para usar as suas vozes do VoiceStudio:
+
+1. Instale o VoiceStudio, gratuito, em voicestudio.sh. Abra-o e conclua a configuração.
+2. Instale nele um motor que fale português e salve uma voz.
+3. No Vortex, em **Narrador**, escolha **VoiceStudio, com as suas vozes**.
+4. Escolha a voz e clique em **Ouvir amostra**.
+
+O modelo padrão dele, OmniVoice, não permite uso comercial. Para canal monetizado, use outro motor. Só use a voz de alguém com autorização da pessoa.
+
 ## 4. Criar um canal
 
 1. Clique em **Novo canal**.
@@ -134,6 +143,7 @@ O aplicativo não gera filmagem realista nem pessoas. Para isso, adicione imagen
 - **“A cena não terminou de desenhar”:** peça ao assistente para simplificar o código dessa cena.
 - **Limite da assinatura atingido:** espere a renovação ou troque o modelo.
 - **A pasta do canal sumiu:** se você a moveu, o aplicativo oferece localizar a pasta.
+- **O VoiceStudio não aparece conectado:** abra-o, espere carregar e clique em **Verificar de novo**.
 - **A voz sai robótica:** instale um narrador em **Configurações**.
 
 ## 13. Onde ficam os arquivos

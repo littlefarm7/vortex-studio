@@ -1,8 +1,8 @@
 //! Production Engine.
 //!
 //! O agente e o usuário descrevem cada cena em camadas (texto, mapa, gráfico,
-//! imagem, SVG). O motor em `production/remotion` desenha as camadas. Nenhum
-//! código escrito pelo agente é executado.
+//! imagem, SVG). O motor em `production/remotion` desenha as camadas. O código
+//! de cenas escrito pelo agente roda isolado, no navegador do motor.
 
 mod assets;
 mod audio;
@@ -18,7 +18,10 @@ pub use assets::{import as import_assets, list as list_assets, Asset, AssetKind}
 pub use audio::{speak_sample, Voice, VoiceEngine};
 pub use engine::{Engine, EngineStatus};
 pub use inspect::{Finding, Level};
-pub use narrator::{Component, Narrator, NarratorStatus, NarratorVoice};
+pub use narrator::{
+    Component, Narrator, NarratorStatus, NarratorVoice, VoiceStudioState, VoiceStudioStatus,
+    VoiceStudioVoice,
+};
 pub use package::{
     export, load_package, render_thumbnail, save_package, Chapter, PackageDoc, Thumbnail,
 };

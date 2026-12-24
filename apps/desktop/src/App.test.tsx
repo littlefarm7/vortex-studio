@@ -566,6 +566,38 @@ test("a conta do OpenCode entra pelo navegador e lista os modelos", async () => 
   expect(await screen.findByRole("button", { name: "Entrar com a conta do OpenCode" })).toBeEnabled();
 });
 
+test("vozes do VoiceStudio: instalar, escolher e ver o aviso de licença", async () => {
+  let state = "absent";
+  let voice = { engine: "system", model: "" };
+  const all = [
+    { id: "omnivoice|ab12", name: "Minha voz", engine_name: "OmniVoice", non_commercial: true },
+    { id: "supertonic3|M1", name: "M1", engine_name: "Supertonic-3", non_commercial: false },
+  ];
+  backend([], {
+    narrator_status: () => ({ kokoro: false, qwen: false, designer: false, voices: [] }),
+    get_settings: () => ({ storage_root: "/d", database: "/d/db", logs: null, version: "0.2.0" }),
+    get_voice: () => voice,
+    set_voice: (args) => void (voice = args.voice as typeof voice),
+    voicestudio_status: () => ({ state, version: state === "running" ? "0.6.3" : null, voices: state === "running" ? all : [] }),
+    open_voicestudio: () => void (state = "running"),
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Configurações" }));
+  await user.selectOptions(await screen.findByLabelText("Narrador"), "voicestudio");
+  expect(await screen.findByText(/voicestudio\.sh/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Ouvir amostra" })).toBeDisabled();
+  state = "stopped";
+  await user.click(screen.getByRole("button", { name: "Verificar de novo" }));
+  await user.click(await screen.findByRole("button", { name: "Abrir VoiceStudio" }));
+  await user.selectOptions(await screen.findByLabelText("Voz do VoiceStudio"), "omnivoice|ab12");
+  expect(voice).toEqual({ engine: "voicestudio", model: "omnivoice|ab12" });
+  expect(await screen.findByText(/só permite uso não comercial/)).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText("Voz do VoiceStudio"), "supertonic3|M1");
+  await vi.waitFor(() => expect(screen.queryByText(/só permite uso não comercial/)).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "Ouvir amostra" })).toBeEnabled();
+});
+
 test("o manual abre com capítulos, passos e nomes em destaque", async () => {
   backend([]);
   render(<App />);

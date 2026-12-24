@@ -13,6 +13,7 @@ use vortex_agent::{NarrateAhead, Studio};
 use vortex_production::{
     self as production, Asset, Component, Engine, EngineStatus, Finding, Narrator, NarratorStatus,
     NarratorVoice, PackageDoc, PlanDoc, ProductionError, Progress, RenderOptions, Voice,
+    VoiceStudioStatus,
 };
 use vortex_storage::{Author, DocKind, DocVersion, Format, Render, Store};
 
@@ -44,7 +45,11 @@ fn engine(app: &AppHandle) -> CmdResult<Engine> {
 fn narrator(app: &AppHandle) -> CmdResult<Narrator> {
     #[cfg(debug_assertions)]
     if let Some(dir) = std::env::var_os("VORTEX_NARRATOR_DIR") {
-        return Ok(Narrator::new(dir.into()));
+        let narrator = Narrator::new(dir.into());
+        return Ok(match std::env::var("VORTEX_VOICESTUDIO") {
+            Ok(url) => narrator.with_voicestudio(&url),
+            Err(_) => narrator,
+        });
     }
     let dir = app
         .path()
@@ -217,6 +222,25 @@ pub async fn speak_scene(
 #[tauri::command(async)]
 pub fn narrator_status(app: AppHandle) -> CmdResult<NarratorStatus> {
     Ok(narrator(&app)?.status())
+}
+
+#[tauri::command]
+pub async fn voicestudio_status(app: AppHandle) -> CmdResult<VoiceStudioStatus> {
+    Ok(narrator(&app)?.voicestudio_status().await?)
+}
+
+/// Abre o VoiceStudio em segundo plano e espera ele ficar pronto.
+#[tauri::command]
+pub async fn open_voicestudio(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    on_step: Channel<Step>,
+) -> CmdResult<()> {
+    let narrator = narrator(&app)?;
+    let progress = reporter(on_step);
+    let job = narrator.open_voicestudio(&progress);
+    state.jobs.run("voicestudio", job).await?;
+    Ok(())
 }
 
 #[tauri::command]

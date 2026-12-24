@@ -417,7 +417,7 @@ export interface PackageDoc {
 export type EngineStatus = "ready" | "not_installed" | "missing_node";
 
 export interface Voice {
-  engine: "qwen" | "kokoro" | "system" | "piper" | "none";
+  engine: "qwen" | "kokoro" | "voicestudio" | "system" | "piper" | "none";
   model: string;
 }
 
@@ -435,6 +435,12 @@ export interface NarratorStatus {
   qwen: boolean;
   designer: boolean;
   voices: NarratorVoice[];
+}
+
+export interface VoiceStudioStatus {
+  state: "running" | "starting" | "stopped" | "absent";
+  version: string | null;
+  voices: { id: string; name: string; engine_name: string; non_commercial: boolean }[];
 }
 
 export interface Step {
@@ -572,6 +578,8 @@ export const api = {
   setAutonomy: (on: boolean) => invoke<void>("set_autonomy", { on }),
   claudeSignIn: () => invoke<void>("claude_sign_in"),
   opencodeSignOut: () => invoke<void>("opencode_sign_out"),
+  voicestudioStatus: () => invoke<VoiceStudioStatus>("voicestudio_status"),
+  openVoicestudio: (onStep: (s: Step) => void) => invoke<void>("open_voicestudio", { onStep: steps(onStep) }),
   narratorStatus: () => invoke<NarratorStatus>("narrator_status"),
   installNarrator: (component: NarratorComponent, onStep: (s: Step) => void) =>
     invoke<void>("install_narrator", { component, onStep: steps(onStep) }),

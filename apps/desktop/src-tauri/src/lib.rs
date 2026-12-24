@@ -90,6 +90,8 @@ pub fn run() {
             production::speak_sample,
             production::speak_scene,
             production::narrator_status,
+            production::voicestudio_status,
+            production::open_voicestudio,
             production::install_narrator,
             production::uninstall_narrator,
             production::create_voice,

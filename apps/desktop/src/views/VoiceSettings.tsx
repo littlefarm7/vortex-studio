@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   api, pickFile,
-  type Channel, type NarratorComponent, type NarratorStatus, type Voice,
+  type Channel, type NarratorComponent, type NarratorStatus, type Voice, type VoiceStudioStatus,
 } from "../api";
 import { startJob, useJobs } from "../jobs";
 import { ErrorNote, useAction } from "../ui";
@@ -9,6 +9,7 @@ import { ErrorNote, useAction } from "../ui";
 const ENGINES: Record<Voice["engine"], string> = {
   qwen: "Qwen, mais expressiva",
   kokoro: "Kokoro, rápida",
+  voicestudio: "VoiceStudio, com as suas vozes",
   system: "Voz do sistema, robótica",
   piper: "Piper, com arquivo próprio",
   none: "Nenhuma, vou gravar",
@@ -84,6 +85,8 @@ function VoicePicker({ status, channelId }: { status: NarratorStatus; channelId:
   const [sample, setSample] = useState("");
   const [step, setStep] = useState("");
   const { busy, error, run } = useAction();
+  const uses = voice?.engine === "voicestudio";
+  const studio = useVoiceStudio(uses);
   useEffect(() => void run(async () => setVoice(await api.getVoice(channelId))), [channelId]);
   if (voice === undefined) return <ErrorNote message={error} />;
 
@@ -122,6 +125,23 @@ function VoicePicker({ status, channelId }: { status: NarratorStatus; channelId:
             </select>
           </label>
         )}
+        {uses && studio.status && studio.status.voices.length > 0 && (
+          <label className="field">
+            Voz do VoiceStudio
+            <select
+              value={studio.status.voices.some((v) => v.id === voice.model) ? voice.model : ""}
+              disabled={busy}
+              onChange={(e) => change({ ...voice, model: e.target.value })}
+            >
+              <option value="" disabled>Escolha uma voz</option>
+              {[...new Set(studio.status.voices.map((v) => v.engine_name))].map((name) => (
+                <optgroup key={name} label={name}>
+                  {studio.status?.voices.filter((v) => v.engine_name === name).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        )}
         {voice?.engine === "piper" && (
           <button
             className="button"
@@ -139,7 +159,7 @@ function VoicePicker({ status, channelId }: { status: NarratorStatus; channelId:
         {voice && voice.engine !== "none" && (
           <button
             className="button"
-            disabled={busy || missing}
+            disabled={busy || missing || (uses && !voice.model)}
             onClick={() =>
               run(async () => {
                 setSample("");
@@ -153,9 +173,73 @@ function VoicePicker({ status, channelId }: { status: NarratorStatus; channelId:
         )}
       </div>
       {missing && <p className="muted">Este narrador não está instalado. {channelId ? "Instale-o em Configurações." : "Instale-o abaixo."}</p>}
+      {uses && <VoiceStudioHelp {...studio} model={voice.model} />}
       {voice?.engine === "piper" && voice.model && <p className="path">{voice.model}</p>}
       {busy && step && <p className="muted" role="status">{step}…</p>}
       {sample && <audio controls autoPlay src={sample} />}
+      <ErrorNote message={error} />
+    </>
+  );
+}
+
+/** Consulta o VoiceStudio só quando ele é o narrador escolhido. */
+function useVoiceStudio(active: boolean) {
+  const [status, setStatus] = useState<VoiceStudioStatus | null>(null);
+  const { busy, error, run } = useAction();
+  const [step, setStep] = useState("");
+  const check = () => run(async () => setStatus(await api.voicestudioStatus()));
+  const open = () =>
+    run(async () => {
+      setStep("Abrindo o VoiceStudio");
+      try {
+        await api.openVoicestudio((s) => setStep(s.step));
+        setStatus(await api.voicestudioStatus());
+      } finally {
+        setStep("");
+      }
+    });
+  useEffect(() => {
+    if (active) void check();
+  }, [active]);
+  return { status, busy, error, step, check, open };
+}
+
+function VoiceStudioHelp({ status, busy, error, step, check, open, model }: ReturnType<typeof useVoiceStudio> & { model: string }) {
+  const chosen = status?.voices.find((v) => v.id === model);
+  return (
+    <>
+      {status?.state === "running" && (
+        <p className="ok">Conectado ao VoiceStudio {status.version}</p>
+      )}
+      {status?.state === "running" && status.voices.length === 0 && (
+        <p>Nenhuma voz em português. No VoiceStudio, instale um motor que fale português e salve uma voz. Depois, clique em Verificar de novo.</p>
+      )}
+      {status?.state === "starting" && <p className="muted">O VoiceStudio está carregando. Espere e clique em Verificar de novo.</p>}
+      {status?.state === "stopped" && <p>O VoiceStudio está fechado. Ele também abre sozinho quando um vídeo precisa da narração.</p>}
+      {status?.state === "absent" && (
+        <ol className="steps">
+          <li>Instale o VoiceStudio, gratuito, em voicestudio.sh.</li>
+          <li>Abra-o e conclua a configuração inicial.</li>
+          <li>Salve uma voz nele, ou escolha um motor com vozes prontas.</li>
+          <li>Volte aqui e clique em Verificar de novo.</li>
+        </ol>
+      )}
+      {chosen?.non_commercial && (
+        <p className="warn">
+          O modelo desta voz, {chosen.engine_name}, só permite uso não comercial. Em canal monetizado, use a voz de outro motor.
+        </p>
+      )}
+      {status && !chosen?.non_commercial && status.voices.length > 0 && (
+        <p className="muted">Cada motor do VoiceStudio tem a própria licença. Confira a do seu antes de publicar.</p>
+      )}
+      {status && model && status.state === "running" && !chosen && status.voices.length > 0 && (
+        <p className="warn">A voz escolhida não está mais no VoiceStudio. Escolha outra.</p>
+      )}
+      <div className="actions">
+        {status?.state === "stopped" && <button className="button" disabled={busy} onClick={() => void open()}>Abrir VoiceStudio</button>}
+        <button className="button" disabled={busy} onClick={() => void check()}>Verificar de novo</button>
+      </div>
+      {busy && step && <p className="muted" role="status">{step}…</p>}
       <ErrorNote message={error} />
     </>
   );

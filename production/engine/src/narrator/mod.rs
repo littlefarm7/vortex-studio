@@ -4,8 +4,11 @@
 //! Nada é baixado sem o usuário pedir.
 
 mod files;
+mod voicestudio;
 
-use crate::{fail, Progress, Result};
+pub use voicestudio::{VoiceStudioState, VoiceStudioStatus, VoiceStudioVoice};
+
+use crate::{fail, Progress, Result, Voice, VoiceEngine};
 use files::Remote;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -140,11 +143,15 @@ pub(crate) struct Line {
 #[derive(Debug, Clone)]
 pub struct Narrator {
     dir: PathBuf,
+    voicestudio: Option<String>,
 }
 
 impl Narrator {
     pub fn new(dir: PathBuf) -> Self {
-        Self { dir }
+        Self {
+            dir,
+            voicestudio: None,
+        }
     }
 
     pub fn status(&self) -> NarratorStatus {
@@ -332,8 +339,26 @@ impl Narrator {
         }
     }
 
+    /// Gera as falas com o motor da voz escolhida.
+    pub(crate) async fn generate(
+        &self,
+        voice: &Voice,
+        lines: &[Line],
+        progress: &Progress,
+    ) -> Result<()> {
+        let component = match voice.engine {
+            VoiceEngine::Voicestudio => {
+                return self.speak_voicestudio(&voice.model, lines, progress).await
+            }
+            VoiceEngine::Kokoro => Component::Kokoro,
+            VoiceEngine::Qwen => Component::Qwen,
+            _ => return Ok(()),
+        };
+        self.speak(component, &voice.model, lines, progress).await
+    }
+
     /// Gera todas as falas em um só processo: carregar o modelo é demorado.
-    pub(crate) async fn speak(
+    async fn speak(
         &self,
         component: Component,
         voice: &str,
@@ -545,14 +570,17 @@ fn split(text: &str) -> Vec<String> {
     parts
 }
 
-fn client() -> Result<reqwest::Client> {
+fn client_builder() -> reqwest::ClientBuilder {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
-    reqwest::Client::builder()
-        .user_agent(concat!("VortexStudio/", env!("CARGO_PKG_VERSION")))
+    reqwest::Client::builder().user_agent(concat!("VortexStudio/", env!("CARGO_PKG_VERSION")))
+}
+
+fn client() -> Result<reqwest::Client> {
+    client_builder()
         .connect_timeout(Duration::from_secs(20))
         .read_timeout(Duration::from_secs(60))
         .build()

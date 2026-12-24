@@ -293,7 +293,7 @@ function Scenes({ channel, project, plan, unsaved, assets, canDraw, readOnly, on
   useEffect(() => {
     void (async () => {
       const voice = (await api.getVoice(channel.id)) ?? (await api.getVoice(null));
-      setVaries(voice?.engine === "qwen");
+      setVaries(voice?.engine === "qwen" || voice?.engine === "voicestudio");
     })().catch(() => setVaries(false));
   }, [channel.id]);
   const { busy, error, run } = useAction();

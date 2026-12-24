@@ -2,7 +2,7 @@
 
 use crate::{
     fail,
-    narrator::{Component, Line, Narrator},
+    narrator::{Line, Narrator},
     plan::PlanDoc,
     Progress, Result,
 };
@@ -34,6 +34,8 @@ pub enum VoiceEngine {
     Kokoro,
     /// Qwen3-TTS: o mais expressivo; mais lento sem placa de vídeo.
     Qwen,
+    /// VoiceStudio, um aplicativo à parte aberto neste computador.
+    Voicestudio,
     /// Sem voz sintética: só gravações.
     None,
 }
@@ -42,17 +44,15 @@ pub enum VoiceEngine {
 #[serde(default)]
 pub struct Voice {
     pub engine: VoiceEngine,
-    /// Arquivo .onnx do Piper, ou o identificador da voz do Kokoro ou do Qwen.
+    /// Arquivo .onnx do Piper, ou o identificador da voz nos outros narradores.
     pub model: String,
 }
 
 impl Voice {
-    fn natural(&self) -> Option<Component> {
-        match self.engine {
-            VoiceEngine::Kokoro => Some(Component::Kokoro),
-            VoiceEngine::Qwen => Some(Component::Qwen),
-            _ => None,
-        }
+    /// Gera todas as falas do vídeo de uma vez.
+    fn natural(&self) -> bool {
+        use VoiceEngine::{Kokoro, Qwen, Voicestudio};
+        matches!(self.engine, Kokoro | Qwen | Voicestudio)
     }
 }
 
@@ -106,7 +106,7 @@ pub(crate) async fn speeches(
                 continue;
             }
             let raw = file.with_extension("bruto.wav");
-            if recorded.is_none() && voice.natural().is_some() && !raw.is_file() {
+            if recorded.is_none() && voice.natural() && !raw.is_file() {
                 lines.push(Line {
                     text: text.into(),
                     output: raw.clone(),
@@ -118,11 +118,9 @@ pub(crate) async fn speeches(
         files.push(Some(file));
     }
 
-    if let (Some(narrator), Some(component)) = (narrator, voice.natural()) {
+    if let Some(narrator) = narrator {
         // Uma parada no meio não perde as falas prontas: cada uma já é um arquivo.
-        narrator
-            .speak(component, &voice.model, &lines, progress)
-            .await?;
+        narrator.generate(voice, &lines, progress).await?;
     }
     let total = missing.len();
     for (i, (index, recorded, raw)) in missing.into_iter().enumerate() {
@@ -130,7 +128,7 @@ pub(crate) async fn speeches(
         let Some(file) = &files[index] else { continue };
         if let Some(path) = recorded {
             clean(&path, file).await?;
-        } else if voice.natural().is_some() {
+        } else if voice.natural() {
             let cleaned = clean(&raw, file).await;
             // Também em caso de erro: uma fala ruim não pode ser reaproveitada.
             let _ = fs::remove_file(&raw);
@@ -172,20 +170,18 @@ pub async fn speak_sample(
     let tmp = tempfile::TempDir::new()?;
     let text = "Esta é a voz que vai narrar os seus vídeos.";
     let raw = match voice.natural() {
-        Some(component) => {
+        true => {
             let line = Line {
                 text: text.into(),
                 output: tmp.path().join("fala.wav"),
                 take: 0,
             };
             let lines = [line];
-            narrator
-                .speak(component, &voice.model, &lines, progress)
-                .await?;
+            narrator.generate(voice, &lines, progress).await?;
             let [line] = lines;
             line.output
         }
-        None => synthesize(text, voice, tmp.path()).await?,
+        false => synthesize(text, voice, tmp.path()).await?,
     };
     let file = tmp.path().join("amostra.wav");
     clean(&raw, &file).await?;
