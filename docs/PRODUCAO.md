@@ -6,6 +6,15 @@
 2. Em **Configurações**, instale um narrador, escolha a voz e clique em **Ouvir amostra**.
 3. Em **Produção**, instale o motor de vídeo e confirme a licença do Remotion.
 
+## O caminho mais curto
+
+1. No painel do assistente, marque **Fazer tudo sem perguntar**, se quiser que ele não pare.
+2. Em **Produção**, preencha **Fazer um vídeo completo** e clique em **Fazer vídeo**.
+
+Para um vídeo que já existe, use **Produzir até o fim** na página dele.
+
+As cenas prontas ficam guardadas: ao mudar uma, só ela é desenhada de novo.
+
 ## Do roteiro ao vídeo
 
 1. Em **Roteiros**, abra o roteiro e clique em **Criar vídeo**.

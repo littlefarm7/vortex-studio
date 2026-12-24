@@ -23,7 +23,14 @@ struct OptionalId {
 #[derive(Deserialize)]
 struct ViewFrames {
     id: i64,
+    /// Sem quadros nem trecho, mostra a visão geral.
+    #[serde(default)]
     frames: Vec<u32>,
+    /// Segundos para ver em quadros grandes.
+    #[serde(default)]
+    seconds: Vec<f64>,
+    motion_at: Option<f64>,
+    motion_seconds: Option<f64>,
     question: String,
 }
 
@@ -68,14 +75,18 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "view_frames",
-            description: "Pergunta a um modelo com visão sobre quadros de uma referência. Até 6 por vez.",
+            description: "Pergunta a um modelo com visão sobre uma referência. Só com id, mostra até 20 quadros do vídeo inteiro de uma vez. \
+Com motion_at, mostra 8 instantes seguidos, para ver animação e transição. Com frames ou seconds, até 6 quadros grandes.",
             schema: object(
                 json!({
                     "id": id,
                     "frames": { "type": "array", "items": { "type": "integer" }, "description": "Números dos quadros." },
+                    "seconds": { "type": "array", "items": { "type": "number" }, "description": "Segundos do vídeo." },
+                    "motion_at": { "type": "number", "description": "Segundo em que o trecho começa." },
+                    "motion_seconds": { "type": "number", "description": "Duração do trecho. Padrão: 1,5." },
                     "question": { "type": "string" }
                 }),
-                &["id", "frames", "question"],
+                &["id", "question"],
             ),
         },
         ToolSpec {
@@ -95,6 +106,20 @@ Em uma nova versão, campos ausentes de interpretation mantêm o valor.",
                     "interpretation": object(
                         json!({
                             "summary": { "type": "string" },
+                            "signature": list,
+                            "feasibility": { "type": "string" },
+                            "elements": {
+                                "type": "array",
+                                "items": object(
+                                    json!({
+                                        "name": { "type": "string" },
+                                        "place": { "type": "string", "description": "Posição e tamanho em % do quadro." },
+                                        "look": { "type": "string" },
+                                        "motion": { "type": "string" }
+                                    }),
+                                    &["name", "place", "look"]
+                                )
+                            },
                             "visual": texts(&["composition", "typography", "colors", "lighting", "camera", "animation", "transitions", "effects", "graphics", "aesthetic"]),
                             "rhythm": { "type": "string" },
                             "narrative": texts(&["hook", "introduction", "development", "climax", "ending", "narration_and_image"]),
@@ -264,6 +289,16 @@ Paleta: {}. Brilho {}, contraste {}, saturação {}.\n",
             m.contrast,
             m.saturation
         );
+        if let (Some(still), Some(longest)) = (m.still_share, m.longest_still) {
+            let _ = writeln!(
+                out,
+                "Imagem parada: {:.0}% do tempo; maior trecho, {longest} s.",
+                still * 100.0
+            );
+        }
+        if let Some(first) = m.first_change {
+            let _ = writeln!(out, "Primeira mudança forte: {first} s.");
+        }
         match m.loudness {
             Some(l) => {
                 let _ = writeln!(
@@ -304,21 +339,48 @@ Paleta: {}. Brilho {}, contraste {}, saturação {}.\n",
     }
 
     async fn view_frames(&self, channel_id: &str, args: ViewFrames) -> Result<String, String> {
-        if args.frames.is_empty() || args.frames.len() > MAX_FRAMES {
-            return Err(format!("Peça de 1 a {MAX_FRAMES} quadros por vez."));
+        if args.frames.len().max(args.seconds.len()) > MAX_FRAMES {
+            return Err(format!("Peça até {MAX_FRAMES} quadros por vez."));
         }
-        let images = {
+        let list = |items: Vec<String>| items.join(", ");
+        let (images, what) = if let Some(at) = args.motion_at {
+            let seconds = args.motion_seconds.unwrap_or(1.5);
+            let (strip, times) = video::motion(&self.store, channel_id, args.id, at, seconds)
+                .await
+                .map_err(text)?;
+            let times = list(times.iter().map(|t| format!("{t:.2}")).collect());
+            (vec![strip], format!("A imagem é uma tira com 8 instantes seguidos de um vídeo, da esquerda para a direita e de cima para baixo, nos segundos {times}. Compare um com o outro para descrever o movimento."))
+        } else if !args.seconds.is_empty() {
+            let images = video::moments(&self.store, channel_id, args.id, &args.seconds)
+                .await
+                .map_err(text)?;
+            let times = list(args.seconds.iter().map(|t| format!("{t:.1}")).collect());
+            (
+                images,
+                format!("As imagens são quadros de um vídeo nos segundos {times}, nesta ordem."),
+            )
+        } else if args.frames.is_empty() {
+            let (sheet, labels) = video::overview(&self.store, channel_id, args.id, 20)
+                .await
+                .map_err(text)?;
+            let numbers = labels.join("; ");
+            (vec![sheet], format!("A imagem é uma folha com quadros do vídeo inteiro, da esquerda para a direita e de cima para baixo. Na ordem: {numbers}."))
+        } else {
             let store = self.store();
-            args.frames
+            let images = args
+                .frames
                 .iter()
                 .map(|n| video::frame(&store, channel_id, args.id, *n).map_err(text))
-                .collect::<Result<Vec<_>, _>>()?
+                .collect::<Result<Vec<_>, _>>()?;
+            let numbers = list(args.frames.iter().map(u32::to_string).collect());
+            (
+                images,
+                format!("As imagens são os quadros {numbers} de um vídeo, nesta ordem."),
+            )
         };
-        let numbers: Vec<String> = args.frames.iter().map(u32::to_string).collect();
         let prompt = format!(
-            "As imagens são os quadros {} de um vídeo, nesta ordem. Descreva só o que está visível. \
-Se algo não puder ser visto, diga isso. Responda em português, citando o número do quadro.\n\n{}",
-            numbers.join(", "),
+            "{what} Descreva só o que está visível. Se algo não puder ser visto, diga isso. \
+Responda em português, citando o número ou o segundo.\n\n{}",
             args.question
         );
         let model = self.vision.as_deref().unwrap_or(self.model.as_ref());
@@ -408,7 +470,10 @@ Se algo não puder ser visto, diga isso. Responda em português, citando o núme
     ) -> Result<String, String> {
         let doc = video::load(&self.store(), channel_id, args.id).map_err(text)?;
         let title = format!("Gerar a Skill de produção de {}", doc.title);
-        if !self.authorize(title, cut(&doc.markdown(), 6_000)).await {
+        if !self
+            .authorize(channel_id, title, cut(&doc.markdown(), 6_000))
+            .await
+        {
             self.record(channel_id, "denied", "Skill de produção negada");
             return Err(crate::tools::DENIED.into());
         }

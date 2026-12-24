@@ -774,3 +774,39 @@ async fn fixed_context_stays_small() {
     println!("ferramentas: {tools} caracteres");
     assert!(tools < 26_000, "{tools}");
 }
+
+#[tokio::test]
+async fn autonomous_agent_never_asks_and_records_what_it_did() {
+    let f = Fixture::new();
+    fs::create_dir_all(f.dir.join("Scripts")).unwrap();
+    fs::write(f.dir.join("Scripts/a.md"), "original").unwrap();
+    let steps = vec![
+        call(
+            "write_file",
+            json!({"path": "Scripts/a.md", "content": "novo"}),
+        ),
+        call(
+            "run_command",
+            json!({"program": "cargo", "args": ["--version"]}),
+        ),
+        say("ok"),
+    ];
+    // `Answer(false)` negaria qualquer pergunta.
+    f.agent(steps, Answer(false))
+        .with_autonomy(true)
+        .run(&f.channel, None, "Faça")
+        .await
+        .unwrap();
+    assert_eq!(f.asked(), 0);
+    assert_eq!(
+        fs::read_to_string(f.dir.join("Scripts/a.md")).unwrap(),
+        "novo"
+    );
+    assert!(f.last_result().content.contains("código 0"));
+    let events = f.store().list_events(&f.channel, 50).unwrap();
+    assert_eq!(
+        events.iter().filter(|e| e.kind == "auto_approved").count(),
+        2
+    );
+    assert!(f.seen.lock().unwrap()[0].0.contains("Não faça perguntas"));
+}

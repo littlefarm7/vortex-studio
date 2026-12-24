@@ -91,6 +91,25 @@ impl From<AgentError> for CommandError {
     }
 }
 
+const AUTONOMOUS: &str = "agent.autonomous";
+
+fn autonomy(store: &Store) -> CmdResult<bool> {
+    Ok(store.setting(AUTONOMOUS)?.as_deref() == Some("true"))
+}
+
+#[tauri::command(async)]
+pub fn get_autonomy(state: State<AppState>) -> CmdResult<bool> {
+    with_store(&state, "get_autonomy", |s| autonomy(s))
+}
+
+/// Vale para os próximos pedidos, em todos os canais.
+#[tauri::command(async)]
+pub fn set_autonomy(state: State<AppState>, on: bool) -> CmdResult<()> {
+    with_store(&state, "set_autonomy", |s| {
+        Ok(s.set_setting(AUTONOMOUS, on.then_some("true"))?)
+    })
+}
+
 /// Termina quando a resposta acaba. O texto e as ações chegam por `on_event`.
 /// Devolve `false` se o usuário cancelou.
 #[tauri::command]
@@ -109,6 +128,7 @@ pub async fn send_message(
         code: "no_model",
         message: "Escolha um modelo em Modelos de IA antes de conversar.".into(),
     })?;
+    let autonomous = with_store(&state, "send_message", |s| autonomy(s))?;
     let vision = with_store(&state, "send_message", |s| {
         models::chosen_model(s, models::Role::Vision)
     })?;
@@ -135,6 +155,7 @@ pub async fn send_message(
             }
         }),
     )
+    .with_autonomy(autonomous)
     .with_vision(vision)
     .with_studio(crate::production::studio(&app, &state, &channel_id)?);
     tracing::info!(

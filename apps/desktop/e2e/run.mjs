@@ -69,12 +69,13 @@ const llm = createServer((req, res) => {
       return res.end("data: [DONE]\n\n");
     }
     const blueprint = prompt.includes("grave um Blueprint");
-    if (blueprint && last.role !== "tool") tool("view_frames", { id: 1, frames: [1, 2], question: "O que aparece?" });
+    if (blueprint && last.role !== "tool") tool("view_frames", { id: 1, question: "O que aparece?" });
     else if (blueprint && JSON.stringify(last.content).includes("fundo vermelho")) {
       tool("save_blueprint", {
         title: "Cores chapadas", references: [1],
         interpretation: {
-          summary: "Fundos de cor única.", visual: { colors: "Uma cor por plano." },
+          summary: "Fundos de cor única.", signature: ["Vermelho em tela cheia"], feasibility: "Sim. O motor preenche o quadro.",
+          elements: [{ name: "Fundo", place: "x 0, y 0, w 100, h 100", look: "#fe0000", motion: "" }], visual: { colors: "Uma cor por plano." },
           techniques: [{ name: "Fundo chapado", how: "Preencha o quadro com uma cor.", tools: ["Remotion"] }],
           do_not_copy: ["O padrão de teste"], unknowns: ["Trilha sonora"],
         },
@@ -85,10 +86,21 @@ const llm = createServer((req, res) => {
     } else if (prompt.includes("Produza o visual")) {
       const map = { type: "map", center: [60, 65], zoom: 2, to_zoom: 3, highlight: ["RUS", "NOR"], labels: true, routes: [[[30, 70], [100, 78], [180, 70]]] };
       const title = { type: "text", text: "QUEM CONTROLA A PASSAGEM?", x: 8, y: 30, w: 84, h: 30, size: 13, font: "display", align: "center", reveal: "words" };
+      const cube = { type: "code", tech: "three", w: 40, h: 40, x: 30, y: 58, code: `const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 50);
+camera.position.z = 6;
+const sun = new THREE.DirectionalLight("#ffffff", 3);
+sun.position.set(2, 3, 5);
+scene.add(sun, new THREE.AmbientLight("#ffffff", 0.6));
+const box = new THREE.Mesh(new THREE.RoundedBoxGeometry(2, 2, 2, 5, 0.2), new THREE.MeshStandardMaterial({ color: colors.accent }));
+scene.add(box);
+return (t) => { box.rotation.set(0.5, t, 0); renderer.render(scene, camera); };` };
       tool("save_production", { video: 3, scenes: [
         { number: 1, layers: [map] },
-        { number: 2, transition: "wipe", layers: [{ type: "fill", color: "#0b0c0f", color2: "#3a0d10", angle: 160 }, title] },
+        { number: 2, transition: "wipe", layers: [{ type: "fill", color: "#0b0c0f", color2: "#3a0d10", angle: 160 }, cube, title] },
       ] });
+    } else if (prompt.includes("Compare com o molde")) {
+      tool("compare_style", { video: 3 });
     } else if (prompt.includes("cinco temas")) {
       tool("save_topic", { title: "A corrida pelo Ártico", angle: "Quem ganha com o degelo", summary: "Resumo", priority: 1, sources: [1] });
     } else if (prompt.includes("roteiro da pauta")) {
@@ -332,7 +344,7 @@ try {
   await click(button("Biblioteca de Skills", '//nav[@aria-label="Principal"]'));
   await sees("Contagem");
 
-  assert.deepEqual((await invoke("list_skills", { channelId: null })).ok.map((s) => s.slug), ["channel-research", "contagem", "content-packaging", "scriptwriting", "video-blueprint", "video-production"]);
+  assert.deepEqual((await invoke("list_skills", { channelId: null })).ok.map((s) => s.slug), ["channel-research", "code-scenes", "contagem", "content-packaging", "scriptwriting", "video-blueprint", "video-production"]);
   const source = join(home, "importada");
   mkdirSync(source);
   writeFileSync(join(source, "SKILL.md"), "---\nname: Legendas\ndescription: Cria legendas curtas.\n---\nEscreva uma frase por legenda.");
@@ -400,6 +412,9 @@ try {
   await idle();
   await click('//button[@aria-label="Abrir Cores chapadas"]');
   await sees("Preencha o quadro com uma cor.");
+  await sees("Vermelho em tela cheia");
+  await sees("Fundo");
+  await shot("27-blueprint");
   await click(button("Usar como molde do canal"));
   await sees("Definido como molde do canal");
   await click(area("Molde do canal"));
@@ -429,6 +444,27 @@ try {
     await click('//button[@aria-label="Desenhar cena 1"]');
     await until("cena desenhada", () => js("return document.querySelector('.shot-image img')?.naturalWidth > 0"), 60_000);
     await shot("22-producao");
+    await click('//button[@aria-label="Desenhar cena 2"]');
+    await until("cena em 3D desenhada", () => js("return [...document.querySelectorAll('.shot-image img')].filter((i) => i.naturalWidth > 0).length === 2"), 60_000);
+    await js("[...document.querySelectorAll('.shot-image img')][1].scrollIntoView({ block: 'center' })");
+    await shot("29-cena-3d");
+    // Sem perguntar: o comando que pediria autorização é executado direto.
+    await click('//label[contains(normalize-space(),"Fazer tudo sem perguntar")]/input');
+    await until("autonomia gravada", async () => (await invoke("get_autonomy")).ok === true);
+    await ask("Confira a versão sem perguntar");
+    await idle();
+    assert.ok(JSON.stringify(requests.at(-1).at(-1)).includes("código 0"), "o comando devia rodar sem autorização");
+    await ask("Compare com o molde");
+    await idle();
+    const compared = JSON.stringify(requests.at(-1).at(-1));
+    assert.ok(compared.includes("fundo vermelho") && compared.includes("duas rodadas"), compared.slice(0, 600));
+    const critic = requests.at(-2).at(-1).content;
+    assert.equal(critic.filter((c) => c.type === "image_url").length, 2, "uma folha da referência e uma do vídeo");
+    assert.ok(JSON.stringify(critic).includes("Vermelho em tela cheia"));
+    await shot("28-sem-perguntar");
+    await click('//label[contains(normalize-space(),"Fazer tudo sem perguntar")]/input');
+    await until("autonomia desligada", async () => (await invoke("get_autonomy")).ok === false);
+    console.log("ok: autonomia, e comparação com o molde");
     // Voz do canal: a natural, se houver um narrador instalado.
     if (process.env.VORTEX_NARRATOR_DIR) {
       const engine = process.env.E2E_VOICE ?? "kokoro";
@@ -477,6 +513,9 @@ try {
     console.log("ok: assets, visual pelo agente, narração, renderização, inspeção, player, thumbnail e exportação");
   }
   await shot("08-area-prevista");
+  await click(button("Manual"));
+  await sees("Fazer um vídeo do jeito rápido");
+  await shot("32-manual");
   await click(button("Ferramentas"));
   await sees("Encontrado");
   await shot("09-ferramentas");

@@ -143,6 +143,10 @@ input::placeholder, textarea::placeholder { color: #8b8b91; }
 .page details summary { cursor: pointer; }
 .page details pre { margin-top: 6px; font: 12px/1.5 ui-monospace, monospace; }
 .checks-list li { padding: 2px 0; }
+.chapters { display: flex; flex-wrap: wrap; gap: 8px; }
+.manual { display: grid; gap: 12px; max-width: 72ch; line-height: 1.6; }
+.steps { list-style: decimal; padding-left: 24px; }
+.steps li, .manual .bullets li { padding: 2px 0; }
 .bullets { list-style: disc; padding-left: 20px; }
 .warn { color: #d9b36c; }
 
@@ -218,6 +222,8 @@ input[type="range"] { padding: 0; accent-color: var(--red); }
 .msg-error { color: var(--red-text); }
 .msg.msg-tool { white-space: normal; font-size: 13px; }
 .msg-tool summary { cursor: pointer; }
+.autonomy { font-size: 13px; }
+.autonomy-note { margin: 0; font-size: 12px; }
 .assistant pre { margin: 6px 0 0; padding: 8px 10px; max-height: 220px; overflow: auto; background: var(--black); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .permission { display: grid; gap: 10px; padding: 14px 16px; background: var(--graphite-high); border-top: 3px solid var(--red); }
 

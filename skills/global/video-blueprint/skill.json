@@ -1,11 +1,13 @@
 {
   "id": "video-blueprint",
   "name": "Video Blueprint",
-  "description": "Estuda vídeos de referência e escreve o Video Blueprint: como reproduzir a técnica do estilo. Use quando pedirem para estudar referências, analisar a edição de um vídeo ou criar e atualizar o molde do canal.",
+  "description": "Engenharia reversa de vídeo: descobre como um vídeo ou canal foi feito e escreve o Video Blueprint, com medidas e valores para refazer o estilo com outra história. Use sempre que pedirem para analisar, estudar, imitar ou clonar a edição, o visual, as legendas, os cortes ou as animações de um vídeo, para fazer \"um vídeo assim\", ou para criar e atualizar o molde do canal.",
   "quality": [
-    "Cada afirmação visual vem de um quadro visto ou de uma medida.",
-    "Cada técnica diz como reproduzir, com ferramenta e parâmetros.",
-    "O conteúdo próprio da obra está em do_not_copy.",
-    "O que não pôde ser observado está em unknowns."
+    "Cada afirmação visual vem de um quadro visto, de uma tira de movimento ou de uma medida; o que é dedução está marcado.",
+    "signature tem de 3 a 5 traços que identificam o estilo em um segundo.",
+    "Cada elemento fixo tem posição e tamanho em % do quadro e cor em hexadecimal.",
+    "Cada técnica diz como reproduzir com as camadas do Vortex, com valores.",
+    "feasibility diz o que o motor não consegue refazer.",
+    "O conteúdo próprio da obra está em do_not_copy, e o que não foi observado, em unknowns."
   ]
 }

@@ -30,7 +30,7 @@ Não há ferramenta para apagar arquivos nem para instalar dependências. Instal
 
 Um programa autorizado roda com as permissões do usuário e pode ler ou alterar qualquer arquivo dele. O aplicativo informa isso no pedido. Ele não usa shell, tem limite de tempo, é encerrado com seus filhos e não recebe variáveis de ambiente que pareçam chaves ou senhas.
 
-Isolamento de verdade depende do sistema: bubblewrap ou Landlock no Linux, sandbox no macOS e AppContainer no Windows. A produção de vídeo dispensou esse passo: o agente descreve camadas e não executa código (ADR 0003). O limite continua valendo para comandos e scripts de Skill.
+Isolamento de verdade depende do sistema: bubblewrap ou Landlock no Linux, sandbox no macOS e AppContainer no Windows. A produção de vídeo dispensou esse passo: as camadas são só dados (ADR 0003), e as cenas em código rodam na caixa isolada do navegador (ADR 0007). O limite continua valendo para comandos e scripts de Skill.
 
 ## Alternativas descartadas
 

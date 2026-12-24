@@ -38,3 +38,12 @@ O assistente precisa de um modelo que analise imagens para ver os quadros. Se o 
 
 - `References/<número>-<título>/`: vídeo, quadros e `measurements.json`.
 - `Blueprints/<número>-<título>/`: `blueprint.md` e `blueprint.json`.
+
+## Origem do método
+
+A Skill Video Blueprint e a ferramenta compare_style usam ideias de dois projetos abertos. Os textos e o código são próprios.
+
+- [REV, reverse-engineer-video](https://github.com/Bajanpunkw/reverse-engineer-video), licença MIT: traços reconhecíveis em um segundo, avaliação de viabilidade, tabela de elementos, pulso da imagem e o crítico que compara o resultado com o original.
+- [rea-video](https://github.com/JuneYaooo/rea-video), licença Apache 2.0: separar a base do pacote de edição, separar o visto do deduzido, função narrativa de cada trecho e ver o todo antes do detalhe.
+
+A Skill foi aplicada à mão, passo a passo, em um exemplo do REV, e o resultado foi comparado com a ficha técnica do autor. Volume, selo, fundo e brilho coincidiram, com diferenças de tom nas cores. Isso confere o método e as imagens que o agente recebe. Não mede como cada modelo de IA segue a Skill.

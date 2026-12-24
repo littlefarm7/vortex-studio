@@ -5,3 +5,6 @@ apps/desktop/src-tauri/gen/
 *.log
 .DS_Store
 /production/remotion/bundle/
+/production/remotion/public/lib/
+/production/remotion/public/fontes/
+/production/remotion/public/caixa.html

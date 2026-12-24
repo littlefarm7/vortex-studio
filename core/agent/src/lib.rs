@@ -11,7 +11,7 @@ mod production;
 mod tools;
 mod video;
 
-pub use production::Studio;
+pub use production::{NarrateAhead, Studio};
 
 use async_trait::async_trait;
 use serde::Serialize;
@@ -24,6 +24,8 @@ use vortex_storage::{StorageError, Store};
 
 /// Limite de chamadas ao modelo por mensagem, contra repetição sem fim.
 const MAX_STEPS: usize = 50;
+/// Um vídeo inteiro, da pesquisa ao pacote, sem parar para o usuário pedir que continue.
+const MAX_STEPS_ALONE: usize = 150;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -109,7 +111,19 @@ pub struct Agent {
     /// Sem ele, o agente planeja, mas não renderiza.
     studio: Option<Studio>,
     permissions: Arc<dyn Permissions>,
+    /// O usuário autorizou tudo de antemão: não pergunta nada.
+    autonomous: bool,
+    /// Narração adiantada enquanto o agente planeja o visual.
+    ahead: Mutex<Option<tokio::task::JoinHandle<()>>>,
     emit: EventSink,
+}
+
+impl Drop for Agent {
+    fn drop(&mut self) {
+        if let Some(task) = self.ahead().take() {
+            task.abort();
+        }
+    }
 }
 
 impl Agent {
@@ -130,8 +144,21 @@ impl Agent {
             vision: None,
             studio: None,
             permissions,
+            autonomous: false,
+            ahead: Mutex::default(),
             emit,
         }
+    }
+
+    /// Com `true`, o agente faz tudo sem pedir autorização. O que foi feito assim
+    /// fica no histórico do canal.
+    pub fn with_autonomy(mut self, autonomous: bool) -> Self {
+        self.autonomous = autonomous;
+        self
+    }
+
+    fn ahead(&self) -> MutexGuard<'_, Option<tokio::task::JoinHandle<()>>> {
+        self.ahead.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Usa outro modelo para ver imagens.
@@ -176,7 +203,7 @@ impl Agent {
 
         // O começo do pedido fica igual durante toda a rodada.
         let skills = self.skills.available(channel_id)?;
-        let system = context::system_prompt(&self.store(), channel_id, &skills)?;
+        let system = context::system_prompt(&self.store(), channel_id, &skills, self.autonomous)?;
         let tools = tools::specs();
         let fixed = system.len()
             + tools
@@ -200,7 +227,12 @@ impl Agent {
             );
         }
 
-        for _ in 0..MAX_STEPS {
+        let steps = if self.autonomous {
+            MAX_STEPS_ALONE
+        } else {
+            MAX_STEPS
+        };
+        for _ in 0..steps {
             let emit = self.emit.clone();
             let output = self
                 .model
@@ -263,7 +295,7 @@ impl Agent {
             messages.push(results);
         }
         self.notice(&format!(
-            "O agente parou depois de {MAX_STEPS} etapas. Envie uma mensagem para continuar."
+            "O agente parou depois de {steps} etapas. Envie uma mensagem para continuar."
         ));
         Ok(())
     }
@@ -291,7 +323,12 @@ impl Agent {
         }
     }
 
-    async fn authorize(&self, title: String, detail: String) -> bool {
+    async fn authorize(&self, channel_id: &str, title: String, detail: String) -> bool {
+        if self.autonomous {
+            let detail = context::cut(&detail, 300);
+            self.record(channel_id, "auto_approved", &format!("{title}: {detail}"));
+            return true;
+        }
         let request = PermissionRequest {
             id: uuid::Uuid::new_v4().to_string(),
             title,

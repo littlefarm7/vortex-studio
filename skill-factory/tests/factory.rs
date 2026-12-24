@@ -315,6 +315,7 @@ async fn builtin_skills_are_installed_once_and_respect_the_user() {
         slugs,
         [
             "channel-research",
+            "code-scenes",
             "content-packaging",
             "scriptwriting",
             "video-blueprint",

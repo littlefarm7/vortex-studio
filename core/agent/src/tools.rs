@@ -437,6 +437,7 @@ impl Agent {
         }
         let allowed = self
             .authorize(
+                channel_id,
                 format!("Substituir {}", args.path),
                 format!(
                     "Novo conteúdo:\n{}\n\nA versão atual será guardada em History/versions.",
@@ -606,7 +607,7 @@ impl Agent {
             Some(_) => format!("Salvar nova versão da Skill {slug}"),
             None => format!("Criar a Skill {slug}"),
         };
-        if !self.authorize(title, detail).await {
+        if !self.authorize(channel_id, title, detail).await {
             self.record(channel_id, "denied", &format!("Skill {slug} negada"));
             return Err(DENIED.into());
         }
@@ -656,6 +657,7 @@ impl Agent {
         let line = command_line(&args.program, &args.args);
         let allowed = self
             .authorize(
+                channel_id,
                 args.title,
                 format!(
                     "{line}\n\nPasta: {}\nO programa terá acesso ao seu computador, não só à pasta do canal.",

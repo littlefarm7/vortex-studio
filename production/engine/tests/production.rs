@@ -322,6 +322,93 @@ fn probe(path: &Path, entries: &str) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
+#[test]
+fn code_layers_are_checked() {
+    let f = setup();
+    let problem = |layer| f.save(f.with_layer(layer)).unwrap_err().to_string();
+    let bad = json!({"type": "code", "tech": "three", "code": "const a = 1;"});
+    assert!(problem(bad).contains("return (t)"));
+    let bad = json!({"type": "code", "tech": "shader", "code": "void main() {}"});
+    assert!(problem(bad).contains("mainImage"));
+    let bad = json!({"type": "code", "tech": "canvas", "code": "return () => {}", "images": ["../fora.png"]});
+    assert!(problem(bad).contains("Camada"));
+    let good = json!({"type": "code", "tech": "canvas", "code": "return (t) => {}", "images": ["Assets/Images/mapa-do-artico.png"]});
+    f.save(f.with_layer(good)).unwrap();
+}
+
+/// Desenha os exemplos da Skill code-scenes: se um deles quebrar, o agente erra junto.
+#[tokio::test]
+#[ignore = "exige o motor instalado em VORTEX_ENGINE_DIR"]
+async fn code_scene_examples_really_draw() {
+    let f = setup();
+    let engine = engine(f.tmp.path());
+    if engine.status() != EngineStatus::Ready {
+        let quiet: Progress = Arc::new(|_, _| {});
+        engine.install(&quiet).await.unwrap();
+    }
+    let skill = include_str!("../../../skills/global/code-scenes/SKILL.md");
+    let mut examples: Vec<(&str, &str)> = skill
+        .split("```")
+        .skip(1)
+        .step_by(2)
+        .filter_map(|block| block.split_once('\n'))
+        .collect();
+    assert_eq!(examples.len(), 5);
+    let network = "return async () => { await fetch('https://example.com'); };";
+    let picture = "return () => { ctx.drawImage(images[0], 0, 0, width, height); };";
+    examples.extend([
+        ("canvas", picture),
+        ("canvas", "let x = 0; return () => { x += 300; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, x, 900); };"),
+        ("three", "return () => { parent.document.title; };"),
+        ("canvas", network),
+    ]);
+    let mut plan = f.plan();
+    let base = plan.scenes[1].clone();
+    plan.scenes = examples
+        .iter()
+        .enumerate()
+        .map(|(i, (tech, code))| {
+            let images = if *code == picture {
+                vec!["Assets/Images/mapa-do-artico.png"]
+            } else {
+                vec![]
+            };
+            let mut scene = base.clone();
+            scene.number = i as u32 + 1;
+            scene.duration_seconds = 3.0;
+            scene.layers = vec![serde_json::from_value(
+                json!({"type": "code", "tech": tech, "code": code, "images": images}),
+            )
+            .unwrap()];
+            scene
+        })
+        .collect();
+    f.save(plan).unwrap();
+    let scenes: Vec<u32> = (1..=9).collect();
+    let started = std::time::Instant::now();
+    let (images, findings) = preview(
+        &f.store,
+        &engine,
+        &f.channel,
+        &f.project.id,
+        None,
+        &scenes,
+        None,
+        &Voice::default(),
+    )
+    .await
+    .unwrap();
+    println!("nove cenas em {:.1?}: {findings:#?}", started.elapsed());
+    if let Ok(out) = std::env::var("VORTEX_OUT") {
+        for (n, jpeg) in &images {
+            fs::write(format!("{out}/exemplo-{n}.jpg"), jpeg).unwrap();
+        }
+    }
+    let mut broken: Vec<u32> = findings.iter().filter_map(|x| x.scene).collect();
+    broken.sort();
+    assert_eq!(broken, [7, 8, 9], "só as três cenas erradas têm aviso");
+}
+
 /// `cargo test -p vortex-production --test production -- --ignored --nocapture`
 #[tokio::test]
 #[ignore = "instala o motor pelo npm e renderiza vídeos; exige Node.js e uma voz do sistema"]
@@ -391,6 +478,25 @@ async fn produces_a_real_video() {
     );
     let project = f.dir.join("Projects/Video-001");
     let last = project.join("final/video.mp4");
+    // Nada mudou: nenhuma cena é desenhada de novo, e o resultado tem a mesma duração.
+    let parts = || {
+        fs::read_dir(project.join("renders/.partes"))
+            .unwrap()
+            .count()
+    };
+    let (before, started) = (parts(), std::time::Instant::now());
+    let again = render(
+        &f.store,
+        &engine,
+        &f.channel,
+        &f.project.id,
+        &options(None, voice.clone()),
+        &progress,
+    )
+    .await
+    .unwrap();
+    println!("sem mudanças: {:.1?}", started.elapsed());
+    assert_eq!((again.seconds, parts()), (first.seconds, before));
     let info = probe(&last, "stream=codec_name,width,height");
     assert!(info.contains("h264,960,540"), "{info}");
     assert!(info.contains("aac"));
@@ -407,7 +513,7 @@ async fn produces_a_real_video() {
     )
     .await
     .unwrap();
-    assert_eq!(second.file, "renders/render-002-9x16-540p.mp4");
+    assert_eq!(second.file, "renders/render-003-9x16-540p.mp4");
     assert!(project.join("final/video-9x16.mp4").is_file());
     assert_eq!(
         fs::read_dir(project.join("audio")).unwrap().count(),

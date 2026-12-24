@@ -51,12 +51,23 @@ pub struct Measured {
     pub silence_share: Option<f64>,
     /// Das referências com transcrição.
     pub words_per_minute: Option<f64>,
+    #[serde(default)]
+    pub still_share: Option<f64>,
+    #[serde(default)]
+    pub longest_still: Option<f64>,
+    #[serde(default)]
+    pub first_change: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Interpretation {
     pub summary: String,
+    /// O que faz reconhecer o estilo em um segundo.
+    pub signature: Vec<String>,
+    /// Se o motor do Vortex consegue desenhar o estilo, e o que fica diferente.
+    pub feasibility: String,
+    pub elements: Vec<Element>,
     pub visual: Visual,
     pub rhythm: String,
     pub narrative: Narrative,
@@ -101,6 +112,19 @@ pub struct Sound {
     pub effects: String,
     pub ambience: String,
     pub sync: String,
+}
+
+/// Peça fixa da tela, como título, legenda ou selo, com valores para reproduzir.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Element {
+    pub name: String,
+    /// Posição e tamanho, em % do quadro.
+    pub place: String,
+    /// Fonte, peso, tamanho e cores.
+    pub look: String,
+    /// Como entra, fica e sai.
+    pub motion: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -234,8 +258,9 @@ fn check_evidence(refs: &[(VideoRef, Measurements)], i: &Interpretation) -> Resu
     let viewed = refs.iter().any(|(r, _)| r.frames_viewed);
     let transcribed = refs.iter().any(|(r, _)| r.transcript.is_some());
     let mut problems = Vec::new();
-    if any(&i.visual.fields()) && !viewed {
-        problems.push("Nenhum quadro foi visto. Use view_frames antes de descrever a parte visual, ou deixe visual vazio.");
+    let described = any(&i.visual.fields()) || !i.signature.is_empty() || !i.elements.is_empty();
+    if described && !viewed {
+        problems.push("Nenhum quadro foi visto. Use view_frames antes de descrever a parte visual, ou deixe visual, signature e elements vazios.");
     }
     if any(&i.narrative.fields()) && !viewed && !transcribed {
         problems.push("Sem transcrição nem quadros vistos, deixe narrative vazio.");
@@ -337,6 +362,9 @@ fn aggregate(refs: &[(VideoRef, Measurements)]) -> Measured {
         loudness: optional(audio.iter().filter_map(|m| m.loudness).collect()),
         loudness_range: optional(audio.iter().filter_map(|m| m.loudness_range).collect()),
         silence_share: optional(audio.iter().map(|m| m.silence_share).collect()),
+        still_share: optional(refs.iter().filter_map(|(_, m)| m.still_share).collect()),
+        longest_still: optional(refs.iter().filter_map(|(_, m)| m.longest_still).collect()),
+        first_change: optional(refs.iter().filter_map(|(_, m)| m.first_change).collect()),
         words_per_minute: optional(
             refs.iter()
                 .filter_map(|(r, _)| {
@@ -368,6 +396,15 @@ impl Measured {
             ),
             format!("Movimento entre quadros: {}, de 0 a 100.", self.motion),
         ];
+        if let (Some(share), Some(longest)) = (self.still_share, self.longest_still) {
+            lines.push(format!(
+                "Imagem parada: {:.0}% do tempo. O maior trecho parado tem {longest} s.",
+                share * 100.0
+            ));
+        }
+        if let Some(first) = self.first_change {
+            lines.push(format!("Primeira mudança forte na imagem: aos {first} s."));
+        }
         if let (Some(loudness), Some(range)) = (self.loudness, self.loudness_range) {
             lines.push(format!(
                 "Volume: {loudness} LUFS, com variação de {range} LU."
@@ -411,7 +448,25 @@ impl BlueprintDoc {
         if !i.summary.trim().is_empty() {
             let _ = writeln!(out, "{}\n", i.summary.trim());
         }
+        list(&mut out, "Reconhecível em um segundo", &i.signature);
         list(&mut out, "Medidas", &self.measured.lines());
+        section(
+            &mut out,
+            "Viabilidade no Vortex",
+            vec![("Avaliação", &i.feasibility)],
+        );
+        if !i.elements.is_empty() {
+            out.push_str("## Elementos fixos\n\n");
+            for e in &i.elements {
+                let details: Vec<&str> = [&e.place, &e.look, &e.motion]
+                    .into_iter()
+                    .map(|v| v.trim())
+                    .filter(|v| !v.is_empty())
+                    .collect();
+                let _ = writeln!(out, "- {}: {}", e.name.trim(), details.join("; "));
+            }
+            out.push('\n');
+        }
         section(&mut out, "Visual", i.visual.fields());
         section(&mut out, "Ritmo", vec![("Ritmo", &i.rhythm)]);
         section(&mut out, "Narrativa", i.narrative.fields());
@@ -463,10 +518,11 @@ Use este estilo ao planejar e produzir as cenas de um roteiro do canal. Proporç
 ## Como aplicar\n\n\
 1. Leia o roteiro com get_script.\n\
 2. Ajuste a duração dos planos às medidas abaixo. Uma cena longa pode ter vários planos.\n\
-3. Para cada cena, escolha a técnica que serve ao momento da narrativa.\n\
-4. Use as cores dominantes como base e a identidade do canal como prioridade, se houver conflito.\n\
-5. Reproduza a técnica, nunca o conteúdo: textos, personagens, marcas, música e imagens das referências ficam de fora.\n\
-6. Confira o resultado com os critérios de qualidade.\n\n{}\
+3. Garanta os traços de \"Reconhecível em um segundo\" e use os elementos fixos com os valores deles.\n\
+4. Para cada cena, escolha a técnica que serve ao momento da narrativa.\n\
+5. Use as cores dominantes como base e a identidade do canal como prioridade, se houver conflito.\n\
+6. Reproduza a técnica, nunca o conteúdo: textos, personagens, marcas, música e imagens das referências ficam de fora.\n\
+7. Desenhe as cenas e use compare_style para corrigir as diferenças mais visíveis.\n\n{}\
 Os valores exatos estão em blueprint.json.\n",
             self.title,
             formats.join(" e "),

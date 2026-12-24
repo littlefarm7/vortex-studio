@@ -278,8 +278,18 @@ export interface Technique {
   tools: string[];
 }
 
+export interface StyleElement {
+  name: string;
+  place: string;
+  look: string;
+  motion: string;
+}
+
 export interface Interpretation {
   summary: string;
+  signature: string[];
+  feasibility: string;
+  elements: StyleElement[];
   visual: Record<string, string>;
   rhythm: string;
   narrative: Record<string, string>;
@@ -306,6 +316,9 @@ export interface BlueprintDoc {
     loudness_range: number | null;
     silence_share: number | null;
     words_per_minute: number | null;
+    still_share: number | null;
+    longest_still: number | null;
+    first_change: number | null;
   };
   interpretation: Interpretation;
 }
@@ -555,6 +568,8 @@ export const api = {
     channel.onmessage = onRequest;
     return invoke<boolean>("opencode_sign_in", { onRequest: channel });
   },
+  getAutonomy: () => invoke<boolean>("get_autonomy"),
+  setAutonomy: (on: boolean) => invoke<void>("set_autonomy", { on }),
   claudeSignIn: () => invoke<void>("claude_sign_in"),
   opencodeSignOut: () => invoke<void>("opencode_sign_out"),
   narratorStatus: () => invoke<NarratorStatus>("narrator_status"),

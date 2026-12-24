@@ -13,11 +13,13 @@ export function AssistantPanel({ channelId, onChanged, onModels, onClose }: {
   const [text, setText] = useState("");
   const [model, setModel] = useState<AgentModel | null | undefined>(undefined);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [autonomous, setAutonomous] = useState(false);
   const { error, run } = useAction();
   const log = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
 
   useEffect(() => void run(async () => setModel(await api.getModel("agent"))), []);
+  useEffect(() => void run(async () => setAutonomous(await api.getAutonomy())), []);
   useEffect(
     () => void run(async () => setConversations(await api.listConversations(channelId))),
     [channelId, chat.conversationId, chat.running],
@@ -108,6 +110,26 @@ export function AssistantPanel({ channelId, onChanged, onModels, onClose }: {
               }
             }}
           />
+          <label className="check autonomy">
+            <input
+              type="checkbox"
+              checked={autonomous}
+              disabled={chat.running}
+              onChange={(e) => {
+                const on = e.target.checked;
+                void run(async () => {
+                  await api.setAutonomy(on);
+                  setAutonomous(on);
+                });
+              }}
+            />
+            Fazer tudo sem perguntar
+          </label>
+          {autonomous && (
+            <p className="muted autonomy-note">
+              O assistente executa comandos no seu computador e substitui arquivos do canal sem pedir. Tudo fica no Histórico.
+            </p>
+          )}
           <div className="assistant-send">
             <button type="button" className="model-link" onClick={onModels} title="Trocar modelo">{model?.model}</button>
             {chat.running ? (

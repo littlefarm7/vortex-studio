@@ -14,6 +14,9 @@ use vortex_storage::{folder_name, Author, DocKind, Format, StorageError, Store};
 
 pub const SCHEMA: &str = "vortex.production/1";
 const MAX_LAYERS: usize = 30;
+/// Cada camada em código abre um ambiente próprio em cada aba do navegador.
+const MAX_CODE_LAYERS: usize = 3;
+const MAX_CODE: usize = 60_000;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlanDoc {
@@ -204,6 +207,22 @@ pub struct DataPoint {
     pub value: f64,
 }
 
+/// Tecnologia de uma cena em código. O código roda isolado, no navegador do motor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tech {
+    /// 3D com Three.js.
+    Three,
+    /// Desenho 2D quadro a quadro.
+    Canvas,
+    /// Dados e mapas em SVG, com D3.
+    D3,
+    /// Coreografia de SVG, com anime.js.
+    Anime,
+    /// Imagem calculada ponto a ponto, em GLSL.
+    Shader,
+}
+
 /// Cores ausentes usam o estilo do vídeo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -215,6 +234,9 @@ pub enum LayerKind {
         color2: Option<String>,
         #[serde(default)]
         angle: f64,
+        /// Brilho no centro, por cima do fundo.
+        #[serde(default)]
+        glow: Option<String>,
     },
     Image {
         src: String,
@@ -255,14 +277,31 @@ pub enum LayerKind {
         shape: ShapeName,
         #[serde(default)]
         color: Option<String>,
+        /// Com ela, a forma preenchida vira degradê.
+        #[serde(default)]
+        color2: Option<String>,
+        #[serde(default)]
+        angle: f64,
         /// 0 preenche. Em linhas, é a espessura.
         #[serde(default)]
         thickness: f64,
+        /// Cantos de um retângulo, em % do menor lado do quadro.
+        #[serde(default)]
+        radius: f64,
         #[serde(flatten)]
         area: Area,
     },
     Svg {
         markup: String,
+        #[serde(flatten)]
+        area: Area,
+    },
+    Code {
+        tech: Tech,
+        code: String,
+        /// Imagens do canal, entregues ao código na mesma ordem.
+        #[serde(default)]
+        images: Vec<String>,
         #[serde(flatten)]
         area: Area,
     },
@@ -341,6 +380,14 @@ impl Layer {
         }
     }
 
+    /// Imagens do canal usadas por uma cena em código.
+    pub(crate) fn images(&self) -> &[String] {
+        match &self.kind {
+            LayerKind::Code { images, .. } => images,
+            _ => &[],
+        }
+    }
+
     /// Arquivo do canal usado pela camada.
     pub(crate) fn source(&self) -> Option<&str> {
         match &self.kind {
@@ -356,6 +403,7 @@ impl Layer {
             | LayerKind::Text { area, .. }
             | LayerKind::Shape { area, .. }
             | LayerKind::Svg { area, .. }
+            | LayerKind::Code { area, .. }
             | LayerKind::Chart { area, .. }
             | LayerKind::Counter { area, .. } => Some(area),
             _ => None,
@@ -364,9 +412,14 @@ impl Layer {
 
     fn colors(&self) -> Vec<&String> {
         match &self.kind {
-            LayerKind::Fill { color, color2, .. } => color.iter().chain(color2).collect(),
+            LayerKind::Fill {
+                color,
+                color2,
+                glow,
+                ..
+            } => color.iter().chain(color2).chain(glow).collect(),
+            LayerKind::Shape { color, color2, .. } => color.iter().chain(color2).collect(),
             LayerKind::Text { color, .. }
-            | LayerKind::Shape { color, .. }
             | LayerKind::Chart { color, .. }
             | LayerKind::Counter { color, .. } => color.iter().collect(),
             _ => vec![],
@@ -428,6 +481,17 @@ pub fn check(plan: &PlanDoc, channel_dir: &Path) -> Result<Vec<Finding>> {
         if scene.layers.len() > MAX_LAYERS {
             error(n, format!("Use até {MAX_LAYERS} camadas por cena."));
         }
+        let codes = scene.layers.iter();
+        if codes
+            .filter(|l| matches!(l.kind, LayerKind::Code { .. }))
+            .count()
+            > MAX_CODE_LAYERS
+        {
+            error(
+                n,
+                format!("Use até {MAX_CODE_LAYERS} camadas em código por cena."),
+            );
+        }
         if let Some(file) = &scene.narration_file {
             if let Some(problem) = file_problem(file, AssetKind::Audio) {
                 error(n, format!("Narração: {problem}"));
@@ -444,6 +508,11 @@ pub fn check(plan: &PlanDoc, channel_dir: &Path) -> Result<Vec<Finding>> {
         for (i, layer) in scene.layers.iter().enumerate() {
             for problem in layer_problems(layer) {
                 error(n, format!("Camada {}: {problem}", i + 1));
+            }
+            for image in layer.images() {
+                if let Some(problem) = file_problem(image, AssetKind::Image) {
+                    error(n, format!("Camada {}: {problem}", i + 1));
+                }
             }
             if let Some(src) = layer.source() {
                 let wanted = match layer.kind {
@@ -511,6 +580,20 @@ fn layer_problems(layer: &Layer) -> Vec<String> {
                 out.push("markup deve ser um <svg> de até 100 mil caracteres.".into());
             } else if !markup.contains("http://www.w3.org/2000/svg") {
                 out.push("falta xmlns=\"http://www.w3.org/2000/svg\" no <svg>.".into());
+            }
+        }
+        LayerKind::Code {
+            tech, code, images, ..
+        } => {
+            if code.trim().is_empty() || code.len() > MAX_CODE {
+                out.push("code deve ter de 1 a 60 mil caracteres.".into());
+            } else if *tech == Tech::Shader && !code.contains("mainImage") {
+                out.push("o shader precisa da função mainImage.".into());
+            } else if *tech != Tech::Shader && !code.contains("return") {
+                out.push("o código precisa terminar com return (t) => { ... }.".into());
+            }
+            if images.len() > 8 {
+                out.push("use até 8 imagens por camada em código.".into());
             }
         }
         LayerKind::Map {
@@ -713,6 +796,7 @@ fn from_script(
                     color: None,
                     color2: None,
                     angle: 0.0,
+                    glow: None,
                 })
             }];
             // Usa uma imagem do canal só se o nome dela for o pedido na cena.

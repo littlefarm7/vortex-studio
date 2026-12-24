@@ -28,6 +28,7 @@ function backend(channels: Channel[], handlers: Record<string, (args: any) => un
     if (cmd === "list_projects") return [...projects];
     if (cmd === "get_settings") return { storage_root: "/docs/VortexStudio", database: "", logs: null, version: "0.1.0" };
     if (cmd === "engine_status") return "ready";
+    if (cmd === "get_autonomy") return false;
     if (cmd === "detect_tools") return [];
     if (cmd === "media_base") return "http://127.0.0.1:1/t";
     if (cmd === "get_model") return { provider: "ollama", model: "modelo-local" };
@@ -563,4 +564,40 @@ test("a conta do OpenCode entra pelo navegador e lista os modelos", async () => 
   expect(screen.queryByLabelText("Código da assinatura")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Sair da conta" }));
   expect(await screen.findByRole("button", { name: "Entrar com a conta do OpenCode" })).toBeEnabled();
+});
+
+test("o manual abre com capítulos, passos e nomes em destaque", async () => {
+  backend([]);
+  render(<App />);
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Manual" }));
+  expect(await screen.findByRole("heading", { name: "6. Fazer um vídeo do jeito rápido" })).toBeInTheDocument();
+  expect(screen.getAllByText("Fazer tudo sem perguntar")[0].tagName).toBe("STRONG");
+  expect(document.querySelector(".manual")?.textContent).not.toMatch(/\*\*|`/);
+});
+
+test("um pedido só faz o vídeo inteiro, e a autonomia fica gravada", async () => {
+  let autonomous = false;
+  let sent = "";
+  backend([channel()], {
+    get_autonomy: () => autonomous,
+    set_autonomy: (args) => void (autonomous = args.on as boolean),
+    send_message: (args) => {
+      sent = args.text as string;
+      return true;
+    },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  await user.click(await screen.findByLabelText("Fazer tudo sem perguntar"));
+  expect(autonomous).toBe(true);
+  expect(await screen.findByText(/executa comandos no seu computador/)).toBeInTheDocument();
+  await user.click(areaNav(/^Produção/));
+  const make = await screen.findByRole("button", { name: "Fazer vídeo" });
+  expect(make).toBeDisabled();
+  await user.type(screen.getByLabelText("Tema"), "A corrida pelo Ártico");
+  await user.selectOptions(screen.getByLabelText("Proporção do vídeo"), "9:16");
+  await user.click(make);
+  expect(sent).toContain('"A corrida pelo Ártico", em 9:16, com cerca de 45 segundos');
+  expect(sent).toContain("sem parar para perguntar");
 });

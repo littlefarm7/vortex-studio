@@ -75,6 +75,8 @@ export function BlueprintPage({ channel, id, backLabel, onBack, onAsk }: {
     ["Plano típico", `${number(m.shot_median_seconds)} s, entre ${number(m.shot_shortest_seconds)} e ${number(m.shot_longest_seconds)} s`],
     ["Cortes por minuto", number(m.cuts_per_minute)],
     ["Imagem", `Brilho ${number(m.brightness, 0)}, contraste ${number(m.contrast, 0)}, saturação ${number(m.saturation, 0)}, de 0 a 100`],
+    ["Imagem parada", m.still_share == null ? null : `${Math.round(m.still_share * 100)}% do tempo; maior trecho, ${number(m.longest_still ?? 0)} s`],
+    ["Primeira mudança forte", m.first_change == null ? null : `${number(m.first_change)} s`],
     ["Volume", m.loudness === null ? null : `${number(m.loudness)} LUFS`],
     ["Fala", m.words_per_minute === null ? null : `${Math.round(m.words_per_minute)} palavras por minuto`],
   ];
@@ -130,6 +132,8 @@ export function BlueprintPage({ channel, id, backLabel, onBack, onAsk }: {
         )}
       </div>
 
+      <Bullets title="Reconhecível em um segundo" items={i.signature} />
+      {i.feasibility && <section><h2>Viabilidade no Vortex</h2><p className="lead">{i.feasibility}</p></section>}
       <section>
         <h2>Medido pelo aplicativo</h2>
         <dl>
@@ -139,6 +143,23 @@ export function BlueprintPage({ channel, id, backLabel, onBack, onAsk }: {
           {m.palette.map((s) => <li key={s.hex}><i style={{ background: s.hex }} />{s.hex}, {Math.round(s.share * 100)}%</li>)}
         </ul>
       </section>
+      {i.elements.length > 0 && (
+        <section>
+          <h2>Elementos fixos</h2>
+          <ul className="rows">
+            {i.elements.map((e, n) => (
+              <li key={n}>
+                <div className="row-main">
+                  <strong>{e.name}</strong>
+                  <span className="muted">{e.place}</span>
+                  <span>{e.look}</span>
+                  {e.motion && <span>{e.motion}</span>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <Fields title="Visual" labels={VISUAL} values={i.visual} />
       <Fields title="Ritmo" labels={[["rhythm", "Ritmo"]]} values={{ rhythm: i.rhythm }} />
       <Fields title="Narrativa" labels={NARRATIVE} values={i.narrative} />
@@ -216,6 +237,7 @@ function BlueprintForm({ title: initialTitle, initial, busy, error, onSave, onCa
 }) {
   const [title, setTitle] = useState(initialTitle);
   const [value, setValue] = useState(initial);
+  const [signature, setSignature] = useState(initial.signature.join("\n"));
   const [doNotCopy, setDoNotCopy] = useState(initial.do_not_copy.join("\n"));
   const [unknowns, setUnknowns] = useState(initial.unknowns.join("\n"));
   const [notes, setNotes] = useState("");
@@ -245,7 +267,7 @@ function BlueprintForm({ title: initialTitle, initial, busy, error, onSave, onCa
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          onSave(title, { ...value, do_not_copy: lines(doNotCopy), unknowns: lines(unknowns) }, notes);
+          onSave(title, { ...value, signature: lines(signature), do_not_copy: lines(doNotCopy), unknowns: lines(unknowns) }, notes);
         }}
       >
         <label className="field">
@@ -256,6 +278,28 @@ function BlueprintForm({ title: initialTitle, initial, busy, error, onSave, onCa
           Resumo do estilo
           <textarea rows={3} value={value.summary} onChange={(e) => setValue({ ...value, summary: e.target.value })} />
         </label>
+        <label className="field">
+          Reconhecível em um segundo
+          <textarea rows={3} value={signature} onChange={(e) => setSignature(e.target.value)} placeholder="Um traço por linha" />
+        </label>
+        <label className="field">
+          Viabilidade no Vortex
+          <textarea rows={2} value={value.feasibility} onChange={(e) => setValue({ ...value, feasibility: e.target.value })} />
+        </label>
+        {value.elements.map((e, n) => (
+          <fieldset key={n} className="field">
+            <legend>Elemento fixo: {e.name}</legend>
+            {([["place", "Posição e tamanho"], ["look", "Aparência"], ["motion", "Movimento"]] as const).map(([key, label]) => (
+              <label key={key} className="field">
+                {label}
+                <input
+                  value={e[key]}
+                  onChange={(ev) => setValue({ ...value, elements: value.elements.map((x, k) => (k === n ? { ...x, [key]: ev.target.value } : x)) })}
+                />
+              </label>
+            ))}
+          </fieldset>
+        ))}
         {group("visual", "Visual", VISUAL)}
         <label className="field">
           Ritmo

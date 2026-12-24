@@ -4,6 +4,7 @@ use crate::{
     fail,
     inspect::{self, Expected, Finding, Level},
     narrator::Narrator,
+    parts,
     plan::{self, Layer, LayerKind, PlanDoc, PlanScene, Style},
     Progress, Result,
 };
@@ -15,7 +16,7 @@ use std::{
 };
 use vortex_storage::{Format, NewRender, Project, Render, StorageError, Store};
 
-const FPS: u32 = 30;
+pub(crate) const FPS: u32 = 30;
 
 #[derive(Debug, Clone)]
 pub struct RenderOptions {
@@ -121,6 +122,17 @@ fn layers(
             if let Some(src) = layer.source() {
                 value["src"] = files.add(&channel_dir.join(src))?.into();
             }
+            if let LayerKind::Code { images, .. } = &layer.kind {
+                let copies = images
+                    .iter()
+                    .map(|image| files.add(&channel_dir.join(image)));
+                value["images"] = json!(copies.collect::<Result<Vec<_>>>()?);
+                value["colors"] = json!({
+                    "background": style.background,
+                    "text": style.text,
+                    "accent": style.accent,
+                });
+            }
             let default = match layer.kind {
                 LayerKind::Fill { .. } => &style.background,
                 LayerKind::Shape { .. } | LayerKind::Chart { .. } => &style.accent,
@@ -193,15 +205,18 @@ pub async fn render(
 
     let tmp = tempfile::TempDir::new()?;
     let silent = tmp.path().join("mudo.mp4");
-    let step = "Desenhando o vídeo";
-    progress(step, Some(0));
-    let job = json!({
-        "action": "video",
-        "plan": value,
-        "output": silent,
-        "scale": f64::from(options.lines) / 1080.0,
-    });
-    let mut findings = engine.call(job, progress, step).await?;
+    let cache = ctx.dir.join("renders").join(".partes");
+    let mut findings = parts::draw(
+        engine,
+        &plan,
+        value,
+        &ctx.channel_dir,
+        &cache,
+        options.lines,
+        &silent,
+        progress,
+    )
+    .await?;
 
     progress("Juntando o som", None);
     let mixed = tmp.path().join("pronto.mp4");
@@ -401,6 +416,30 @@ pub async fn sample_frames(
         return fail("invalid", "Nenhuma das cenas pedidas existe neste vídeo.");
     }
     Ok(out)
+}
+
+/// Gera as falas que faltam em um vídeo, para adiantar a renderização.
+pub async fn narrate_all(
+    store: &Mutex<Store>,
+    narrator: &Narrator,
+    channel_id: &str,
+    project_id: &str,
+    voice: &Voice,
+) -> Result<()> {
+    let ctx = context(store, channel_id, project_id)?;
+    let plan = plan::load_or_create(&mut lock(store), channel_id, project_id)?.1;
+    let silent: Progress = std::sync::Arc::new(|_, _| {});
+    let folder = ctx.dir.join("audio");
+    audio::speeches(
+        &plan,
+        &ctx.channel_dir,
+        &folder,
+        voice,
+        Some(narrator),
+        &silent,
+    )
+    .await?;
+    Ok(())
 }
 
 /// Gera a fala de uma cena para ouvir antes de renderizar. A renderização usa o

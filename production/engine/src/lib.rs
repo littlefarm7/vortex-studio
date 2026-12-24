@@ -10,6 +10,7 @@ mod engine;
 mod inspect;
 mod narrator;
 mod package;
+mod parts;
 mod plan;
 mod render;
 
@@ -25,7 +26,7 @@ pub use plan::{
     check, load_or_create, load_version, refresh, save, Layer, LayerKind, Music, PlanDoc,
     PlanScene, SoundEffect, Style, Transition,
 };
-pub use render::{narrate, preview, render, sample_frames, RenderOptions};
+pub use render::{narrate, narrate_all, preview, render, sample_frames, RenderOptions};
 
 use vortex_editorial::EditorialError;
 use vortex_storage::StorageError;

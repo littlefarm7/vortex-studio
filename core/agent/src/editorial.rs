@@ -302,6 +302,7 @@ impl Agent {
         if !known
             && !self
                 .authorize(
+                    channel_id,
                     "Ler uma página da internet".into(),
                     format!("{url}\n\nEste endereço não veio de você nem de uma busca."),
                 )

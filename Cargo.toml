@@ -3,7 +3,7 @@ resolver = "2"
 members = ["storage", "core/native-tools", "core/model-router", "skill-factory", "intelligence/research", "intelligence/editorial", "intelligence/video-analysis", "production/engine", "core/agent", "apps/desktop/src-tauri"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.88"
 publish = false

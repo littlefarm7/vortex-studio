@@ -145,6 +145,7 @@ fn default_thumbnail(plan: &PlanDoc) -> Thumbnail {
         color: None,
         color2: None,
         angle: 0.0,
+        glow: None,
     }))];
     let picture = plan
         .scenes
@@ -158,6 +159,7 @@ fn default_thumbnail(plan: &PlanDoc) -> Thumbnail {
             color: None,
             color2: None,
             angle: 0.0,
+            glow: None,
         }));
         layers.push(Layer {
             opacity: 0.55,
@@ -168,6 +170,9 @@ fn default_thumbnail(plan: &PlanDoc) -> Thumbnail {
     layers.push(still(Layer::new(LayerKind::Shape {
         shape: ShapeName::Rect,
         color: None,
+        color2: None,
+        angle: 0.0,
+        radius: 0.0,
         thickness: 0.0,
         area: area(6.0, 20.0, 1.2, 60.0),
     })));

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AbsoluteFill, continueRender, delayRender, Img, interpolate, OffthreadVideo, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { CodeView } from "./Code";
 import { MapView } from "./Map";
-import type { FontName, Layer, Of, Scene } from "./types";
+import type { FontName, Layer, Of, Plan, Scene } from "./types";
 import { CLAMP, EASE } from "./Video";
 
 export const FONTS: Record<FontName, { family: string; weight: number; line: number }> = {
@@ -17,7 +18,7 @@ export function report(scene: number, message: string) {
 
 const ENTER = 0.6;
 
-export function LayerView({ layer, scene, index }: { layer: Layer; scene: Scene; index: number }) {
+export function LayerView({ layer, scene, index, plan }: { layer: Layer; scene: Scene; index: number; plan: Plan }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const t = layer.enter === "none" ? 1 : interpolate(frame, [0, ENTER * fps], [0, 1], { ...CLAMP, easing: EASE });
@@ -29,18 +30,20 @@ export function LayerView({ layer, scene, index }: { layer: Layer; scene: Scene;
   }[layer.enter];
   return (
     <AbsoluteFill style={{ opacity: layer.opacity }}>
-      <AbsoluteFill style={enter}>{draw(layer, scene, index)}</AbsoluteFill>
+      <AbsoluteFill style={enter}>{draw(layer, scene, index, plan)}</AbsoluteFill>
     </AbsoluteFill>
   );
 }
 
-function draw(layer: Layer, scene: Scene, index: number): ReactNode {
+function draw(layer: Layer, scene: Scene, index: number, plan: Plan): ReactNode {
   switch (layer.type) {
     case "fill":
       return (
-        <AbsoluteFill
-          style={{ background: layer.color2 ? `linear-gradient(${layer.angle}deg, ${layer.color}, ${layer.color2})` : layer.color }}
-        />
+        <AbsoluteFill style={{ background: paint(layer) }}>
+          {layer.glow && (
+            <AbsoluteFill style={{ background: `radial-gradient(ellipse 62% 62% at 50% 48%, ${layer.glow}cc 0%, ${layer.glow}40 45%, ${layer.glow}00 100%)` }} />
+          )}
+        </AbsoluteFill>
       );
     case "image":
       return <ImageView layer={layer} scene={scene} />;
@@ -52,6 +55,8 @@ function draw(layer: Layer, scene: Scene, index: number): ReactNode {
       return <ShapeView layer={layer} />;
     case "svg":
       return <SvgView layer={layer} scene={scene} index={index} />;
+    case "code":
+      return <CodeView layer={layer} scene={scene} index={index} plan={plan} />;
     case "map":
       return <MapView layer={layer} duration={scene.duration} />;
     case "chart":
@@ -60,6 +65,9 @@ function draw(layer: Layer, scene: Scene, index: number): ReactNode {
       return <CounterView layer={layer} scene={scene} />;
   }
 }
+
+const paint = (l: { color: string; color2: string | null; angle: number }) =>
+  l.color2 ? `linear-gradient(${l.angle}deg, ${l.color}, ${l.color2})` : l.color;
 
 const box = (l: { x: number; y: number; w: number; h: number }): CSSProperties => ({
   position: "absolute", left: `${l.x}%`, top: `${l.y}%`, width: `${l.w}%`, height: `${l.h}%`,
@@ -166,15 +174,15 @@ function ShapeView({ layer }: { layer: Of<"shape"> }) {
   const { width, height } = useVideoConfig();
   const thickness = (Math.min(width, height) * layer.thickness) / 100;
   if (layer.shape === "line") {
-    return <div style={{ ...box(layer), height: thickness, backgroundColor: layer.color }} />;
+    return <div style={{ ...box(layer), height: thickness, background: paint(layer) }} />;
   }
   const filled = layer.thickness === 0;
   return (
     <div
       style={{
         ...box(layer),
-        borderRadius: layer.shape === "ellipse" ? "50%" : 0,
-        backgroundColor: filled ? layer.color : undefined,
+        borderRadius: layer.shape === "ellipse" ? "50%" : (Math.min(width, height) * layer.radius) / 100,
+        background: filled ? paint(layer) : undefined,
         border: filled ? undefined : `${thickness}px solid ${layer.color}`,
       }}
     />

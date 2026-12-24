@@ -1,0 +1,12 @@
+{
+  "id": "code-scenes",
+  "name": "Code Scenes",
+  "description": "Escreve cenas de vídeo em código: 3D com Three.js, partículas e desenho em Canvas, gráficos e mapas em D3, coreografias em anime.js e fundos em shader GLSL. Use sempre que uma cena pedir 3D, câmera em movimento, globo, produto, partículas, simulação, gráfico incomum, animação de vários elementos ou fundo vivo, ou quando as camadas prontas deixarem o vídeo simples demais.",
+  "quality": [
+    "O desenho depende só de t: o mesmo instante sai igual em qualquer ordem.",
+    "A cena tem um elemento principal, e algo muda ao longo dela.",
+    "Textos e números vêm do roteiro.",
+    "A área da legenda está livre.",
+    "A cena foi vista em preview_scenes, sem avisos do motor."
+  ]
+}

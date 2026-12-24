@@ -4519,7 +4519,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vortex-agent"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "serde",
@@ -4540,7 +4540,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-editorial"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4552,7 +4552,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-model-router"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -4571,7 +4571,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-native-tools"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "serde",
@@ -4581,7 +4581,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-production"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "reqwest",
  "rustls",
@@ -4601,7 +4601,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-research"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dom_smoothie",
  "encoding_rs",
@@ -4615,7 +4615,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-skill-factory"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4630,7 +4630,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-storage"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -4642,7 +4642,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-studio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -4671,7 +4671,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-video-analysis"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",

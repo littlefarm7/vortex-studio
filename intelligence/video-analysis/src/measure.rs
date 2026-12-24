@@ -48,6 +48,15 @@ pub struct Measurements {
     pub loudness_curve: Vec<f64>,
     /// Parte do vídeo em silêncio, de 0 a 1.
     pub silence_share: f64,
+    /// Parte do vídeo com a imagem parada, de 0 a 1.
+    #[serde(default)]
+    pub still_share: Option<f64>,
+    /// Maior trecho parado, em segundos.
+    #[serde(default)]
+    pub longest_still: Option<f64>,
+    /// Segundo da primeira mudança forte na imagem.
+    #[serde(default)]
+    pub first_change: Option<f64>,
 }
 
 impl Measurements {
@@ -71,9 +80,9 @@ impl Measurements {
 }
 
 pub(crate) struct Probe {
-    duration: f64,
-    width: u32,
-    height: u32,
+    pub duration: f64,
+    pub width: u32,
+    pub height: u32,
     fps: f64,
     has_audio: bool,
 }
@@ -117,6 +126,9 @@ pub(crate) async fn measure(
     let mut shots = shots(&read(tmp.path(), "cuts.txt"), info.duration);
     let stats = read(tmp.path(), "stats.txt");
     let average = |key| mean(&values(&stats, key));
+
+    let (still_share, longest_still, first_change) =
+        pulse(&values(&stats, "lavfi.signalstats.YDIF"));
 
     let mut loudness = None;
     let mut loudness_range = None;
@@ -170,8 +182,36 @@ pub(crate) async fn measure(
         loudness,
         loudness_range,
         loudness_curve,
-        silence_share: round(silence_share),
+        // Somar zero tira o sinal de "-0".
+        silence_share: round(silence_share) + 0.0,
+        still_share: Some(round(still_share)),
+        longest_still: Some(round(longest_still)),
+        first_change,
     })
+}
+
+/// Pulso da imagem, a partir da diferença entre quadros a cada 0,25 s: parte
+/// parada, maior trecho parado e primeira mudança forte.
+fn pulse(differences: &[f64]) -> (f64, f64, Option<f64>) {
+    const STILL: f64 = 0.4;
+    const STRONG: f64 = 12.0;
+    // O primeiro valor compara com um quadro que não existe.
+    let differences = differences.get(1..).unwrap_or_default();
+    if differences.is_empty() {
+        return (0.0, 0.0, None);
+    }
+    let still = differences.iter().filter(|d| **d < STILL).count();
+    let (mut longest, mut run) = (0, 0);
+    for d in differences {
+        run = if *d < STILL { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    let first = differences.iter().position(|d| *d > STRONG);
+    (
+        still as f64 / differences.len() as f64,
+        longest as f64 * 0.25,
+        first.map(|i| (i + 1) as f64 * 0.25),
+    )
 }
 
 pub(crate) async fn probe(video: &Path) -> Result<Probe> {
@@ -484,6 +524,14 @@ pub(crate) fn round(value: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pulse_finds_still_parts_and_the_first_change() {
+        assert_eq!(pulse(&[0.0]), (0.0, 0.0, None));
+        let (share, longest, first) = pulse(&[90.0, 0.0, 0.1, 20.0, 0.0, 0.0, 0.0, 3.0]);
+        assert!((share - 5.0 / 7.0).abs() < 1e-9);
+        assert_eq!((longest, first), (0.75, Some(0.75)));
+    }
 
     #[test]
     fn colors_are_grouped_by_presence() {

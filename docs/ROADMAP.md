@@ -68,5 +68,5 @@ O que falta para considerar a versão 0.1 aprovada:
 - **Edição visual das camadas:** é feita em JSON. Falta um editor com controles.
 - **Geração de imagens por IA:** não há integração. O usuário adiciona as imagens em Assets.
 - **Fontes importadas** em Assets ainda não são usadas nos vídeos.
-- **Manim, Motion Canvas, WebGL e cenas em código:** fora da versão 0.1, conforme o ADR 0003.
+- **Manim e Motion Canvas:** fora. Three.js, D3, anime.js, Canvas e shaders cobrem o que eles fariam (ADR 0007).
 - **Publicação automática** nas plataformas: não existe.

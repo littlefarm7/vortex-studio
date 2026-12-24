@@ -151,6 +151,8 @@ pub fn run() {
             agent::list_memories,
             agent::delete_memory,
             agent::send_message,
+            agent::get_autonomy,
+            agent::set_autonomy,
             agent::cancel_message,
             agent::answer_permission,
         ])

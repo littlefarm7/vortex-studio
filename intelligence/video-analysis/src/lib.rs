@@ -8,16 +8,18 @@ mod blueprint;
 mod library;
 mod link;
 mod measure;
+mod sheet;
 mod transcript;
 
 pub use blueprint::{
-    create_skill, load, load_version, save, BlueprintDoc, Interpretation, Measured, Narrative,
-    RefSummary, Sound, Technique, Visual,
+    create_skill, load, load_version, save, BlueprintDoc, Element, Interpretation, Measured,
+    Narrative, RefSummary, Sound, Technique, Visual,
 };
 pub use library::{
     add_file, add_link, analyze, attach_file, download, frame, import_transcript, transcribe,
 };
 pub use measure::{Measurements, Shot, Swatch};
+pub use sheet::{columns, moments, motion, overview, sheet};
 pub use transcript::{Segment, Transcript};
 
 use vortex_skill_factory::SkillError;

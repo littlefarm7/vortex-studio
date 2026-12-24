@@ -1,0 +1,148 @@
+# Manual do Vortex Studio
+
+O Vortex Studio organiza canais de conteúdo e produz vídeos com a ajuda de um assistente de IA. Este manual segue a ordem de uso. Os nomes em negrito são os que aparecem na tela.
+
+## 1. Preparar o computador
+
+Faça uma vez só.
+
+1. Instale o FFmpeg. No Linux: `sudo apt install ffmpeg`. No Windows: `winget install Gyan.FFmpeg`.
+2. Instale o Node.js 22 ou mais novo, em nodejs.org.
+3. Feche e abra o Vortex Studio.
+4. Abra **Ferramentas**. FFmpeg, FFprobe e Node.js precisam aparecer como encontrados.
+
+Opcionais: yt-dlp, para baixar referências por link, e Whisper, para transcrever a fala delas.
+
+## 2. Conectar a IA
+
+1. Abra **Modelos de IA**.
+2. Escolha uma opção:
+   - **OpenCode Go:** clique em **Entrar com a conta do OpenCode** e confirme no navegador.
+   - **Claude:** instale o Claude Code e clique em **Entrar com a conta Claude**.
+   - **Modelo no seu computador:** abra o Ollama. É grátis, mas exige um computador forte.
+3. Escolha o modelo do assistente.
+4. Escolha também um modelo com visão. Sem ele, o assistente não vê as cenas nem as referências.
+
+## 3. Escolher a voz
+
+1. Abra **Configurações** e vá até **Narração**.
+2. Instale um narrador. O Kokoro é rápido em qualquer computador. O Qwen3-TTS é mais expressivo, e lento sem placa de vídeo NVIDIA.
+3. Escolha a voz e clique em **Ouvir amostra**.
+
+Cada canal pode ter a própria voz, em **Identidade do canal**.
+
+## 4. Criar um canal
+
+1. Clique em **Novo canal**.
+2. Preencha nome, nicho, público e tom. O assistente usa essas informações em tudo o que escreve.
+3. Clique em **Criar canal**.
+
+Cada canal tem pasta própria. O assistente não mistura informações de canais diferentes.
+
+## 5. Instalar o motor de vídeo
+
+1. Abra o canal e entre em **Produção**.
+2. Leia e confirme a licença do Remotion.
+3. Clique em **Instalar motor** e espere terminar.
+
+Depois de atualizar o aplicativo, este botão pode aparecer de novo. Clique nele outra vez.
+
+## 6. Fazer um vídeo do jeito rápido
+
+1. No painel do assistente, marque **Fazer tudo sem perguntar**.
+2. Em **Produção**, vá até **Fazer um vídeo completo**.
+3. Escreva o tema, escolha a proporção e a duração.
+4. Clique em **Fazer vídeo**.
+5. Acompanhe pelo painel do assistente. Para interromper, clique em **Parar**.
+6. No fim, abra o vídeo na lista, com **Produzir**, e assista antes de publicar.
+
+O tema fica melhor quando é específico. Fraco: “Ártico”. Bom: “Por que a Rússia está construindo quebra-gelos no Ártico”.
+
+**O que a opção libera:** o assistente executa comandos no computador e substitui arquivos do canal sem pedir. Ele também lê páginas da internet, e uma página mal-intencionada pode tentar enganá-lo. Se preferir conferir cada ação, deixe a opção desmarcada. Tudo o que foi feito sem perguntar fica em **Histórico**.
+
+## 7. Fazer um vídeo passo a passo
+
+Use este caminho para controlar cada etapa.
+
+1. **Pesquisa editorial:** clique em **Pedir temas ao assistente** ou faça uma busca.
+2. **Banco de pautas:** escolha uma pauta e clique em **Pedir roteiro ao assistente**.
+3. **Roteiros:** abra o roteiro, leia, corrija as cenas e confira **Pontos a conferir** e **Fontes lidas**.
+4. Clique em **Criar vídeo**.
+5. **Produção:** clique em **Produzir** e depois em **Pedir visual ao assistente**.
+6. Clique em **Desenhar** para ver uma cena e em **Ouvir narração** para ouvi-la.
+7. Em **Estilo e som**, escolha cores, trilha e legendas. Clique em **Salvar plano**.
+8. Escolha a resolução e clique em **Renderizar vídeo**. Use 540p para rascunho e 1080p para o final.
+9. Em **Publicação**, revise título, descrição e tags.
+10. Clique em **Exportar**.
+
+Se o roteiro já estiver bom, o botão **Produzir até o fim** faz as etapas 5 a 9 de uma vez.
+
+## 8. Copiar o estilo de um vídeo
+
+1. Em **Referências**, adicione um arquivo ou um link. Use vídeos que você tem permissão para baixar e estudar.
+2. Em **Engenharia reversa**, clique em **Analisar**.
+3. Marque de uma a três referências do mesmo estilo e clique em **Pedir Blueprint ao assistente**.
+4. Abra o Blueprint e leia **Reconhecível em um segundo** e **Viabilidade no Vortex**. Corrija o que estiver errado em **Editar**.
+5. Clique em **Usar como molde do canal**.
+6. Clique em **Gerar Skill de produção**.
+
+A partir daí, os vídeos do canal seguem esse estilo. Para comparar, peça ao assistente: “Compare o vídeo 3 com o molde”.
+
+O aplicativo copia o estilo, não o conteúdo. Marcas, personagens e músicas da referência ficam de fora.
+
+## 9. Tecnologias de vídeo
+
+O assistente escolhe sozinho. Para pedir uma, diga o nome dela.
+
+- **Three.js:** 3D, como globos, objetos, cidades e câmera em movimento.
+- **Shaders:** fundos vivos, como névoa, fogo e água.
+- **Canvas:** partículas e desenho quadro a quadro.
+- **D3:** gráficos, redes e mapas de dados.
+- **anime.js:** vários elementos entrando em sequência.
+- **Remotion:** textos, mapas, contadores, imagens, vídeos e transições.
+
+Exemplos de pedido:
+
+- “Refaça a cena 2 em 3D com Three.js: um globo que gira até o Brasil.”
+- “Ponha um fundo de névoa em shader na cena 1.”
+- “Mostre os dados da cena 4 em um anel feito com D3.”
+
+O 3D é o mais lento. Em um computador com 4 núcleos e sem placa de vídeo, 3 segundos de um globo em 1080p levaram 16 segundos. As cenas prontas são reaproveitadas.
+
+O aplicativo não gera filmagem realista nem pessoas. Para isso, adicione imagens e vídeos seus em **Assets**.
+
+## 10. Corrigir e melhorar
+
+- Peça uma mudança por cena, com o número dela: “Na cena 3, aumente o título e troque o mapa por um gráfico”.
+- Uma fala saiu estranha? Clique em **Refazer narração** ou mude o texto.
+- Não gostou da mudança? Abra **Versões do plano** e clique em **Restaurar esta versão**.
+- O mesmo problema volta sempre? Peça ao assistente para guardar a regra na memória do canal.
+
+## 11. Antes de publicar
+
+1. Assista ao vídeo inteiro.
+2. Confira números, nomes e datas nas fontes. A IA erra.
+3. Leia os avisos do relatório.
+4. Confira se você pode usar as imagens, as músicas e a voz.
+
+## 12. Problemas comuns
+
+- **“Instale o motor de vídeo”:** abra **Produção** e clique em **Instalar motor**.
+- **FFmpeg ou Node.js não encontrado:** instale, feche e abra o aplicativo.
+- **O assistente diz que não viu as cenas:** escolha um modelo com visão em **Modelos de IA**.
+- **O assistente para e pede autorização:** clique em **Autorizar** ou marque **Fazer tudo sem perguntar**.
+- **“A cena não terminou de desenhar”:** peça ao assistente para simplificar o código dessa cena.
+- **Limite da assinatura atingido:** espere a renovação ou troque o modelo.
+- **A pasta do canal sumiu:** se você a moveu, o aplicativo oferece localizar a pasta.
+- **A voz sai robótica:** instale um narrador em **Configurações**.
+
+## 13. Onde ficam os arquivos
+
+Na pasta do canal, que abre em **Abrir pasta**:
+
+- `Projects/Video-001/final/`: o vídeo pronto, a thumbnail e os textos.
+- `Exports/`: as cópias exportadas.
+- `Assets/`: suas imagens, vídeos e músicas.
+- `Scripts/` e `Blueprints/`: roteiros e estilos.
+
+Para fazer uma cópia de segurança, copie a pasta do canal inteira e a pasta de dados mostrada em **Configurações**.

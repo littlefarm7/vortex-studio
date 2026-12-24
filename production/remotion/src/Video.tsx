@@ -69,7 +69,7 @@ function SceneView({ scene, plan, first }: { scene: Scene; plan: Plan; first: bo
         if (frame < start || frame >= end) return null;
         return (
           <Sequence key={i} from={start} layout="none">
-            <LayerView layer={layer} scene={scene} index={i} />
+            <LayerView layer={layer} scene={scene} index={i} plan={plan} />
           </Sequence>
         );
       })}

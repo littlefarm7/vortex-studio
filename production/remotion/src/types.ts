@@ -20,7 +20,7 @@ interface Box {
 
 export type Layer = Base &
   (
-    | { type: "fill"; color: string; color2: string | null; angle: number }
+    | { type: "fill"; color: string; color2: string | null; angle: number; glow: string | null }
     | (Box & { type: "image"; src: string; fit: "cover" | "contain"; motion: Motion })
     | (Box & { type: "video"; src: string; fit: "cover" | "contain"; from: number })
     | (Box & {
@@ -32,8 +32,15 @@ export type Layer = Base &
         align: "left" | "center" | "right";
         reveal: "block" | "words" | "typing";
       })
-    | (Box & { type: "shape"; shape: "rect" | "ellipse" | "line"; color: string; thickness: number })
+    | (Box & { type: "shape"; shape: "rect" | "ellipse" | "line"; color: string; color2: string | null; angle: number; thickness: number; radius: number })
     | (Box & { type: "svg"; markup: string })
+    | (Box & {
+        type: "code";
+        tech: "three" | "canvas" | "d3" | "anime" | "shader";
+        code: string;
+        images: string[];
+        colors: { background: string; text: string; accent: string };
+      })
     | {
         type: "map";
         center: [number, number];
@@ -72,6 +79,8 @@ export interface Plan {
   caption_color: string;
   caption_background: string;
   scenes: Scene[];
+  /** Só nas prévias: confere se cada código desenha o mesmo quadro duas vezes. */
+  check?: boolean;
 }
 
 export type Of<T extends Layer["type"]> = Extract<Layer, { type: T }>;

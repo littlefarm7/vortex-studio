@@ -31,10 +31,18 @@ const SOURCES: &[(&str, &str)] = sources![
     "src/Video.tsx",
     "src/layers.tsx",
     "src/Map.tsx",
+    "src/Code.tsx",
+    "src/libs/base.js",
+    "src/libs/three.js",
+    "src/libs/anime.js",
+    "src/libs/caixa.js",
+    "src/libs/caixa.html",
     "src/types.ts",
 ];
 
 const MARKER: &str = "installed.txt";
+/// Existe depois de uma instalação completa das bibliotecas.
+const LIBRARIES: &str = "bibliotecas.txt";
 const NPM: &str = if cfg!(windows) { "npm.cmd" } else { "npm" };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -59,7 +67,7 @@ impl Engine {
         Self { dir, browser }
     }
 
-    fn version() -> String {
+    pub(crate) fn version() -> String {
         let mut hasher = Sha256::new();
         for (name, content) in SOURCES {
             hasher.update(name.as_bytes());
@@ -96,6 +104,11 @@ impl Engine {
                 "Instale o Node.js 22 ou mais novo, que inclui o npm.",
             );
         }
+        // Mesmas bibliotecas da versão anterior: só o nosso código mudou.
+        let same = SOURCES.iter().any(|(name, content)| {
+            *name == "package-lock.json"
+                && fs::read_to_string(self.dir.join(name)).is_ok_and(|old| old == *content)
+        }) && self.dir.join(LIBRARIES).is_file();
         progress("Gravando o motor", None);
         let _ = fs::remove_file(self.dir.join(MARKER));
         for (name, content) in SOURCES {
@@ -105,7 +118,18 @@ impl Engine {
             }
             fs::write(path, content)?;
         }
+        if !same {
+            self.download(progress).await?;
+        }
+        self.call(serde_json::json!({ "action": "setup" }), progress, "")
+            .await?;
+        fs::write(self.dir.join(MARKER), Self::version())?;
+        Ok(())
+    }
+
+    async fn download(&self, progress: &Progress) -> Result<()> {
         progress("Baixando as bibliotecas", None);
+        let _ = fs::remove_file(self.dir.join(LIBRARIES));
         let npm = run(CommandSpec {
             program: NPM.into(),
             // Sem scripts de instalação: nenhum pacote executa código ao ser baixado.
@@ -135,9 +159,7 @@ impl Engine {
                 format!("O npm não instalou o motor. {}", reason.join(" ")),
             );
         }
-        self.call(serde_json::json!({ "action": "setup" }), progress, "")
-            .await?;
-        fs::write(self.dir.join(MARKER), Self::version())?;
+        fs::write(self.dir.join(LIBRARIES), "")?;
         Ok(())
     }
 

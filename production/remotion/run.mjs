@@ -1,8 +1,10 @@
 // Ponte entre o Vortex Studio e o Remotion. Uso: node run.mjs <pedido.json>
 // Escreve uma linha JSON por evento na saída padrão.
 import { bundle } from "@remotion/bundler";
-import { ensureBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
-import { readFileSync, rmSync } from "node:fs";
+import { ensureBrowser, openBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
+import { build } from "esbuild";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpus } from "node:os";
 import { join } from "node:path";
 
 const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
@@ -21,32 +23,89 @@ const onBrowserLog = ({ text }) => {
   }
 };
 
+/** Cena em que cai um quadro, para dizer onde o desenho parou. */
+const sceneAt = (frame) => {
+  let end = 0;
+  for (const scene of job.plan.scenes) if (frame < (end += Math.max(1, Math.round(scene.duration * job.plan.fps)))) return scene.number;
+  return job.plan.scenes.at(-1).number;
+};
+/** O navegador aberto impediria o programa de terminar, e um código sem fim continuaria rodando. */
+const leave = async (code) => {
+  await Promise.race([browser?.close({ silent: true }), new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
+  process.exit(code);
+};
+let browser;
+const drawing = (frame, work) =>
+  work.catch((e) => {
+    const stuck = /timeout|timed out/i.test(`${e?.name} ${e?.message}`);
+    console.error(stuck
+      ? `Error: a cena ${sceneAt(frame)} não terminou de desenhar. Se ela tem uma camada code, procure um laço sem fim ou simplifique o código.`
+      : `Error: cena ${sceneAt(frame)}: ${e?.message ?? e}`);
+    return leave(1);
+  });
+
 if (job.action === "setup") {
   emit({ step: "Preparando o navegador de renderização" });
   await ensureBrowser({ browserExecutable, logLevel: "error" });
   emit({ step: "Montando o motor" });
+  // Bibliotecas das cenas em código, cada uma em um arquivo que a caixa executa.
+  const open = join(here, "public");
+  const pack = (name) =>
+    build({
+      entryPoints: [join(here, "src/libs", `${name}.js`)], bundle: true, minify: true, format: "iife", write: false,
+      legalComments: "inline", logLevel: "silent", charset: "utf8",
+    }).then(({ outputFiles: [file] }) => file.text);
+  mkdirSync(join(open, "lib"), { recursive: true });
+  mkdirSync(join(open, "fontes"), { recursive: true });
+  for (const name of ["base", "three", "anime"]) writeFileSync(join(open, "lib", `${name}.js`), await pack(name));
+  const box = (await pack("caixa")).replaceAll("</script", "<\\/script");
+  writeFileSync(join(open, "caixa.html"), readFileSync(join(here, "src/libs/caixa.html"), "utf8").replace("/*CAIXA*/", () => box));
+  for (const [name, file] of [
+    ["display", "@fontsource/anton/files/anton-latin-400-normal.woff2"],
+    ["sans", "@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2"],
+    ["serif", "@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2"],
+  ]) copyFileSync(join(here, "node_modules", file), join(open, "fontes", `${name}.woff2`));
   rmSync(serveUrl, { recursive: true, force: true });
   await bundle({ entryPoint: join(here, "src/index.ts"), outDir: serveUrl, publicDir: join(here, "public") });
 } else {
-  const inputProps = { plan: job.plan };
-  const common = { serveUrl, inputProps, browserExecutable, onBrowserLog, logLevel: "error" };
+  const inputProps = { plan: { ...job.plan, check: job.action === "stills" } };
+  // WebGL por software: funciona sem placa de vídeo e dá o mesmo quadro em qualquer computador.
+  const chromiumOptions = { gl: "swangle" };
+  const common = { chromiumOptions, serveUrl, inputProps, browserExecutable, onBrowserLog, logLevel: "error" };
+  // Um navegador só para tudo: abrir um por imagem era o mais demorado.
+  common.puppeteerInstance = browser = await openBrowser("chrome", { chromiumOptions, browserExecutable, logLevel: "error" });
+  const cores = cpus().length;
+  const tabs = Math.min(8, cores > 4 ? cores - 2 : cores);
   const composition = await selectComposition({ ...common, id: "video" });
   if (job.action === "stills") {
-    for (const still of job.stills) {
-      await renderStill({
-        ...common, composition, output: still.output, scale: job.scale, imageFormat: still.output.endsWith(".png") ? "png" : "jpeg",
-        frame: Math.min(Math.max(0, Math.round(still.at * composition.fps)), composition.durationInFrames - 1),
-      });
-    }
+    const queue = [...job.stills];
+    const worker = async () => {
+      for (let still = queue.shift(); still; still = queue.shift()) {
+        const frame = Math.min(Math.max(0, Math.round(still.at * composition.fps)), composition.durationInFrames - 1);
+        await drawing(frame, renderStill({
+          ...common, composition, output: still.output, scale: job.scale, imageFormat: still.output.endsWith(".png") ? "png" : "jpeg", frame,
+        }));
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(queue.length, tabs) }, worker));
   } else if (job.action === "video") {
+    // Cada parte é um trecho de quadros gravado em um arquivo próprio.
+    const total = job.parts.reduce((sum, p) => sum + p.to - p.from, 0);
+    let before = 0;
     let last = -1;
-    await renderMedia({
-      ...common, composition, outputLocation: job.output, scale: job.scale, codec: "h264", crf: 18, pixelFormat: "yuv420p", muted: true,
-      onProgress: ({ progress }) => {
-        const percent = Math.floor(progress * 100);
-        if (percent !== last) emit({ progress: (last = percent) });
-      },
-    });
+    for (const part of job.parts) {
+      const size = part.to - part.from;
+      await drawing(part.from, renderMedia({
+        ...common, composition, outputLocation: part.output, frameRange: [part.from, part.to - 1], scale: job.scale,
+        codec: "h264", crf: 18, x264Preset: "veryfast", pixelFormat: "yuv420p", muted: true, concurrency: Math.min(tabs, size),
+        onProgress: ({ progress }) => {
+          const percent = Math.floor(((before + progress * size) / total) * 100);
+          if (percent !== last) emit({ progress: (last = percent) });
+        },
+      }));
+      before += size;
+    }
   } else throw new Error(`Ação desconhecida: ${job.action}`);
 }
 emit({ done: true });
+process.stdout.write("", () => void leave(0));

@@ -27,5 +27,5 @@ A mixagem não depende do navegador, aceita qualquer formato e permite abaixar a
 ## Consequências
 
 - Um efeito que nenhuma camada oferece exige mudar o motor.
-- Manim, Motion Canvas e cenas em código ficam fora da versão 0.1. Se entrarem, precisam do isolamento descrito no ADR 0002.
+- Cenas em código entraram na versão 0.2, isoladas: veja o ADR 0007. Manim e Motion Canvas continuam fora.
 - Trocar o Remotion afeta só `production/remotion` e `production/engine/src/engine.rs`.

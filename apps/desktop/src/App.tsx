@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage, type Channel, type Project } from "./api";
 import { ErrorNote } from "./ui";
+import { ManualView } from "./views/ManualView";
 import { ModelsView } from "./views/ModelsView";
 import { ChannelWorkspace } from "./views/ChannelWorkspace";
 import { ChannelsView } from "./views/ChannelsView";
@@ -11,7 +12,7 @@ import { SkillsView } from "./views/SkillsView";
 import { ToolsView } from "./views/ToolsView";
 
 export type Route =
-  | { view: "overview" | "new" | "channels" | "skills" | "models" | "tools" | "settings" }
+  | { view: "overview" | "new" | "channels" | "skills" | "models" | "tools" | "settings" | "manual" }
   | { view: "channel"; id: string; area: string };
 
 const NAV: { view: Exclude<Route["view"], "channel">; label: string }[] = [
@@ -22,6 +23,7 @@ const NAV: { view: Exclude<Route["view"], "channel">; label: string }[] = [
   { view: "models", label: "Modelos de IA" },
   { view: "tools", label: "Ferramentas" },
   { view: "settings", label: "Configurações" },
+  { view: "manual", label: "Manual" },
 ];
 
 export function App() {
@@ -80,6 +82,8 @@ export function App() {
         return <ToolsView />;
       case "settings":
         return <SettingsView />;
+      case "manual":
+        return <ManualView />;
       case "channel": {
         const channel = data.channels.find((c) => c.id === route.id);
         if (!channel) return <ErrorNote message="Canal não encontrado." />;

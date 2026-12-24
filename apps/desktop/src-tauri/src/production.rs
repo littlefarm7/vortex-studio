@@ -9,7 +9,7 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::Serialize;
 use std::{path::PathBuf, sync::Arc};
 use tauri::{ipc::Channel, AppHandle, Manager, State};
-use vortex_agent::Studio;
+use vortex_agent::{NarrateAhead, Studio};
 use vortex_production::{
     self as production, Asset, Component, Engine, EngineStatus, Finding, Narrator, NarratorStatus,
     NarratorVoice, PackageDoc, PlanDoc, ProductionError, Progress, RenderOptions, Voice,
@@ -74,10 +74,26 @@ fn voice(store: &Store, channel: &str) -> CmdResult<Voice> {
 }
 
 pub(crate) fn studio(app: &AppHandle, state: &AppState, channel: &str) -> CmdResult<Studio> {
+    let voice = with_store(state, "voice", |s| voice(s, channel))?;
+    let narrator = narrator(app)?;
+    let (app_, voice_, narrator_) = (app.clone(), voice.clone(), narrator.clone());
+    let ahead: NarrateAhead = Arc::new(move |channel, project| {
+        let (app, voice, narrator) = (app_.clone(), voice_.clone(), narrator_.clone());
+        Box::pin(async move {
+            let Ok(store) = own_store(&app) else { return };
+            // A renderização tenta de novo e mostra o motivo, se este erro continuar.
+            if let Err(e) =
+                production::narrate_all(&store, &narrator, &channel, &project, &voice).await
+            {
+                tracing::warn!("narração adiantada: {e}");
+            }
+        })
+    });
     Ok(Studio {
         engine: engine(app)?,
-        voice: with_store(state, "voice", |s| voice(s, channel))?,
-        narrator: narrator(app)?,
+        voice,
+        narrator,
+        ahead: Some(ahead),
     })
 }
 

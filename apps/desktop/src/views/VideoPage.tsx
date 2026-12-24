@@ -13,7 +13,7 @@ import { clock } from "./ScriptsView";
 const TONE = { ok: "ok", warning: "warn", error: "bad" } as const;
 const TRANSITIONS: Record<PlanScene["transition"], string> = { cut: "Corte", fade: "Fusão", wipe: "Revelação", slide: "Deslizar" };
 const LAYERS: Record<string, string> = {
-  fill: "fundo", text: "texto", image: "imagem", video: "vídeo", map: "mapa", chart: "gráfico", counter: "contador", shape: "forma", svg: "desenho",
+  fill: "fundo", text: "texto", image: "imagem", video: "vídeo", map: "mapa", chart: "gráfico", counter: "contador", shape: "forma", svg: "desenho", code: "cena em código",
 };
 
 export function VideoPage({ channel, project, onBack, onAsk }: {
@@ -105,6 +105,14 @@ export function VideoPage({ channel, project, onBack, onAsk }: {
               Restaurar esta versão
             </button>
           ) : (
+            <>
+            <button
+              className="button primary"
+              disabled={running || !ready}
+              onClick={() => onAsk(`Produza o vídeo ${project.number}, "${project.title}", até o fim, com as Skills video-production e content-packaging: visual de todas as cenas, renderização e pacote de publicação. Se o canal tiver uma Skill de produção, siga o estilo dela. Não pare para perguntar.`)}
+            >
+              Produzir até o fim
+            </button>
             <button
               className="button"
               disabled={running}
@@ -112,6 +120,7 @@ export function VideoPage({ channel, project, onBack, onAsk }: {
             >
               Pedir visual ao assistente
             </button>
+            </>
           )}
         </div>
         {!draft && view.findings.length > 0 && <Findings items={view.findings} />}

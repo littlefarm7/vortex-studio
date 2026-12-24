@@ -4,7 +4,7 @@ Knowledge into Motion.
 
 Aplicativo desktop para gerenciar canais de conteúdo, estudar referências, escrever roteiros e produzir vídeos por código.
 
-**Estado: as 6 fases da versão 0.1 estão implementadas.** Testada no Linux e no Windows. No macOS, só a abertura e os testes internos.
+**Estado: versão 0.2.0.** Testada no Linux e no Windows. No macOS, só a abertura e os testes internos.
 
 **[Baixar para Windows, macOS ou Linux](https://github.com/littlefarm7/vortex-studio/releases/latest)**
 
@@ -110,3 +110,6 @@ O aplicativo não distribui o Remotion: ele é baixado pelo usuário. O uso é g
 - [Decisão: vídeo por camadas, com Remotion](docs/adr/0003-producao.md)
 - [Decisão: narração natural](docs/adr/0004-narracao.md)
 - [Decisão: uso das assinaturas](docs/adr/0005-assinaturas.md)
+- [Manual de uso](docs/MANUAL.md)
+- [Decisão: cenas em código](docs/adr/0007-cenas-em-codigo.md)
+- [Decisão: assistente sem interrupções](docs/adr/0006-autonomia.md)

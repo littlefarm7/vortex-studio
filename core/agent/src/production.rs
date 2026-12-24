@@ -3,21 +3,29 @@
 use crate::{context::cut, tools::parse, Agent};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{fmt::Write, sync::Arc};
+use std::{fmt::Write, future::Future, pin::Pin, sync::Arc};
 use vortex_model_router::{ToolCall, ToolSpec};
 use vortex_production::{
     self as production, Chapter, Engine, Layer, Level, Music, Narrator, PlanDoc, RenderOptions,
     SoundEffect, Transition, Voice,
 };
 use vortex_storage::{Author, Format, Project};
+use vortex_video_analysis::{columns, overview, sheet};
 
-const MAX_IMAGES: usize = 4;
+/// Cenas em uma folha. Mais do que isso fica pequeno demais para ver.
+const PER_SHEET: usize = 12;
+
+/// Gera a narração de um vídeo do canal, com conexão própria ao banco.
+pub type NarrateAhead =
+    Arc<dyn Fn(String, String) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 
 /// Motor de vídeo e voz configurados pelo usuário.
 pub struct Studio {
     pub engine: Engine,
     pub voice: Voice,
     pub narrator: Narrator,
+    /// Adianta a narração enquanto o visual é planejado. Opcional.
+    pub ahead: Option<NarrateAhead>,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +57,8 @@ struct SaveProduction {
 #[derive(Deserialize)]
 struct LookAtScenes {
     video: u32,
+    /// Vazio: todas.
+    #[serde(default)]
     scenes: Vec<u32>,
     #[serde(default)]
     question: String,
@@ -145,15 +155,15 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "preview_scenes",
-            description: "Desenha até 4 cenas e pergunta a um modelo com visão sobre elas. Também aponta textos cortados.",
+            description: "Desenha as cenas e pergunta a um modelo com visão sobre elas. Sem scenes, mostra todas de uma vez, que é o mais rápido. Também aponta textos cortados.",
             schema: object(
                 json!({ "video": video, "scenes": numbers, "question": { "type": "string" } }),
-                &["video", "scenes"],
+                &["video"],
             ),
         },
         ToolSpec {
             name: "render_video",
-            description: "Gera a narração, renderiza em 1080p, inspeciona e devolve o relatório. Demora.",
+            description: "Gera a narração, renderiza em 1080p, inspeciona, olha as cenas prontas e devolve o relatório. Cenas que não mudaram são reaproveitadas.",
             schema: object(
                 json!({ "video": video, "format": { "type": "string", "enum": ["16:9", "9:16"] } }),
                 &["video"],
@@ -161,11 +171,16 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "inspect_render",
-            description: "Mostra a um modelo com visão quadros de até 4 cenas do último vídeo renderizado.",
+            description: "Faz uma pergunta a um modelo com visão sobre as cenas do último vídeo renderizado. render_video já olha todas: use só para uma dúvida.",
             schema: object(
                 json!({ "video": video, "scenes": numbers, "question": { "type": "string" } }),
-                &["video", "scenes"],
+                &["video"],
             ),
+        },
+        ToolSpec {
+            name: "compare_style",
+            description: "Compara as cenas de um vídeo com as referências do molde do canal, como um diretor de arte, e lista o que corrigir.",
+            schema: object(json!({ "video": video }), &["video"]),
         },
         ToolSpec {
             name: "get_package",
@@ -205,6 +220,7 @@ pub(crate) fn summary(call: &ToolCall) -> Option<String> {
         "preview_scenes" => format!("Conferir cenas do vídeo {video:03}"),
         "render_video" => format!("Renderizar o vídeo {video:03}"),
         "inspect_render" => format!("Inspecionar o vídeo {video:03}"),
+        "compare_style" => format!("Comparar o vídeo {video:03} com o molde"),
         "get_package" => format!("Consultar o pacote do vídeo {video:03}"),
         "save_package" => format!("Gravar o pacote do vídeo {video:03}"),
         _ => return None,
@@ -240,6 +256,7 @@ impl Agent {
             "preview_scenes" => run!(preview_scenes),
             "render_video" => run!(render_video),
             "inspect_render" => run!(inspect_render),
+            "compare_style" => run!(compare_style),
             "get_package" => run!(get_package),
             "save_package" => run!(save_package),
             _ => return None,
@@ -270,6 +287,13 @@ impl Agent {
         limit: usize,
     ) -> Result<String, String> {
         let video = self.video(channel_id, args.video)?;
+        // A narração não depende do visual: fica pronta enquanto o agente planeja.
+        if let Some(ahead) = self.studio.as_ref().and_then(|s| s.ahead.as_ref()) {
+            let mut running = self.ahead();
+            if running.is_none() {
+                *running = Some(tokio::spawn(ahead(channel_id.into(), video.id.clone())));
+            }
+        }
         let mut store = self.store();
         let (version, plan) =
             production::load_or_create(&mut store, channel_id, &video.id).map_err(text)?;
@@ -362,41 +386,78 @@ impl Agent {
         Ok(out)
     }
 
-    /// Descreve as imagens. Sem um modelo com visão, devolve o motivo como texto:
-    /// os avisos do motor continuam úteis.
-    async fn describe(&self, images: Vec<(u32, Vec<u8>)>, question: &str) -> String {
-        let scenes: Vec<String> = images.iter().map(|(n, _)| n.to_string()).collect();
+    /// Descreve as cenas, em folhas. Sem um modelo com visão, devolve o motivo como
+    /// texto: os avisos do motor continuam úteis.
+    async fn describe(
+        &self,
+        images: Vec<(u32, Vec<u8>)>,
+        format: Format,
+        question: &str,
+    ) -> String {
+        let portrait = format == Format::Portrait;
+        let mut sheets = vec![];
+        let mut legend = String::new();
+        for (i, group) in images.chunks(PER_SHEET).enumerate() {
+            let numbers: Vec<String> = group.iter().map(|(n, _)| n.to_string()).collect();
+            let _ = write!(legend, "Imagem {}: cenas {}. ", i + 1, numbers.join(", "));
+            let group: Vec<Vec<u8>> = group.iter().map(|(_, jpeg)| jpeg.clone()).collect();
+            let columns = columns(group.len(), portrait);
+            match sheet(&group, columns).await {
+                Ok(image) => sheets.push(image),
+                Err(e) => return format!("As imagens não foram vistas: {e}"),
+            }
+        }
         let prompt = format!(
-            "As imagens são as cenas {}. {LOOK}\n\n{question}",
-            scenes.join(", ")
+            "Cada imagem é uma folha com cenas de um vídeo, da esquerda para a direita e de cima para baixo. {legend}\n{LOOK}\n\n{question}"
         );
-        let images = images.into_iter().map(|(_, jpeg)| jpeg).collect();
         let model = self.vision.as_deref().unwrap_or(self.model.as_ref());
-        match model.look(&prompt, images).await {
+        match model.look(&prompt, sheets).await {
             Ok(answer) if !answer.trim().is_empty() => answer,
             Ok(_) => "O modelo com visão não respondeu.".into(),
             Err(e) => format!("As imagens não foram vistas: {e}"),
         }
     }
 
-    async fn preview_scenes(&self, channel_id: &str, args: LookAtScenes) -> Result<String, String> {
-        if args.scenes.is_empty() || args.scenes.len() > MAX_IMAGES {
-            return Err(format!("Peça de 1 a {MAX_IMAGES} cenas por vez."));
+    /// Números das cenas pedidas ou, sem pedido, de todas.
+    fn scenes(
+        &self,
+        channel_id: &str,
+        video: &Project,
+        wanted: Vec<u32>,
+    ) -> Result<Vec<u32>, String> {
+        if !wanted.is_empty() {
+            return Ok(wanted);
         }
-        let video = self.video(channel_id, args.video)?;
+        let plan =
+            production::load_or_create(&mut self.store(), channel_id, &video.id).map_err(text)?;
+        Ok(plan.1.scenes.iter().map(|s| s.number).collect())
+    }
+
+    async fn draw(
+        &self,
+        channel_id: &str,
+        video: &Project,
+        scenes: &[u32],
+    ) -> Result<(Vec<(u32, Vec<u8>)>, Vec<production::Finding>), String> {
         let studio = self.studio()?;
-        let (images, findings) = production::preview(
+        production::preview(
             &self.store,
             &studio.engine,
             channel_id,
             &video.id,
             None,
-            &args.scenes,
+            scenes,
             None,
             &studio.voice,
         )
         .await
-        .map_err(text)?;
+        .map_err(text)
+    }
+
+    async fn preview_scenes(&self, channel_id: &str, args: LookAtScenes) -> Result<String, String> {
+        let video = self.video(channel_id, args.video)?;
+        let scenes = self.scenes(channel_id, &video, args.scenes)?;
+        let (images, findings) = self.draw(channel_id, &video, &scenes).await?;
         let mut out = String::new();
         for finding in &findings {
             let _ = writeln!(out, "- Problema. {finding}");
@@ -404,13 +465,79 @@ impl Agent {
         if findings.is_empty() {
             out.push_str("O motor não encontrou problemas.\n");
         }
-        out.push_str(&self.describe(images, &args.question).await);
+        out.push_str(&self.describe(images, video.format, &args.question).await);
+        Ok(out)
+    }
+
+    /// Duas folhas, a do estilo e a nossa, para um diretor de arte comparar. O
+    /// método vem do REV (docs/REFERENCIAS.md).
+    async fn compare_style(&self, channel_id: &str, args: Video) -> Result<String, String> {
+        let video = self.video(channel_id, args.video)?;
+        let (title, signature, references) = {
+            let store = self.store();
+            let mold = store
+                .list_blueprints(channel_id)
+                .map_err(text)?
+                .into_iter()
+                .find(|b| b.is_mold)
+                .ok_or(
+                    "O canal não tem molde. O usuário escolhe um Blueprint em Molde do canal.",
+                )?;
+            let doc = vortex_video_analysis::load(&store, channel_id, mold.id).map_err(text)?;
+            let references: Vec<i64> = doc.measured.references.iter().map(|r| r.id).collect();
+            (doc.title, doc.interpretation.signature, references)
+        };
+        let mut images = vec![];
+        for id in references.iter().take(2) {
+            // Uma referência removida não impede a comparação com a outra.
+            if let Ok((sheet, _)) = overview(&self.store, channel_id, *id, 12).await {
+                images.push(sheet);
+            }
+        }
+        if images.is_empty() {
+            return Err("Os quadros das referências do molde não estão mais disponíveis.".into());
+        }
+        let count = images.len();
+        let scenes = self.scenes(channel_id, &video, vec![])?;
+        let (ours, findings) = self.draw(channel_id, &video, &scenes).await?;
+        let ours: Vec<Vec<u8>> = ours
+            .into_iter()
+            .map(|(_, jpeg)| jpeg)
+            .take(PER_SHEET)
+            .collect();
+        let columns = columns(ours.len(), video.format == Format::Portrait);
+        images.push(sheet(&ours, columns).await.map_err(text)?);
+        let prompt = format!(
+            "Você é um diretor de arte exigente. As {count} primeiras imagens mostram quadros do estilo \"{title}\". \
+A última mostra as cenas do nosso vídeo, na ordem, da esquerda para a direita e de cima para baixo. \
+O assunto é outro de propósito: não julgue tema, texto nem história, só o acabamento. Não elogie.\n\
+Traços que o nosso precisa ter: {}.\n\n\
+1. Defeitos, primeiro: texto sobreposto ou cortado, cena vazia, elemento cortado pela borda, falta de contraste. Cite a cena.\n\
+2. Nota de 0 a 10 em cores, formas, tipografia, luz e textura, composição. 10 é indistinguível; 6 lembra o estilo; 4 é outro estilo. \
+Se um elemento não aparece nas amostras, diga \"não visível nas amostras\".\n\
+3. Até 5 correções, da mais importante para a menos. Cada uma concreta: em qual cena, o quê, com posição, tamanho em % do quadro ou cor em hexadecimal.\n\
+Responda em português.",
+            if signature.is_empty() { "não registrados".into() } else { signature.join("; ") }
+        );
+        let model = self.vision.as_deref().unwrap_or(self.model.as_ref());
+        let mut out = model.look(&prompt, images).await.map_err(|e| {
+            format!("Não foi possível comparar. {e} O usuário pode escolher um modelo com visão em Modelos de IA.")
+        })?;
+        for finding in findings {
+            let _ = write!(out, "\n- Problema visto pelo motor. {finding}");
+        }
+        out.push_str("\n\nO avaliador vê imagens paradas e pode errar: confira cada correção com o Blueprint antes de aplicar. Faça no máximo duas rodadas.");
         Ok(out)
     }
 
     async fn render_video(&self, channel_id: &str, args: RenderVideo) -> Result<String, String> {
         let video = self.video(channel_id, args.video)?;
         let studio = self.studio()?;
+        // As duas gravariam os mesmos arquivos de áudio.
+        let ahead = self.ahead().take();
+        if let Some(task) = ahead {
+            let _ = task.await;
+        }
         let options = RenderOptions {
             format: args.format,
             lines: 1080,
@@ -442,7 +569,15 @@ impl Agent {
             let _ = writeln!(out, "- {label}. {finding}");
         }
         if render.report["approved"] == true {
-            out.push_str("Aprovado na inspeção automática. Veja quadros com inspect_render.");
+            out.push_str("Aprovado na inspeção automática.\n\nCenas prontas, vistas no vídeo:\n");
+            let scenes = self.scenes(channel_id, &video, vec![])?;
+            let seen = match production::sample_frames(&self.store, channel_id, render.id, &scenes)
+                .await
+            {
+                Ok(images) => self.describe(images, render.format, "").await,
+                Err(e) => format!("As cenas não foram vistas: {e}"),
+            };
+            out.push_str(&seen);
             Ok(out)
         } else {
             out.push_str("Reprovado: corrija os erros e renderize de novo.");
@@ -451,21 +586,19 @@ impl Agent {
     }
 
     async fn inspect_render(&self, channel_id: &str, args: LookAtScenes) -> Result<String, String> {
-        if args.scenes.is_empty() || args.scenes.len() > MAX_IMAGES {
-            return Err(format!("Peça de 1 a {MAX_IMAGES} cenas por vez."));
-        }
         let video = self.video(channel_id, args.video)?;
+        let scenes = self.scenes(channel_id, &video, args.scenes)?;
         let last = self
             .store()
             .list_renders(channel_id, &video.id)
             .map_err(text)?
             .first()
-            .map(|r| r.id)
+            .map(|r| (r.id, r.format))
             .ok_or("Este vídeo ainda não foi renderizado.")?;
-        let images = production::sample_frames(&self.store, channel_id, last, &args.scenes)
+        let images = production::sample_frames(&self.store, channel_id, last.0, &scenes)
             .await
             .map_err(text)?;
-        Ok(self.describe(images, &args.question).await)
+        Ok(self.describe(images, last.1, &args.question).await)
     }
 
     async fn get_package(&self, channel_id: &str, args: Video) -> Result<String, String> {
