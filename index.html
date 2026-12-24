@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vortex Studio: escreva um tema e receba o vídeo pronto</title>
+<meta name="description" content="Aplicativo gratuito para Windows, macOS e Linux que pesquisa, escreve, narra, anima e monta vídeos para o seu canal, com a conta de IA que você já tem.">
+<link rel="canonical" href="https://littlefarm7.github.io/vortex-studio/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:title" content="Vortex Studio">
+<meta property="og:description" content="Escreva um tema e receba o vídeo pronto. Gratuito, para Windows, macOS e Linux.">
+<meta property="og:url" content="https://littlefarm7.github.io/vortex-studio/">
+<meta property="og:image" content="https://littlefarm7.github.io/vortex-studio/capa.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="icone.png">
+<link rel="preload" href="archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="skip" href="#conteudo">Ir para o conteúdo</a>
+
+<header class="top">
+  <a class="brand" href="#inicio">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 3h8l3 6 3-6h8L12 22z"/></svg>
+    Vortex Studio
+  </a>
+  <nav aria-label="Principal">
+    <a href="#fluxo">Como funciona</a>
+    <a href="#estilo">Estilo</a>
+    <a href="#duvidas">Dúvidas</a>
+    <a href="https://github.com/littlefarm7/vortex-studio">GitHub</a>
+  </nav>
+  <a class="btn btn-small" href="#baixar">Baixar</a>
+</header>
+
+<main id="conteudo">
+<section class="hero" id="inicio">
+  <div class="hero-text">
+    <h1>Escreva um tema e receba o vídeo pronto</h1>
+    <div class="hero-side">
+      <p>O Vortex Studio pesquisa, escreve, narra, anima e monta vídeos para o seu canal. Ele roda no seu computador e usa a conta de IA que você já tem.</p>
+      <p class="hero-actions">
+        <a class="btn" href="#baixar" data-main>Baixar grátis</a>
+        <span data-main-note>Windows, macOS e Linux</span>
+      </p>
+    </div>
+  </div>
+
+  <figure class="film">
+    <div class="screen">
+      <video id="film" src="filme.mp4" poster="capa.jpg" muted loop playsinline preload="metadata" aria-label="Vídeo de exemplo sobre o Ártico, com narração em português e legendas"></video>
+      <div class="controls">
+        <button type="button" id="play">Reproduzir</button>
+        <button type="button" id="sound" aria-pressed="false">Ligar o som</button>
+      </div>
+    </div>
+    <div class="track" id="track" role="group" aria-label="Cenas do vídeo"></div>
+    <figcaption>
+      <p id="scene" aria-live="polite"></p>
+      <p class="credit">Vídeo feito no Vortex Studio: um modelo de IA escreveu o roteiro e o código das cenas; o aplicativo narrou, desenhou e montou. Fontes dos números: <a href="https://science.nasa.gov/earth/explore/earth-indicators/arctic-sea-ice-minimum-extent/">NASA</a>, <a href="https://ideas.repec.org/a/eee/jotrge/v19y2011i4p977-983.html">Journal of Transport Geography</a> e <a href="https://www.worldatlas.com/oceans/how-much-of-earth-is-covered-by-ocean.html">WorldAtlas</a>.</p>
+    </figcaption>
+  </figure>
+</section>
+
+<section class="flow" id="fluxo">
+  <div class="wrap">
+    <h2>Um pedido só, do tema à publicação</h2>
+    <p class="intro">Peça o vídeo inteiro de uma vez ou pare em cada etapa. Tudo o que o assistente faz fica editável.</p>
+    <div class="steps" data-tabs>
+      <div class="step-list" role="tablist" aria-label="Etapas" aria-orientation="vertical">
+        <button role="tab" id="t1" aria-controls="p1" aria-selected="true"><strong>Você escreve o tema</strong><span>Escolha a proporção, a duração e a voz do canal.</span></button>
+        <button role="tab" id="t2" aria-controls="p2" aria-selected="false" tabindex="-1"><strong>O assistente escreve o roteiro</strong><span>Ele pesquisa, lê as fontes e separa o texto em cenas. O que não foi confirmado fica marcado.</span></button>
+        <button role="tab" id="t3" aria-controls="p3" aria-selected="false" tabindex="-1"><strong>As cenas são desenhadas</strong><span>Mapas, dados, 3D e textos nascem em código. Mude uma cena e só ela é refeita.</span></button>
+        <button role="tab" id="t4" aria-controls="p4" aria-selected="false" tabindex="-1"><strong>O vídeo sai conferido</strong><span>O aplicativo mede som, duração, cortes e textos antes de aprovar. Depois prepara título, descrição e thumbnail.</span></button>
+      </div>
+      <div class="step-view">
+        <div role="tabpanel" id="p1" aria-labelledby="t1"><img src="tela-pedido.webp" width="1280" height="800" alt="Área Produção, com o tema do vídeo preenchido e o assistente ao lado"></div>
+        <div role="tabpanel" id="p2" aria-labelledby="t2" hidden><img src="tela-roteiro.webp" width="1280" height="800" loading="lazy" alt="Roteiro dividido em cenas, com narração, descrição visual e duração"></div>
+        <div role="tabpanel" id="p3" aria-labelledby="t3" hidden><img src="tela-cenas.webp" width="1280" height="800" loading="lazy" alt="Lista de cenas desenhadas, com botões para ver, ouvir e editar cada uma"></div>
+        <div role="tabpanel" id="p4" aria-labelledby="t4" hidden><img src="tela-resultado.webp" width="1280" height="800" loading="lazy" alt="Vídeo pronto no player, com o relatório de inspeção"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="style-study" id="estilo">
+  <div class="wrap split">
+    <div>
+      <h2>Estude um estilo e use no seu canal</h2>
+      <p>Adicione vídeos de referência que você pode estudar. O aplicativo mede como eles foram feitos e transforma o resultado no molde do seu canal.</p>
+      <p>O molde guarda o jeito de fazer, e não a obra: marcas, personagens, textos e músicas da referência ficam de fora.</p>
+    </div>
+    <dl class="measures">
+      <div><dt>Ritmo</dt><dd>Duração dos planos, cortes por minuto e trechos parados</dd></div>
+      <div><dt>Imagem</dt><dd>Paleta, brilho, contraste e movimento</dd></div>
+      <div><dt>Elementos fixos</dt><dd>Posição, tamanho, fonte e cor do que se repete na tela</dd></div>
+      <div><dt>Som</dt><dd>Volume, silêncios e palavras por minuto</dd></div>
+      <div><dt>Viabilidade</dt><dd>O que o Vortex refaz, e o que ele não consegue refazer</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="yours">
+  <div class="wrap">
+    <h2>As peças são suas</h2>
+    <div class="pieces">
+      <div>
+        <h3>Sua conta de IA</h3>
+        <p>Entre com a assinatura do Claude, pelo Claude Code, ou com a do OpenCode Go. Também funciona com modelos do Ollama, no próprio computador.</p>
+      </div>
+      <div>
+        <h3>Sua voz</h3>
+        <p>Kokoro e Qwen3-TTS vêm prontos para instalar, com vozes em português. Se você usa o VoiceStudio, as vozes salvas nele aparecem aqui.</p>
+      </div>
+      <div>
+        <h3>Seus arquivos</h3>
+        <p>Cada canal é uma pasta no seu computador, com roteiros, imagens, vídeos e versões. Nada de um canal vai parar em outro.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="download" id="baixar">
+  <div class="wrap">
+    <h2>Baixe o Vortex Studio</h2>
+    <p class="version" data-version>Gratuito, para Windows, macOS e Linux.</p>
+    <ul class="files">
+      <li data-os="windows">
+        <div><strong>Windows</strong><span>10 ou 11, de 64 bits</span></div>
+        <span class="size" data-size></span>
+        <a class="btn btn-dark" data-file="_windows_x64.exe" href="https://github.com/littlefarm7/vortex-studio/releases">Baixar .exe</a>
+      </li>
+      <li data-os="macos">
+        <div><strong>macOS</strong><span>13 ou mais novo, Apple ou Intel</span></div>
+        <span class="size" data-size></span>
+        <a class="btn btn-dark" data-file="_macos_universal.dmg" href="https://github.com/littlefarm7/vortex-studio/releases">Baixar .dmg</a>
+      </li>
+      <li data-os="linux">
+        <div><strong>Linux</strong><span>64 bits, em AppImage</span></div>
+        <span class="size" data-size></span>
+        <a class="btn btn-dark" data-file="_linux_x64.AppImage" href="https://github.com/littlefarm7/vortex-studio/releases">Baixar .AppImage</a>
+      </li>
+    </ul>
+    <div class="after">
+      <div>
+        <h3>Antes de abrir</h3>
+        <p>Instale o <a href="https://ffmpeg.org/download.html">FFmpeg</a> e o <a href="https://nodejs.org">Node.js 22</a> ou mais novo. O <a href="https://github.com/littlefarm7/vortex-studio/blob/main/docs/MANUAL.md">manual</a> mostra cada passo.</p>
+      </div>
+      <div>
+        <h3>Se o sistema avisar</h3>
+        <p>Os arquivos não têm assinatura digital paga, e o Windows ou o macOS podem mostrar um alerta. Baixe só daqui ou do GitHub e compare com o arquivo SHA256SUMS da versão.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="faq" id="duvidas">
+  <div class="wrap split">
+    <h2>Dúvidas</h2>
+    <div class="answers">
+      <details><summary>Quanto custa?</summary><p>O aplicativo é gratuito. O que pode ter custo é a IA: a assinatura do Claude ou do OpenCode Go é paga a eles. Com um modelo local, não há custo por uso.</p><p>O motor de vídeo é o Remotion. Ele é gratuito para pessoas e para empresas com até 3 funcionários. As maiores precisam de uma <a href="https://www.remotion.dev/docs/license/pricing">licença paga</a>.</p></details>
+      <details><summary>Posso publicar e monetizar os vídeos?</summary><p>Sim, se você puder usar tudo o que entra neles. Confira a licença das imagens, das músicas e da voz. No VoiceStudio, por exemplo, o modelo padrão não permite uso comercial. Confira também os fatos: a IA erra.</p></details>
+      <details><summary>Meus textos vão para a internet?</summary><p>O que você pede e os roteiros vão para o modelo de IA que você escolheu. A narração e a renderização são feitas no computador. Com um modelo local, o assistente também roda nele; as buscas de pesquisa ainda usam a internet.</p></details>
+      <details><summary>Preciso de placa de vídeo?</summary><p>Não. Sem ela, cenas em 3D e a voz Qwen3-TTS demoram mais. O Kokoro é rápido em qualquer computador.</p></details>
+      <details><summary>Ele cria filmagens realistas?</summary><p>Não. O Vortex desenha mapas, dados, textos, 3D e animações por código. Para ter filmagens, adicione os seus vídeos e imagens ao canal.</p></details>
+      <details><summary>O assistente pode mexer no meu computador?</summary><p>Ele pede autorização antes de executar comandos ou substituir arquivos. Você pode dispensar esses pedidos em “Fazer tudo sem perguntar”, que vem desligado. O código das cenas roda isolado, sem internet nem acesso aos seus arquivos.</p></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 3h8l3 6 3-6h8L12 22z"/></svg>Vortex Studio</p>
+    <nav aria-label="Rodapé">
+      <a href="https://github.com/littlefarm7/vortex-studio/blob/main/docs/MANUAL.md">Manual</a>
+      <a href="https://github.com/littlefarm7/vortex-studio/releases">Versões</a>
+      <a href="https://github.com/littlefarm7/vortex-studio/issues">Relatar um problema</a>
+    </nav>
+  </div>
+</footer>
+<script src="pagina.js"></script>
+</body>
+</html>
