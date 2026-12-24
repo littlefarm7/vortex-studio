@@ -86,7 +86,7 @@ tabs.forEach((tab, i) => {
 
 // Downloads: os arquivos vêm da última versão publicada no GitHub.
 const agent = navigator.userAgent;
-const system = /Android|iPhone|iPad/.test(agent) ? null : /Windows/.test(agent) ? "windows" : /Mac/.test(agent) ? "macos" : /Linux/.test(agent) ? "linux" : null;
+const system = /iPhone|iPad/.test(agent) ? null : /Android/.test(agent) ? "android" : /Windows/.test(agent) ? "windows" : /Linux/.test(agent) ? "linux" : null;
 const mains = document.querySelectorAll("[data-main]");
 const mine = document.querySelector(`[data-os="${system}"]`);
 mine?.classList.add("yours-os");
@@ -102,7 +102,7 @@ fetch("https://api.github.com/repos/littlefarm7/vortex-studio/releases/latest")
       const file = release.assets.find((a) => a.name.endsWith(link.dataset.file));
       if (!file) continue;
       link.href = file.browser_download_url;
-      link.closest("li").querySelector("[data-size]").textContent = `${Math.round(file.size / 1e6)} MB`;
+      link.closest("li").querySelector("[data-size]").textContent = file.size < 1e6 ? `${Math.round(file.size / 1e3)} KB` : `${Math.round(file.size / 1e6)} MB`;
     }
     const link = mine?.querySelector("[data-file]");
     if (link?.href.includes("/download/")) mains.forEach((m) => (m.href = link.href));

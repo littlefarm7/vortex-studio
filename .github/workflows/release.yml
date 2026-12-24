@@ -1,13 +1,14 @@
-# Gera os pacotes dos três sistemas, abre cada um e publica em Releases.
-# Publica pela aba Releases, criando a etiqueta v0.0.0, ou pelo botão "Run workflow". Uma mudança neste
-# arquivo só testa os pacotes.
+# Gera os pacotes, abre cada um e publica em Releases.
+#
+# "Run workflow" publica todas as versões de .github/versoes.json que ainda não têm os arquivos.
+# Uma etiqueta v0.0.0 publica a versão dela. Uma mudança neste arquivo só testa os pacotes.
 name: Lançamento
 
 on:
   push:
     tags: ["v*"]
     branches: [main]
-    paths: [".github/workflows/release.yml"]
+    paths: [".github/workflows/release.yml", ".github/scripts/**"]
   workflow_dispatch:
 
 permissions:
@@ -18,29 +19,40 @@ defaults:
     shell: bash
 
 jobs:
+  plano:
+    runs-on: ubuntu-latest
+    outputs:
+      versoes: ${{ steps.plano.outputs.versoes }}
+      atual: ${{ steps.plano.outputs.atual }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plano
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/planejar.sh
+
   pacote:
+    needs: plano
+    if: needs.plano.outputs.versoes != '[]'
     strategy:
       fail-fast: false
       matrix:
+        alvo: ${{ fromJSON(needs.plano.outputs.versoes) }}
+        nome: [linux, windows]
         include:
           # A versão mais antiga do Ubuntu amplia os Linux compatíveis.
           - { nome: linux, os: ubuntu-22.04, args: "--bundles appimage" }
           - { nome: windows, os: windows-latest, args: "--bundles nsis" }
-          - { nome: macos, os: macos-latest, args: "--bundles dmg --target universal-apple-darwin" }
-    name: ${{ matrix.nome }}
+    name: ${{ matrix.nome }} ${{ matrix.alvo.versao }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.alvo.commit }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-
-      - name: A etiqueta combina com a versão do aplicativo
-        if: github.ref_type == 'tag'
-        run: |
-          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
-          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::Etiqueta $GITHUB_REF_NAME, aplicativo $version"; exit 1; }
 
       - name: Preparar o Linux
         if: matrix.nome == 'linux'
@@ -48,13 +60,6 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev patchelf file xvfb \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
-
-      - name: Preparar e testar no macOS
-        if: matrix.nome == 'macos'
-        run: |
-          rustup target add x86_64-apple-darwin aarch64-apple-darwin
-          brew install -q ffmpeg
-          .github/scripts/run.sh cargo test --workspace --no-fail-fast
 
       - name: Compilar
         working-directory: apps/desktop
@@ -65,18 +70,21 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: pacote-${{ matrix.nome }}
+          name: pacote-${{ matrix.alvo.versao }}-${{ matrix.nome }}
           path: pronto/*
           if-no-files-found: error
           retention-days: 7
 
-  android:
-    uses: ./.github/workflows/android.yml
-    secrets: inherit
-
   publicar:
-    needs: [pacote, android]
-    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    needs: [plano, pacote]
+    # Um pacote com defeito não segura as outras versões.
+    if: ${{ !cancelled() && needs.plano.result == 'success' && needs.plano.outputs.versoes != '[]' && (github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        alvo: ${{ fromJSON(needs.plano.outputs.versoes) }}
+    name: publicar ${{ matrix.alvo.versao }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -84,22 +92,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with:
-          pattern: pacote-*
+          pattern: pacote-${{ matrix.alvo.versao }}-*
           merge-multiple: true
           path: pronto
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
-          cd pronto && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt && cd ..
-          notes="docs/releases/$version.md"
-          # A release pode já existir, criada na aba Releases: aí só recebe texto e arquivos.
-          if gh release view "v$version" > /dev/null 2>&1; then
-            gh release edit "v$version" --title "Vortex Studio $version" --notes-file "$notes"
-            gh release upload "v$version" pronto/* --clobber
-          else
-            gh release create "v$version" pronto/* --target "$GITHUB_SHA" \
-              --title "Vortex Studio $version" --notes-file "$notes"
-          fi
-          echo "::notice title=Publicado::v$version"
+          [ -n "$(ls pronto 2> /dev/null)" ] || { echo "::error::Nenhum pacote desta versão ficou pronto."; exit 1; }
+          .github/scripts/publicar.sh "${{ matrix.alvo.versao }}" "${{ matrix.alvo.commit }}" "${{ needs.plano.outputs.atual }}"
