@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { phone } from "./phone.mjs";
 
 const root = resolve(import.meta.dirname, "../../..");
 const exe = process.platform === "win32" ? ".exe" : "";
@@ -559,6 +560,14 @@ try {
     console.log("ok: assets, visual pelo agente, narração, renderização, inspeção, player, thumbnail e exportação");
   }
   await shot("08-area-prevista");
+  await click(area("Criar"));
+  if (await js("return [...document.querySelectorAll('button')].some((b) => b.textContent === 'Novo vídeo')")) await click(button("Novo vídeo"));
+  await phone({
+    invoke, sees, channel: "Geopolítica Oculta", picture: readFileSync(join(home, "foto.png")),
+    shot: (name) => join(shots ?? home, `${name}.png`),
+    startRun: () => invoke("queue_messages", { channelId: ch.id, requests: [{ text: "Conte uma história", generated: null }] }),
+  });
+  await invoke("clear_queue", { channelId: ch.id });
   await click(button("Manual"));
   await sees("Fazer um vídeo do jeito rápido");
   await shot("32-manual");

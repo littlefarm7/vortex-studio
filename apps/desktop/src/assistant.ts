@@ -1,7 +1,8 @@
 // Estado das conversas por canal. Fica fora dos componentes para que uma
 // resposta continue chegando quando o usuário abre outra tela.
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { api, errorMessage, type AgentEvent, type ChatMessage } from "./api";
+import { working } from "./phone";
 
 export type Item =
   | { kind: "user" | "assistant" | "notice" | "error"; text: string }
@@ -18,8 +19,8 @@ export interface Chat {
   items: Item[];
   running: boolean;
   permission: Permission | null;
-  /** Pedidos à espera. Cada um começa em uma conversa nova. */
-  queue: Request[];
+  /** Pedidos à espera no computador. Cada um começa em uma conversa nova. */
+  queued: number;
 }
 
 export interface Request {
@@ -28,7 +29,7 @@ export interface Request {
   generated: boolean | null;
 }
 
-const EMPTY: Chat = { conversationId: null, items: [], running: false, permission: null, queue: [] };
+const EMPTY: Chat = { conversationId: null, items: [], running: false, permission: null, queued: 0 };
 const chats = new Map<string, Chat>();
 const listeners = new Set<() => void>();
 
@@ -161,54 +162,110 @@ function apply(channelId: string, event: AgentEvent) {
   });
 }
 
+/** Encerra a resposta na tela. */
+function finish(channelId: string, extra: Item[]) {
+  update(channelId, (c) => ({
+    running: false,
+    permission: null,
+    items: [
+      ...c.items.map((i) =>
+        i.kind === "tool" && i.state === "running" ? { ...i, state: "failed" as const, output: "Interrompida." } : i,
+      ),
+      ...extra,
+    ],
+  }));
+}
+
 /** `onAction` é chamado depois de cada ferramenta, para atualizar as telas. */
 export async function send(channelId: string, text: string, onAction: () => void, generated: boolean | null = null): Promise<void> {
   const { conversationId, running } = get(channelId);
   if (running) return;
   update(channelId, (c) => ({ running: true, items: [...c.items, { kind: "user", text }] }));
-  const finish = (extra: Item[]) =>
-    update(channelId, (c) => ({
-      running: false,
-      permission: null,
-      items: [
-        ...c.items.map((i) =>
-          i.kind === "tool" && i.state === "running" ? { ...i, state: "failed" as const, output: "Interrompida." } : i,
-        ),
-        ...extra,
-      ],
-    }));
   try {
     const completed = await api.sendMessage(channelId, conversationId, text, generated, (event) => {
       apply(channelId, event);
       if (event.type === "tool_finished") onAction();
     });
-    // Parar vale para tudo o que foi pedido.
-    if (!completed) update(channelId, () => ({ queue: [] }));
-    finish(completed ? [] : [{ kind: "notice", text: "Resposta interrompida." }]);
+    await seen(channelId);
+    finish(channelId, completed ? [] : [{ kind: "notice", text: "Resposta interrompida." }]);
   } catch (e) {
-    finish([{ kind: "error", text: errorMessage(e) }]);
+    await seen(channelId);
+    finish(channelId, [{ kind: "error", text: errorMessage(e) }]);
   }
   onAction();
-  const [next, ...rest] = get(channelId).queue;
-  if (!next) return;
-  update(channelId, () => ({ queue: rest, conversationId: null, items: [] }));
-  await send(channelId, next.text, onAction, next.generated);
 }
 
-/** Começa cada pedido em uma conversa própria, um depois do outro. */
-export function sendAll(channelId: string, requests: Request[], onAction: () => void) {
-  const [first, ...rest] = requests;
-  if (!first) return;
-  if (get(channelId).running) {
-    update(channelId, (c) => ({ queue: [...c.queue, ...requests] }));
-    return;
+/** O que foi pedido nesta tela já apareceu nela. */
+async function seen(channelId: string) {
+  const state = await api.runState(channelId).catch(() => null);
+  if (state?.active) shown.set(channelId, state.active.id);
+}
+
+/** Entrega os pedidos ao computador, que atende um depois do outro. */
+export async function sendAll(channelId: string, requests: Request[], onAction: () => void) {
+  await api.queueMessages(channelId, requests);
+  await sync(channelId, onAction);
+}
+
+export async function clearQueue(channelId: string) {
+  await api.clearQueue(channelId);
+  update(channelId, () => ({ queued: 0 }));
+}
+
+/** Última resposta já mostrada em cada canal. */
+const shown = new Map<string, string>();
+
+/** Entra na resposta em andamento, se ela começou em outra tela ou na fila. */
+export async function sync(channelId: string, onAction: () => void) {
+  const asked = get(channelId).permission?.id;
+  const { active, queued } = await api.runState(channelId);
+  if (get(channelId).queued !== queued) update(channelId, () => ({ queued }));
+  // A autorização foi respondida em outra tela.
+  if (asked && get(channelId).permission?.id === asked && active?.permission !== asked) {
+    update(channelId, () => ({ permission: null }));
   }
-  update(channelId, () => ({ queue: rest, conversationId: null, items: [] }));
-  void send(channelId, first.text, onAction, first.generated);
+  if (!active || shown.get(channelId) === active.id) return;
+  shown.set(channelId, active.id);
+  if (get(channelId).running) return;
+  update(channelId, () => ({
+    running: true, permission: null, conversationId: active.conversation_id, items: [{ kind: "user", text: active.text }],
+  }));
+  void (async () => {
+    try {
+      if (active.conversation_id) {
+        const old = await api.listMessages(channelId, active.conversation_id);
+        const items = toItems(old.slice(0, active.before).map((m) => m.content));
+        update(channelId, (c) => ({ items: [...items, ...c.items] }));
+      }
+      await api.watchRun(channelId, active.id, (event) => {
+        apply(channelId, event);
+        if (event.type === "tool_finished") onAction();
+      });
+      finish(channelId, []);
+    } catch (e) {
+      finish(channelId, [{ kind: "error", text: errorMessage(e) }]);
+    }
+    onAction();
+  })();
 }
 
-export function clearQueue(channelId: string) {
-  update(channelId, () => ({ queue: [] }));
+const EVERY = 3000;
+
+/** Mantém a conversa igual no computador e no celular. */
+export function useSync(channelId: string, onAction: () => void) {
+  const action = useRef(onAction);
+  action.current = onAction;
+  useEffect(() => {
+    // Uma falha aqui é só uma queda de rede: a próxima volta tenta de novo.
+    const look = () => void sync(channelId, () => action.current()).catch(() => {});
+    look();
+    const timer = setInterval(look, EVERY);
+    return () => clearInterval(timer);
+  }, [channelId]);
+  const busy = useChat(channelId).running;
+  useEffect(() => {
+    if (busy) working(true);
+  }, [busy]);
 }
 
 export async function answer(channelId: string, allow: boolean) {

@@ -3,7 +3,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
-import type { AgentEvent, Channel, EngineStatus, ProductionView, Project, Scene, ScriptView, Skill, Topic, VideoRef } from "./api";
+import type { AgentEvent, Channel, EngineStatus, ProductionView, Project, Scene, ScriptView, Skill, Topic, VideoRef, RunState } from "./api";
 import { AREAS } from "./areas";
 import { resetChats, toItems } from "./assistant";
 import { resetJobs } from "./jobs";
@@ -29,6 +29,7 @@ function backend(channels: Channel[], handlers: Record<string, (args: any) => un
     if (cmd === "get_settings") return { storage_root: "/docs/VortexStudio", database: "", logs: null, version: "0.1.0" };
     if (cmd === "engine_status") return "ready";
     if (cmd === "get_autonomy") return false;
+    if (cmd === "run_state") return { active: null, queued: 0 };
     if (cmd === "get_generator") return { source: "off", limit: 5, has_key: false, installed: false };
     if (cmd === "list_blueprints") return [];
     if (cmd === "detect_tools") return [];
@@ -613,7 +614,15 @@ test("o manual abre com capítulos, passos e nomes em destaque", async () => {
 test("tela Criar: cada tema vira um vídeo, com as escolhas do usuário", async () => {
   localStorage.clear();
   let autonomous = false;
-  const sent: { text: string; generated: boolean; conversationId: string | null }[] = [];
+  // O computador guarda a fila e atende um pedido de cada vez.
+  const sent: { text: string; generated: boolean }[] = [];
+  let queue: typeof sent = [];
+  let active: RunState["active"] = null;
+  const start = () => {
+    const next = queue.shift();
+    active = next ? { id: next.text, permission: null, conversation_id: null, text: next.text, before: 0 } : null;
+    if (next) sent.push(next);
+  };
   const finish: ((v: boolean) => void)[] = [];
   backend([channel()], {
     get_autonomy: () => autonomous,
@@ -622,10 +631,12 @@ test("tela Criar: cada tema vira um vídeo, com as escolhas do usuário", async 
     list_blueprints: () => [{ id: 4, title: "Mapas sóbrios", is_mold: true }],
     narrator_status: () => ({ kokoro: true, qwen: false, designer: false, voices: [] }),
     get_voice: () => null,
-    send_message: (args) => {
-      sent.push(args as never);
-      return new Promise((resolve) => finish.push(resolve));
+    queue_messages: (args) => {
+      queue = args.requests;
+      start();
     },
+    run_state: () => ({ active, queued: queue.length }),
+    watch_run: () => new Promise((resolve) => finish.push(resolve)),
   });
   const user = userEvent.setup();
   render(<App />);
@@ -650,27 +661,30 @@ test("tela Criar: cada tema vira um vídeo, com as escolhas do usuário", async 
   expect(screen.getByText(/2 temas viram 2 vídeos/)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Enviar" }));
 
-  expect(sent).toHaveLength(1);
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0].generated).toBe(true);
   expect(sent[0].text).toMatch(/^A corrida pelo Ártico\n/);
   expect(sent[0].text).toContain("Formato 16:9, cerca de 60 segundos. Sem legendas");
   expect(sent[0].text).toContain('Blueprint "Mapas sóbrios"');
   // A conversa mostra o tema e as escolhas, sem as instruções.
-  expect(screen.getByText("A corrida pelo Ártico")).toBeInTheDocument();
+  expect(await screen.findByText("A corrida pelo Ártico")).toBeInTheDocument();
   expect(screen.getByText("60 s")).toBeInTheDocument();
   expect(screen.queryByText(/Vá até o fim/)).not.toBeInTheDocument();
   expect(screen.getByText(/1 tema na fila/)).toBeInTheDocument();
+  start();
   await act(async () => finish[0](true));
-  await vi.waitFor(() => expect(sent).toHaveLength(2));
   expect(sent[1].text).toMatch(/^O canal do Panamá/);
-  expect(sent[1].conversationId).toBeNull();
+  // A tela entra sozinha no próximo pedido.
+  await vi.waitFor(() => expect(finish).toHaveLength(2), 5000);
+  expect(screen.getByText("O canal do Panamá")).toBeInTheDocument();
+  active = null;
   await act(async () => finish[1](true));
 });
 
 test("sem gerador ligado, o vídeo é só em código, e o roteiro pronto vai sem mudança", async () => {
   localStorage.clear();
   const sent: { text: string; generated: boolean }[] = [];
-  backend([channel()], { send_message: (args) => (sent.push(args as never), true) });
+  backend([channel()], { queue_messages: (args) => void sent.push(...(args.requests as typeof sent)) });
   const user = userEvent.setup();
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
@@ -678,6 +692,7 @@ test("sem gerador ligado, o vídeo é só em código, e o roteiro pronto vai sem
   await user.click(document.querySelector('summary[aria-label="Visual"]')!);
   expect(await screen.findByRole("radio", { name: /^IA generativa/ })).toBeDisabled();
   await user.type(screen.getByLabelText("Roteiro pronto"), "O gelo recuou.{Enter}");
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0].generated).toBe(false);
   expect(sent[0].text).toContain("sem mudar as palavras da narração");
 });
@@ -707,4 +722,55 @@ test("Muse pela API: chave salva, conexão testada e limite de gasto", async () 
   await user.type(screen.getByLabelText(/^Gasto máximo/), "2,5");
   await user.click(screen.getByRole("button", { name: "Salvar limite" }));
   await vi.waitFor(() => expect(status.limit).toBe(2.5));
+});
+
+test("resposta pedida no celular aparece no computador, desde o começo", async () => {
+  let emit!: (e: AgentEvent) => void;
+  let finish!: (v: boolean) => void;
+  let active: object | null = { id: "r1", permission: null, conversation_id: "v1", text: "Mude o título", before: 1 };
+  backend([channel()], {
+    run_state: () => ({ active, queued: 0 }),
+    list_messages: () => [
+      { id: 1, content: { role: "user", text: "Pedido antigo" }, created_at: 0 },
+      { id: 2, content: { role: "user", text: "Mude o título" }, created_at: 0 },
+    ],
+    watch_run: (args) => {
+      emit = args.onEvent.onmessage;
+      return new Promise((resolve) => (finish = resolve));
+    },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  expect(await screen.findByText("Pedido antigo")).toBeInTheDocument();
+  expect(screen.getAllByText("Mude o título")).toHaveLength(1);
+  await vi.waitFor(() => expect(emit).toBeDefined());
+  act(() => emit({ type: "text", delta: "Título trocado." }));
+  expect(screen.getByText("Título trocado.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Parar" })).toBeInTheDocument();
+  active = null;
+  await act(async () => finish(true));
+  expect(screen.queryByRole("button", { name: "Parar" })).not.toBeInTheDocument();
+});
+
+test("celular: ligar, parear e remover", async () => {
+  const status = { enabled: false, addresses: ["192.168.0.5:47810"], devices: [] as object[] };
+  backend([], {
+    narrator_status: () => ({ kokoro: false, qwen: false, designer: false, voices: [] }),
+    get_voice: () => ({ engine: "system", model: "" }),
+    get_search_key: () => false,
+    celular_status: () => ({ ...status }),
+    celular_enable: (args) => ((status.enabled = args.on as boolean), { ...status }),
+    celular_pair: () => ({ qr: "<svg/>", link: "vortex://parear?c=1", seconds: 300 }),
+    celular_remove: () => ((status.devices = []), { ...status }),
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Configurações" }));
+  await user.click(await screen.findByLabelText("Permitir o acesso pelo celular"));
+  await user.click(await screen.findByRole("button", { name: "Parear um celular" }));
+  expect(await screen.findByAltText("QR code de pareamento")).toBeInTheDocument();
+  status.devices = [{ id: "a", name: "Moto G", created_at: 0 }];
+  await user.click(await screen.findByRole("button", { name: "Remover Moto G" }, { timeout: 4000 }));
+  await vi.waitFor(() => expect(screen.queryByText("Moto G")).not.toBeInTheDocument());
 });

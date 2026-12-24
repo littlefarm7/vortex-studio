@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nome">Vortex Studio</string>
+    <color name="preto">#000000</color>
+    <color name="grafite">#1c1c1e</color>
+    <color name="vermelho">#e4001f</color>
+    <color name="claro">#f5f5f7</color>
+    <color name="cinza">#a1a1a6</color>
+    <style name="Vortex" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/preto</item>
+        <item name="android:colorAccent">@color/vermelho</item>
+        <item name="android:windowBackground">@color/preto</item>
+        <item name="android:statusBarColor">@color/grafite</item>
+        <item name="android:navigationBarColor">@color/preto</item>
+    </style>
+</resources>

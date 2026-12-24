@@ -161,7 +161,32 @@ Várias plataformas pedem que você avise que o vídeo tem cenas feitas com IA. 
 3. Leia os avisos do relatório.
 4. Confira se você pode usar as imagens, as músicas e a voz.
 
-## 13. Problemas comuns
+## 13. Usar no celular
+
+O aplicativo Android abre este mesmo Vortex, com todas as telas e funções. O computador faz o trabalho e guarda os arquivos. Por isso ele precisa estar ligado, com o Vortex aberto, na mesma rede do celular.
+
+**Ligar pela primeira vez**
+
+1. Copie o arquivo `.apk` para o celular e toque nele. O Android pede para permitir a instalação desta fonte. É preciso Android 10 ou mais novo.
+2. No computador, abra **Configurações** e marque **Permitir o acesso pelo celular**.
+3. Clique em **Parear um celular**.
+4. No celular, abra o Vortex Studio e toque em **Ler QR code**. Sem câmera, use **Colar código em texto**.
+
+**No dia a dia**
+
+- O que você pede em um aparelho aparece no outro. Um vídeo pode começar no celular e terminar no computador.
+- Pode apagar a tela: o computador continua. O celular avisa quando o pedido termina ou precisa de autorização.
+- Para enviar arquivos, escolha entre os do celular e os do computador.
+- Em um vídeo pronto, use **Salvar no celular** ou **Compartilhar**.
+- **Abrir pasta** e o login da conta Claude abrem na tela do computador.
+
+**Segurança**
+
+- Quem pareia um celular controla o Vortex, com acesso aos arquivos e programas do computador. Não mostre o QR code a outras pessoas.
+- Perdeu o celular? Em **Configurações**, clique em **Remover** ao lado dele. O acesso acaba na hora.
+- Fora de casa, os dois aparelhos precisam estar na mesma rede privada, como a do Tailscale. Não abra a porta do Vortex no roteador.
+
+## 14. Problemas comuns
 
 - **“Instale o motor de vídeo”:** abra **Produção** e clique em **Instalar motor**.
 - **FFmpeg ou Node.js não encontrado:** instale, feche e abra o aplicativo.
@@ -172,9 +197,11 @@ Várias plataformas pedem que você avise que o vídeo tem cenas feitas com IA. 
 - **Limite da assinatura atingido:** espere a renovação ou troque o modelo.
 - **A pasta do canal sumiu:** se você a moveu, o aplicativo oferece localizar a pasta.
 - **O VoiceStudio não aparece conectado:** abra-o, espere carregar e clique em **Verificar de novo**.
+- **O celular não encontra o computador:** confira se os dois estão no mesmo Wi-Fi, e não na rede de visitantes. No Windows, permita o Vortex Studio no firewall, em redes privadas. No Linux com `ufw`, execute `sudo ufw allow 47810/tcp`.
+- **O aviso do celular atrasou:** o Android segura avisos com a tela apagada há muito tempo. Nas configurações de bateria do celular, deixe o Vortex Studio sem restrição.
 - **A voz sai robótica:** instale um narrador em **Configurações**.
 
-## 14. Onde ficam os arquivos
+## 15. Onde ficam os arquivos
 
 Na pasta do canal, que abre em **Abrir pasta**:
 

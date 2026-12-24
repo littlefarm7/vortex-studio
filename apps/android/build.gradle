@@ -1,0 +1,152 @@
+// Aplicativo Android do Vortex Studio.
+//
+// Compila só com peças de código aberto baixadas do Maven, sem o Android SDK e sem
+// aceitar o contrato dele: a biblioteca do sistema vem do AOSP (android-all), e aapt2,
+// R8 e apksig são publicados pelo Google sob Apache 2.0 e BSD.
+//
+//   gradle apk    gera build/Vortex-Studio.apk
+//   gradle test   roda o aplicativo em um Android simulado
+
+plugins { id 'java' }
+
+repositories {
+    maven {
+        url = 'https://maven.google.com'
+        content { includeGroupByRegex 'com\\.android.*|androidx.*' }
+    }
+    // Espelho oficial do Maven Central: o original limita quem baixa muito.
+    maven { url = 'https://maven-central.storage-download.googleapis.com/maven2' }
+    mavenCentral()
+}
+
+def android = 'org.robolectric:android-all:16-robolectric-13921718-2'
+def version = (file('../../Cargo.toml').text =~ /version = "(\d+)\.(\d+)\.(\d+)"/)[0]
+def host = System.getProperty('os.name').toLowerCase().with { it.contains('mac') ? 'osx' : it.contains('win') ? 'windows' : 'linux' }
+
+def out = layout.buildDirectory
+
+configurations { aapt2; r8; sistema { transitive = false }; aar { transitive = false } }
+sourceSets { ferramentas }
+
+dependencies {
+    sistema android
+    compileOnly android
+    implementation 'com.google.zxing:core:3.5.3'
+    aapt2 "com.android.tools.build:aapt2:9.5.3-16666295:$host"
+    r8 'com.android.tools:r8:9.6.3'
+    ferramentasImplementation 'com.android.tools.build:apksig:9.5.3'
+    testImplementation android
+    testImplementation 'org.robolectric:robolectric:4.16.1'
+    testImplementation 'junit:junit:4.13.2'
+    // O simulador usa estas peças do Android, que vêm em outro formato de pacote.
+    aar 'androidx.test:monitor:1.7.2@aar', 'androidx.tracing:tracing:1.2.0@aar'
+    testRuntimeOnly files(out.dir('aar').map { it.asFileTree }) { builtBy 'desempacotarAar' }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+
+def resources = out.file('recursos.apk').get().asFile
+def generated = out.dir('gerado').get().asFile
+
+tasks.register('desempacotarAapt2', Copy) {
+    from { configurations.aapt2.collect { zipTree(it) } }
+    into out.dir('aapt2')
+    // O pacote perde a permissão de execução.
+    filePermissions { unix('rwxr-xr-x') }
+}
+
+tasks.register('desempacotarAar') {
+    def folder = out.dir('aar').get().asFile
+    outputs.dir folder
+    inputs.files configurations.aar
+    doLast {
+        configurations.aar.each { pack ->
+            copy {
+                from(zipTree(pack)) { include 'classes.jar' }
+                into folder
+                rename { "${pack.name}.jar" }
+            }
+        }
+    }
+}
+
+/** Compila as telas, o ícone e o manifesto, e gera a classe R. */
+tasks.register('recursos') {
+    dependsOn 'desempacotarAapt2'
+    inputs.dir 'src/main/res'
+    inputs.file 'src/main/AndroidManifest.xml'
+    inputs.file '../../Cargo.toml'
+    outputs.file resources
+    outputs.dir generated
+    def run = project.services.get(ExecOperations)
+    doLast {
+        def aapt2 = "${out.get().asFile}/aapt2/aapt2${host == 'windows' ? '.exe' : ''}"
+        def compiled = "${out.get().asFile}/res.zip"
+        run.exec { commandLine aapt2, 'compile', '--dir', file('src/main/res'), '-o', compiled }
+        def code = version[1].toInteger() * 10000 + version[2].toInteger() * 100 + version[3].toInteger()
+        run.exec {
+            commandLine aapt2, 'link', '-o', resources, '-I', configurations.sistema.singleFile, '--java', generated,
+                    '--manifest', file('src/main/AndroidManifest.xml'), '--min-sdk-version', '29', '--target-sdk-version', '34',
+                    '--version-code', code, '--version-name', "${version[1]}.${version[2]}.${version[3]}", compiled
+        }
+    }
+}
+
+sourceSets.main.java.srcDir generated
+compileJava.dependsOn 'recursos'
+
+tasks.register('dex', JavaExec) {
+    dependsOn 'jar'
+    classpath = configurations.r8
+    mainClass = 'com.android.tools.r8.R8'
+    def folder = out.dir('dex').get().asFile
+    outputs.dir folder
+    inputs.files jar, configurations.runtimeClasspath, 'regras.pro'
+    doFirst { folder.mkdirs() }
+    args '--release', '--min-api', '29', '--lib', configurations.sistema.singleFile, '--lib', System.getProperty('java.home'), '--pg-conf', file('regras.pro'), '--output', folder
+    argumentProviders.add({ [jar.archiveFile.get().asFile.path] + configurations.runtimeClasspath.files*.path } as CommandLineArgumentProvider)
+}
+
+/** Sem uma chave própria, usa uma de teste, que não serve para publicar. */
+tasks.register('chaveDeTeste', Exec) {
+    def key = out.file('teste.p12').get().asFile
+    outputs.file key
+    onlyIf { !System.getenv('VORTEX_ANDROID_CHAVE') && !key.exists() }
+    commandLine 'keytool', '-genkeypair', '-keystore', key, '-storetype', 'PKCS12', '-storepass', 'somente-teste', '-alias', 'teste',
+            '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=Vortex Studio (teste)'
+}
+
+tasks.register('apk', JavaExec) {
+    group = 'build'
+    description = 'Gera o APK assinado.'
+    dependsOn 'dex', 'chaveDeTeste', 'ferramentasClasses'
+    classpath = sourceSets.ferramentas.runtimeClasspath
+    mainClass = 'Empacotar'
+    def key = System.getenv('VORTEX_ANDROID_CHAVE')
+    environment 'VORTEX_ANDROID_SENHA', key ? System.getenv('VORTEX_ANDROID_SENHA') : 'somente-teste'
+    args resources, out.dir('dex').get().asFile, out.file('Vortex-Studio.apk').get().asFile, key ?: out.file('teste.p12').get().asFile
+}
+
+/** O simulador lê os mesmos recursos que vão no APK. */
+tasks.register('configurarTeste') {
+    dependsOn 'recursos'
+    def folder = out.dir('teste').get().asFile
+    outputs.dir folder
+    doLast {
+        def config = new File(folder, 'com/android/tools/test_config.properties')
+        config.parentFile.mkdirs()
+        config.text = "android_merged_manifest=${file('src/main/AndroidManifest.xml')}\nandroid_custom_package=studio.vortex.celular\n" +
+                "android_resource_apk=$resources\nandroid_merged_assets=${folder}\n"
+    }
+}
+sourceSets.test.runtimeClasspath += files(out.dir('teste'))
+test {
+    dependsOn 'configurarTeste'
+    jvmArgs '--add-opens=java.base/java.lang=ALL-UNNAMED', '--add-opens=java.base/java.util=ALL-UNNAMED'
+    systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
+    environment 'VORTEX_CONVITE', System.getenv('VORTEX_CONVITE') ?: ''
+    testLogging { events 'passed', 'failed', 'skipped'; exceptionFormat = 'full' }
+}

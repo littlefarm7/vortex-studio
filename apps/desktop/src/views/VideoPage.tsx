@@ -7,6 +7,7 @@ import {
 import { useChat } from "../assistant";
 import { startJob, useJobs } from "../jobs";
 import { ErrorNote, formatDate, Page, useAction, videoNumber } from "../ui";
+import { FileActions, fileName, FolderButton } from "./FileActions";
 import { EnginePanel } from "./ProductionArea";
 import { clock } from "./ScriptsView";
 
@@ -42,7 +43,7 @@ export function VideoPage({ channel, project, onBack, onAsk }: {
     return (
       <Page title={project.title} actions={back}>
         <ErrorNote message={error} />
-        <button className="button" onClick={() => run(() => api.openProjectFolder(project.id))}>Abrir pasta</button>
+        <FolderButton onOpen={() => run(() => api.openProjectFolder(project.id))} />
       </Page>
     );
   }
@@ -213,7 +214,10 @@ function Renders({ channel, project, renders }: { channel: Channel; project: Pro
       <Findings items={render.report.findings} />
       <p className="path">{render.file}, {clock(render.seconds)}, do plano {render.plan_version}</p>
       <ErrorNote message={error} />
-      <button className="button" onClick={() => run(() => api.openProjectFolder(project.id))}>Abrir pasta</button>
+      <div className="actions">
+        <FileActions url={src} name={fileName(project.title, `-${render.format.replace(":", "x")}.mp4`)} />
+        <FolderButton onOpen={() => run(() => api.openProjectFolder(project.id))} />
+      </div>
     </section>
   );
 }
@@ -654,6 +658,7 @@ function Package({ channel, project, canDraw, renders, onAsk }: {
           </label>
         ))}
         {image && <img className="thumb" src={image} alt="Thumbnail" onError={() => setImage(null)} />}
+        <div className="actions"><FileActions url={image} name={fileName(doc.title, "-thumbnail.png")} /></div>
         <Findings items={findings} />
         <ErrorNote message={error} />
         <div className="actions">

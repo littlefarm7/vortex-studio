@@ -1,3 +1,4 @@
+import { isPhone } from "../phone";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 /** Botão que abre um pequeno painel. Fecha ao clicar fora ou com Esc. */
@@ -67,7 +68,8 @@ export function Composer({ value, onChange, onSubmit, onStop, running, disabled,
     el.style.height = `${el.scrollHeight}px`;
   }, [value]);
   const key = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    // No teclado do celular, Enter pula a linha: o envio é pelo botão.
+    if (!isPhone && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       if (!disabled) onSubmit();
     }

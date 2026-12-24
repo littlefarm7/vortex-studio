@@ -4,6 +4,7 @@ import { answer, type Chat, type Item } from "../assistant";
 import { blocks } from "../markdown";
 import { split } from "../request";
 import { ErrorNote, useAction, videoNumber } from "../ui";
+import { FileActions, fileName } from "./FileActions";
 
 type Tool = Extract<Item, { kind: "tool" }>;
 type Group = Exclude<Item, { kind: "tool" }> | { kind: "steps"; tools: Tool[] };
@@ -151,7 +152,10 @@ function VideoCard({ channel, project, onOpen }: { channel: Channel; project: Pr
         <span className="muted">
           Vídeo {videoNumber(project.number)}, {project.format}{render ? `, ${Math.round(render.seconds)} s, ${render.height}p` : ""}
         </span>
-        <button className="button" onClick={onOpen}>Abrir vídeo</button>
+        <div className="actions">
+          <FileActions url={src} name={fileName(project.title, ".mp4")} />
+          <button className="button" onClick={onOpen}>Abrir vídeo</button>
+        </div>
       </div>
     </section>
   );

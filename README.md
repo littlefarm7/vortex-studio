@@ -4,7 +4,7 @@ Knowledge into Motion.
 
 Aplicativo desktop para gerenciar canais de conteúdo, estudar referências, escrever roteiros e produzir vídeos por código.
 
-**Estado: versão 0.2.0.** Testada no Linux e no Windows. No macOS, só a abertura e os testes internos.
+**Estado: versão 0.3.0.** Testada no Linux e no Windows. No macOS, só a abertura e os testes internos.
 
 **[Baixar para Windows, macOS ou Linux](https://github.com/littlefarm7/vortex-studio/releases/latest)**
 
@@ -34,6 +34,7 @@ Página e downloads: https://littlefarm7.github.io/vortex-studio/. O código del
 - Narração com voz natural gerada no computador (Qwen3-TTS ou Kokoro), com uma voz por canal.
 - Inspeção automática do resultado, player no aplicativo e exportação.
 - Título, descrição, tags, capítulos e thumbnail.
+- Usar tudo isso pelo celular Android, ligado ao computador. O código fica em `apps/android`.
 - Histórico por canal, registros de execução e detecção de programas instalados.
 
 O caminho completo está em [docs/PRODUCAO.md](docs/PRODUCAO.md).

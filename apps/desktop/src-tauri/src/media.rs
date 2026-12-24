@@ -61,48 +61,64 @@ async fn serve(mut socket: TcpStream, app: &AppHandle, token: &str) -> std::io::
         .next()
         .and_then(|t| t.strip_prefix(&format!("/{token}/")))
         .and_then(|rest| locate(app, rest));
-    let file = match path {
-        Some(path) if method == "GET" || method == "HEAD" => {
-            File::open(&path).await.ok().zip(Some(path))
-        }
-        _ => None,
-    };
-    let Some((mut file, path)) = file else {
+    let found = path.filter(|p| p.is_file() && (method == "GET" || method == "HEAD"));
+    let Some(path) = found else {
         return socket
             .write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
             .await;
     };
-    let size = file.metadata().await?.len();
     let range = request
         .lines()
-        .find_map(|l| {
-            l.to_lowercase()
-                .strip_prefix("range: bytes=")
-                .map(String::from)
-        })
-        .and_then(|r| parse_range(&r, size));
-    let (start, end) = range.unwrap_or((0, size.saturating_sub(1)));
-    let length = if size == 0 { 0 } else { end - start + 1 };
-    let status = if range.is_some() {
-        format!("206 Partial Content\r\ncontent-range: bytes {start}-{end}/{size}")
-    } else {
-        "200 OK".into()
+        .find(|l| l.to_lowercase().starts_with("range:"))
+        .and_then(|l| l.split_once(':'))
+        .map(|(_, v)| v.trim());
+    let part = open(&path, range).await?;
+    let status = match &part.range {
+        Some(range) => format!("206 Partial Content\r\ncontent-range: {range}"),
+        None => "200 OK".into(),
     };
     let head = format!(
-        "HTTP/1.1 {status}\r\ncontent-type: {}\r\ncontent-length: {length}\r\naccept-ranges: bytes\r\n\
+        "HTTP/1.1 {status}\r\ncontent-type: {}\r\ncontent-length: {}\r\naccept-ranges: bytes\r\n\
 cache-control: no-store\r\nx-content-type-options: nosniff\r\nconnection: close\r\n\r\n",
-        content_type(&path)
+        part.kind, part.length
     );
     socket.write_all(head.as_bytes()).await?;
     if method == "GET" {
-        file.seek(SeekFrom::Start(start)).await?;
-        tokio::io::copy(&mut file.take(length), &mut socket).await?;
+        let mut reader = part.reader;
+        tokio::io::copy(&mut reader, &mut socket).await?;
     }
     socket.shutdown().await
 }
 
+/// Trecho de um arquivo, pronto para enviar.
+pub(crate) struct Part {
+    /// Valor de `content-range`, se só um trecho foi pedido.
+    pub range: Option<String>,
+    pub length: u64,
+    pub kind: &'static str,
+    pub reader: tokio::io::Take<File>,
+}
+
+/// `range` é o cabeçalho do pedido, como `bytes=0-499`.
+pub(crate) async fn open(path: &std::path::Path, range: Option<&str>) -> std::io::Result<Part> {
+    let mut file = File::open(path).await?;
+    let size = file.metadata().await?.len();
+    let range = range
+        .and_then(|r| r.strip_prefix("bytes="))
+        .and_then(|r| parse_range(r, size));
+    let (start, end) = range.unwrap_or((0, size.saturating_sub(1)));
+    let length = if size == 0 { 0 } else { end - start + 1 };
+    file.seek(SeekFrom::Start(start)).await?;
+    Ok(Part {
+        range: range.map(|_| format!("bytes {start}-{end}/{size}")),
+        length,
+        kind: content_type(path),
+        reader: file.take(length),
+    })
+}
+
 /// `asset/<canal>/<caminho>`, `render/<canal>/<id>`, `poster/<canal>/<id>` ou `thumbnail/<canal>/<vídeo>`.
-fn locate(app: &AppHandle, rest: &str) -> Option<PathBuf> {
+pub(crate) fn locate(app: &AppHandle, rest: &str) -> Option<PathBuf> {
     let state = app.state::<AppState>();
     let mut parts = rest.splitn(3, '/');
     let (kind, channel, item) = (parts.next()?, parts.next()?, parts.next()?);

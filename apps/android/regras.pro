@@ -1,0 +1,4 @@
+-keepattributes *Annotation*,SourceFile,LineNumberTable
+-keep class studio.vortex.celular.** { *; }
+-dontwarn **
+-dontobfuscate

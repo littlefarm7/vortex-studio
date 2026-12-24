@@ -86,11 +86,15 @@ export function CreateView({ channel, projects, onChanged, onModels, onArea, onO
   const submit = () => {
     const chosen = { ...options, visual };
     if (tab === "create") {
-      sendAll(channel.id, lines.map((theme) => ({ text: fullVideo(theme, chosen, mold), generated: visual !== "code" })), refresh);
-      write("create")("");
+      void run(async () => {
+        await sendAll(channel.id, lines.map((theme) => ({ text: fullVideo(theme, chosen, mold), generated: visual !== "code" })), refresh);
+        write("create")("");
+      });
     } else if (tab === "script") {
-      sendAll(channel.id, [{ text: fromScript(texts.script.trim(), chosen, mold), generated: visual !== "code" }], refresh);
-      write("script")("");
+      void run(async () => {
+        await sendAll(channel.id, [{ text: fromScript(texts.script.trim(), chosen, mold), generated: visual !== "code" }], refresh);
+        write("script")("");
+      });
     } else void run(study);
   };
 
@@ -109,14 +113,14 @@ export function CreateView({ channel, projects, onChanged, onModels, onArea, onO
       setStep("");
     }
     write("references")("");
-    sendAll(channel.id, [{ text: studyReferences(ids), generated: false }], refresh);
+    await sendAll(channel.id, [{ text: studyReferences(ids), generated: false }], refresh);
   };
   const studyFile = () =>
     run(async () => {
       const path = await pickFile("Vídeo de referência", "Vídeos", ["mp4", "mov", "mkv", "webm", "avi", "m4v"]);
       if (!path) return;
       const { id } = await api.addReferenceFile(channel.id, path);
-      sendAll(channel.id, [{ text: studyReferences([id]), generated: false }], refresh);
+      await sendAll(channel.id, [{ text: studyReferences([id]), generated: false }], refresh);
     });
 
   const autonomy = <Autonomy disabled={chat.running} onValue={setAutonomous} />;
@@ -173,10 +177,10 @@ export function CreateView({ channel, projects, onChanged, onModels, onArea, onO
         </header>
         <ChatLog channel={channel} chat={chat} projects={projects} onOpenVideo={onOpenVideo} />
         <div className="dock">
-          {chat.queue.length > 0 && (
+          {chat.queued > 0 && (
             <p className="queue">
-              {chat.queue.length} {chat.queue.length === 1 ? "tema na fila" : "temas na fila"}
-              <button className="link" onClick={() => clearQueue(channel.id)}>Esvaziar a fila</button>
+              {chat.queued} {chat.queued === 1 ? "tema na fila" : "temas na fila"}
+              <button className="link" onClick={() => run(() => clearQueue(channel.id))}>Esvaziar a fila</button>
             </p>
           )}
           <ErrorNote message={error} />

@@ -1,6 +1,7 @@
 // Única porta da interface para o backend. Os tipos espelham os do Rust.
 import { Channel as IpcChannel, invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { choose, isPhone } from "./phone";
 
 export interface ChannelIdentity {
   name: string;
@@ -437,6 +438,24 @@ export interface NarratorStatus {
   voices: NarratorVoice[];
 }
 
+export interface PhoneStatus {
+  enabled: boolean;
+  addresses: string[];
+  devices: { id: string; name: string; created_at: number }[];
+}
+
+export interface Pairing {
+  qr: string;
+  link: string;
+  seconds: number;
+}
+
+export interface RunState {
+  /** Resposta em andamento, ou a que terminou há poucos segundos. */
+  active: { id: string; permission: string | null; conversation_id: string | null; text: string; before: number } | null;
+  queued: number;
+}
+
 export interface GeneratorStatus {
   source: "off" | "muse-code" | "muse-api";
   limit: number;
@@ -632,15 +651,38 @@ export const api = {
     channel.onmessage = onEvent;
     return invoke<boolean>("send_message", { channelId, conversationId, text, generated, onEvent: channel });
   },
+  runState: (channelId: string) => invoke<RunState>("run_state", { channelId }),
+  /** Acompanha uma resposta pedida em outra tela, desde o começo. */
+  watchRun: (channelId: string, id: string, onEvent: (e: AgentEvent) => void) => {
+    const channel = new IpcChannel<AgentEvent>();
+    channel.onmessage = onEvent;
+    return invoke<boolean>("watch_run", { channelId, id, onEvent: channel });
+  },
+  queueMessages: (channelId: string, requests: { text: string; generated: boolean | null }[]) =>
+    invoke<void>("queue_messages", { channelId, requests }),
+  clearQueue: (channelId: string) => invoke<void>("clear_queue", { channelId }),
+  phoneStatus: () => invoke<PhoneStatus>("celular_status"),
+  phoneEnable: (on: boolean) => invoke<PhoneStatus>("celular_enable", { on }),
+  phonePair: () => invoke<Pairing>("celular_pair"),
+  phoneRemove: (id: string) => invoke<PhoneStatus>("celular_remove", { id }),
   cancelMessage: (channelId: string) => invoke<void>("cancel_message", { channelId }),
   answerPermission: (id: string, allow: boolean) => invoke<void>("answer_permission", { id, allow }),
 };
 
-export const pickFolder = (title: string, defaultPath?: string) =>
-  open({ directory: true, title, defaultPath });
+export async function pickFolder(title: string, defaultPath?: string): Promise<string | null> {
+  if (isPhone) return (await choose({ title, extensions: [], multiple: false, start: defaultPath ?? "" }))[0] ?? null;
+  return open({ directory: true, title, defaultPath });
+}
 
-export const pickFiles = async (title: string, name: string, extensions: string[]) =>
-  (await open({ title, multiple: true, filters: [{ name, extensions }] })) ?? [];
+export async function pickFile(title: string, name: string, extensions: string[]): Promise<string | null> {
+  if (isPhone) return (await choose({ title, extensions, multiple: false, start: "" }))[0] ?? null;
+  return open({ title, multiple: false, filters: [{ name, extensions }] });
+}
+
+export async function pickFiles(title: string, name: string, extensions: string[]): Promise<string[]> {
+  if (isPhone) return choose({ title, extensions, multiple: true, start: "" });
+  return (await open({ title, multiple: true, filters: [{ name, extensions }] })) ?? [];
+}
 
 let base: Promise<string | null> | undefined;
 
@@ -649,9 +691,6 @@ export async function mediaUrl(kind: "asset" | "render" | "poster" | "thumbnail"
   const root = await (base ??= api.mediaBase());
   return root && `${root}/${kind}/${channelId}/${item.split("/").map(encodeURIComponent).join("/")}`;
 }
-
-export const pickFile = (title: string, name: string, extensions: string[]) =>
-  open({ title, filters: [{ name, extensions }] });
 
 export function errorMessage(e: unknown): string {
   if (e && typeof e === "object" && "message" in e) return String(e.message);

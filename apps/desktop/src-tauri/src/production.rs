@@ -540,7 +540,15 @@ pub async fn render_video(
         &options,
         &progress,
     );
-    state.jobs.run(&project_id, job).await
+    let done = state.jobs.run(&project_id, job).await;
+    if !matches!(&done, Err(e) if e.code == "cancelled" || e.code == "busy") {
+        let title = with_store(&state, "render_video", |s| {
+            Ok(s.get_project(&channel_id, &project_id)?.title)
+        })?;
+        let what = format!("Renderização de {title}");
+        state.runs.finish(&channel_id, &what, done.is_ok());
+    }
+    done
 }
 
 /// Interrompe a renderização de um vídeo ou, com `engine`, a instalação do motor.

@@ -2,6 +2,7 @@
 // visíveis quando o usuário troca de tela.
 import { useSyncExternalStore } from "react";
 import { errorMessage } from "./api";
+import { working } from "./phone";
 
 export interface Job {
   step: string;
@@ -35,6 +36,7 @@ export function resetJobs() {
 export async function startJob(id: string | number, first: string, work: (step: (s: string, percent?: number | null) => void) => Promise<unknown>) {
   if (jobs[id]?.running) return;
   set(id, { step: first, percent: null, error: null, running: true });
+  working(true);
   try {
     await work((step, percent = null) => set(id, { step, percent, error: null, running: true }));
     set(id, { step: "", percent: null, error: null, running: false });

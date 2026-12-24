@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage, type Channel, type Project } from "./api";
 import { Logo } from "./Logo";
+import { isPhone } from "./phone";
 import { ErrorNote } from "./ui";
 import { ManualView } from "./views/ManualView";
 import { ModelsView } from "./views/ModelsView";
 import { ChannelWorkspace } from "./views/ChannelWorkspace";
 import { ChannelsView } from "./views/ChannelsView";
 import { NewChannelView } from "./views/NewChannelView";
+import { Picker } from "./views/Picker";
 import { OverviewView } from "./views/OverviewView";
 import { SettingsView } from "./views/SettingsView";
 import { SkillsView } from "./views/SkillsView";
@@ -28,7 +30,24 @@ const NAV: { view: Exclude<Route["view"], "channel">; label: string }[] = [
 ];
 
 export function App() {
-  const [route, setRoute] = useState<Route>({ view: "overview" });
+  const [route, show] = useState<Route>({ view: "overview" });
+  const [menu, setMenu] = useState(false);
+  const setRoute = (next: Route) => {
+    setMenu(false);
+    show(next);
+    // O botão Voltar do Android percorre as telas.
+    if (isPhone) history.pushState(next, "");
+  };
+  useEffect(() => {
+    if (!isPhone) return;
+    history.replaceState({ view: "overview" }, "");
+    const back = (e: PopStateEvent) => {
+      setMenu(false);
+      if (e.state) show(e.state as Route);
+    };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
   const [data, setData] = useState<{ channels: Channel[]; projects: Project[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +70,10 @@ export function App() {
 
   const active = data?.channels.filter((c) => c.archived_at === null) ?? [];
   const openChannel = (id: string, area = "create") => setRoute({ view: "channel", id, area });
+
+  const title = route.view === "channel"
+    ? data?.channels.find((c) => c.id === route.id)?.name ?? "Vortex Studio"
+    : NAV.find((n) => n.view === route.view)?.label;
 
   function content() {
     if (!data) return null;
@@ -105,7 +128,15 @@ export function App() {
   }
 
   return (
-    <div className="shell">
+    <div className={menu ? "shell menu-open" : "shell"}>
+      <header className="phone-bar">
+        <button className="phone-menu" aria-label={menu ? "Fechar menu" : "Abrir menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d={menu ? "M4 4l12 12M16 4L4 16" : "M3 5.5h14M3 10h14M3 14.5h14"} /></svg>
+        </button>
+        <Logo />
+        <strong>{title}</strong>
+      </header>
+      {menu && <div className="phone-shade" onClick={() => setMenu(false)} />}
       <aside className="sidebar">
         <div className="brand">
           <Logo />
@@ -150,6 +181,8 @@ export function App() {
         )}
         {content()}
       </main>
+      <Picker />
+      {isPhone && <p className="offline" role="status">Sem conexão com o computador. Tentando de novo…</p>}
     </div>
   );
 }

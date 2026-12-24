@@ -67,6 +67,10 @@ impl Jobs {
         }
     }
 
+    pub(crate) fn count(&self) -> usize {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
     pub(crate) fn cancel(&self, id: &str) {
         let jobs = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(cancel) = jobs.get(id) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type Channel, type EngineStatus, type Format, type Project } from "../api";
 import { startJob, useJobs } from "../jobs";
 import { ErrorNote, formatDate, Page, useAction, videoNumber } from "../ui";
+import { FolderButton } from "./FileActions";
 import { VideoPage } from "./VideoPage";
 
 export function ProductionArea({ channel, projects, open, onOpen, onCreate, onChanged, onAsk }: {
@@ -36,7 +37,7 @@ export function ProductionArea({ channel, projects, open, onOpen, onCreate, onCh
             </div>
             <div className="actions">
               <button className="button primary" aria-label={`Produzir ${p.title}`} onClick={() => onOpen(p.id)}>Produzir</button>
-              <button className="button" disabled={busy} onClick={() => run(() => api.openProjectFolder(p.id))}>Abrir pasta</button>
+              <FolderButton disabled={busy} onOpen={() => run(() => api.openProjectFolder(p.id))} />
             </div>
           </li>
         ))}

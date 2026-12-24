@@ -70,8 +70,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  android:
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+
   publicar:
-    needs: pacote
+    needs: [pacote, android]
     if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     permissions:

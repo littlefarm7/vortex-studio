@@ -4,6 +4,7 @@ import {
   type Channel, type Skill, type SkillCheck, type SkillDetail, type SkillDraft, type SkillVersionView, type VersionStatus,
 } from "../api";
 import { ErrorNote, formatDate, Page, useAction } from "../ui";
+import { FolderButton } from "./FileActions";
 
 type Screen = { name: "list" } | { name: "new" } | { name: "skill"; id: string };
 
@@ -217,7 +218,7 @@ function SkillPage({ id, channel, channels, onBack }: {
             </button>
           </>
         )}
-        <button className="button" disabled={busy} onClick={() => run(() => api.openSkillFolder(id))}>Abrir pasta</button>
+        <FolderButton disabled={busy} onOpen={() => run(() => api.openSkillFolder(id))} />
       </div>
       <ErrorNote message={error} />
       <p role="status" className={message ? "toast ok" : undefined}>{message}</p>

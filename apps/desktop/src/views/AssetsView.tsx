@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, mediaUrl, pickFiles, type Asset, type Channel } from "../api";
+import { FileActions } from "./FileActions";
 import { ErrorNote, Page, useAction } from "../ui";
 
 const GROUPS: [Asset["kind"], string][] = [
@@ -66,6 +67,7 @@ function AssetItem({ channelId, asset }: { channelId: string; asset: Asset }) {
       {src && asset.kind === "audio" && <audio src={src} controls preload="none" />}
       {src && asset.kind === "video" && <video src={src} controls preload="metadata" />}
       <span className="path">{name}</span>
+      <FileActions url={src} name={name ?? "material"} />
     </li>
   );
 }

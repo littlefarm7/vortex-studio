@@ -1,6 +1,7 @@
 //! Ponte entre a interface e os módulos em Rust. Sem regra de negócio aqui.
 
 mod agent;
+mod celular;
 mod commands;
 mod editorial;
 mod media;
@@ -27,6 +28,7 @@ pub(crate) struct AppState {
 pub fn run() {
     vortex_native_tools::include_common_programs();
     tauri::Builder::default()
+        .channel_interceptor(celular::intercept)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -56,6 +58,9 @@ pub fn run() {
                 jobs: video::Jobs::default(),
                 _log_guard: log_guard,
             });
+            app.manage(celular::Bridge::default());
+            app.manage(celular::Celular::default());
+            celular::restore(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -161,6 +166,14 @@ pub fn run() {
             agent::set_autonomy,
             agent::cancel_message,
             agent::answer_permission,
+            agent::run_state,
+            agent::queue_messages,
+            agent::clear_queue,
+            agent::watch_run,
+            celular::celular_status,
+            celular::celular_enable,
+            celular::celular_pair,
+            celular::celular_remove,
         ])
         .build(tauri::generate_context!())
         .expect("falha ao iniciar o Vortex Studio")

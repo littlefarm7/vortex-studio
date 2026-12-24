@@ -1,3 +1,4 @@
+import { isPhone, openPage } from "../phone";
 import { useEffect, useState } from "react";
 import { api, type AgentModel, type GeneratorStatus, type Provider } from "../api";
 import { startJob, useJobs } from "../jobs";
@@ -322,7 +323,7 @@ function ClaudeAccount({ onSignedIn }: { onSignedIn: () => Promise<unknown> }) {
       </div>
       {waiting && (
         <p role="status">
-          O Claude Code abriu a página de login da Anthropic no navegador. Entre com a conta da sua assinatura e volte aqui.
+          O Claude Code abriu a página de login da Anthropic no navegador{isPhone && " do computador"}. Entre com a conta da sua assinatura e volte aqui.
         </p>
       )}
       <ErrorNote message={error ?? job?.error ?? null} />
@@ -402,6 +403,7 @@ function OpencodeAccount({ signedIn, onChanged, onSignedIn }: {
                 No navegador, confira se o código é <strong>{request.code}</strong>, escolha a área de trabalho que tem a
                 assinatura Go e aprove.
               </p>
+              {isPhone && <button className="button" onClick={() => openPage(request.url)}>Abrir a página neste celular</button>}
               <p className="muted">Se a página não abriu, copie este endereço:</p>
               <p className="path">{request.url}</p>
             </>

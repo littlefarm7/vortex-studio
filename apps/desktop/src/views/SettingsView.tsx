@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, pickFolder, type Settings } from "../api";
+import { isPhone } from "../phone";
 import { ErrorNote, Page, useAction } from "../ui";
+import { PhoneSettings } from "./PhoneSettings";
 import { VoiceSettings } from "./VoiceSettings";
 
 export function SettingsView() {
@@ -32,6 +34,7 @@ export function SettingsView() {
               Alterar diretório
             </button>
           </section>
+          {!isPhone && <PhoneSettings />}
           <VoiceSettings />
           <SearchKey />
           <section>

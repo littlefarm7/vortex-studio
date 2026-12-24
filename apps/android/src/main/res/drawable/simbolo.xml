@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mesmo desenho de docs/marca/simbolo.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="77dp" android:viewportWidth="1024" android:viewportHeight="825">
+    <path android:fillColor="#dd001e" android:pathData="M544,0h480L510,825 385,623l112,-123 217,-347H454z" />
+    <path android:fillColor="#f00023" android:pathData="M0,0h262l230,375 -50,42 55,83 13,325z" />
+</vector>

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { api, pickFolder, type Channel, type ChannelIdentity, type HistoryEvent, type Memory, type Project } from "../api";
 import { AREA_GROUPS } from "../areas";
-import { send } from "../assistant";
+import { send, useSync } from "../assistant";
 import { ErrorNote, FOLDER_STATUS, FolderState, formatDate, Page, useAction } from "../ui";
 import { AssistantPanel } from "./AssistantPanel";
+import { FolderButton } from "./FileActions";
 import { CreateView } from "./CreateView";
 import { IdentityFields } from "./IdentityFields";
 import { AssetsView } from "./AssetsView";
@@ -40,6 +41,7 @@ export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }:
     setVideo(id);
     onArea("production");
   };
+  useSync(channel.id, () => void props.onChanged());
   const creating = area === "create";
   const ask = (text: string) => {
     setAssistant(true);
@@ -96,6 +98,8 @@ export function ChannelWorkspace({ area, onArea, onModels, channels, ...props }:
                 key={a.id}
                 className="nav-item"
                 aria-current={a.id === area ? "page" : undefined}
+                // No celular as áreas ficam em uma faixa: a atual precisa estar à vista.
+                ref={a.id === area ? (el) => el?.scrollIntoView?.({ block: "nearest", inline: "center" }) : undefined}
                 onClick={() => {
                   // Pelo menu, Produção abre na lista.
                   setVideo(null);
@@ -175,9 +179,7 @@ function ChannelOverview({ channel, projects, onArea }: AreaProps & { onArea: (i
     <Page
       title={channel.name}
       actions={
-        <button className="button" disabled={busy} onClick={() => run(() => api.openChannelFolder(channel.id))}>
-          Abrir pasta do canal
-        </button>
+        <FolderButton disabled={busy} what="Abrir pasta do canal" onOpen={() => run(() => api.openChannelFolder(channel.id))} />
       }
     >
       <ErrorNote message={error} />
