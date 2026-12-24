@@ -686,12 +686,10 @@ async fn reference_becomes_blueprint_and_skill() {
     assert_eq!(f.asked(), 0);
 }
 
-/// Conta as consultas e quantas estavam abertas ao mesmo tempo.
-#[derive(Default)]
+/// Conta as consultas. As seis primeiras só respondem quando todas estiverem abertas.
 struct Looks {
     total: AtomicUsize,
-    open: AtomicUsize,
-    most: AtomicUsize,
+    together: tokio::sync::Barrier,
 }
 
 struct Vision(Arc<Looks>);
@@ -706,11 +704,12 @@ impl ChatModel for Vision {
     }
     async fn look(&self, _: &str, images: Vec<Vec<u8>>) -> Result<String, ModelError> {
         assert!(images.iter().all(|i| i.starts_with(&[0xff, 0xd8])));
-        self.0.total.fetch_add(1, SeqCst);
-        let open = self.0.open.fetch_add(1, SeqCst) + 1;
-        self.0.most.fetch_max(open, SeqCst);
-        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-        self.0.open.fetch_sub(1, SeqCst);
+        if self.0.total.fetch_add(1, SeqCst) < 6 {
+            let wait = std::time::Duration::from_secs(60);
+            tokio::time::timeout(wait, self.0.together.wait())
+                .await
+                .expect("as consultas saem juntas, e não uma depois da outra");
+        }
         Ok("Fundo chapado.".into())
     }
 }
@@ -733,7 +732,10 @@ async fn references_are_seen_once_and_all_together() {
             .await
             .unwrap();
     }
-    let looks = Arc::new(Looks::default());
+    let looks = Arc::new(Looks {
+        total: AtomicUsize::new(0),
+        together: tokio::sync::Barrier::new(6),
+    });
     let study = || call("study_references", json!({"ids": [1, 2, 1]}));
     let ask = || {
         call(
@@ -761,7 +763,7 @@ async fn references_are_seen_once_and_all_together() {
         assert!(text.contains(part), "{part}: {text}");
     }
     // Três consultas por vídeo, todas abertas juntas.
-    assert_eq!((looks.total.load(SeqCst), looks.most.load(SeqCst)), (6, 6));
+    assert_eq!(looks.total.load(SeqCst), 6);
 
     // Em outro pedido, nada é visto de novo, nem pela visão geral.
     let whole = call("view_frames", json!({"id": 1, "question": "Estilo?"}));
