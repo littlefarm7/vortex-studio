@@ -3,9 +3,11 @@
 import { bundle } from "@remotion/bundler";
 import { ensureBrowser, openBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import { build } from "esbuild";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
 
 const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
 const here = import.meta.dirname;
@@ -43,6 +45,28 @@ const drawing = (frame, work) =>
       : `Error: cena ${sceneAt(frame)}: ${e?.message ?? e}`);
     return leave(1);
   });
+
+/** Desenha cenas seguidas em um arquivo só e o separa, uma parte por cena. */
+async function drawTogether(run, draw) {
+  const { from, output } = run[0];
+  const cuts = run.slice(1).map((p) => p.from - from);
+  const folder = mkdtempSync(join(dirname(output), "junto-"));
+  try {
+    const whole = join(folder, "tudo.mp4");
+    await draw({ from, to: run.at(-1).to, output: whole }, cuts);
+    const split = (command, args) => promisify(execFile)(command, ["-v", "error", ...args]);
+    await split("ffmpeg", ["-i", whole, "-c", "copy", "-f", "segment", "-segment_frames", cuts.join(","), "-reset_timestamps", "1",
+      // A mesma unidade de tempo de uma cena desenhada sozinha: com outra, a emenda sai com o tempo errado.
+      "-segment_format_options", "video_track_timescale=90000", join(folder, "%d.mp4")]);
+    const count = async (i) => Number((await split("ffprobe", ["-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", join(folder, `${i}.mp4`)])).stdout.trim().split(",")[0]);
+    const frames = await Promise.all(run.map((_, i) => count(i)));
+    if (run.some((p, i) => frames[i] !== p.to - p.from)) return false;
+    run.forEach((p, i) => renameSync(join(folder, `${i}.mp4`), p.output));
+    return true;
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
 
 if (job.action === "setup") {
   emit({ step: "Preparando o navegador de renderização" });
@@ -95,17 +119,39 @@ if (job.action === "setup") {
     const total = job.parts.reduce((sum, p) => sum + p.to - p.from, 0);
     let before = 0;
     let last = -1;
-    for (const part of job.parts) {
-      const size = part.to - part.from;
-      await drawing(part.from, renderMedia({
-        ...common, composition, outputLocation: part.output, frameRange: [part.from, part.to - 1], scale: job.scale,
+    const draw = ({ from, to, output }, cuts = []) => {
+      const size = to - from;
+      return renderMedia({
+        ...common, composition, outputLocation: output, frameRange: [from, to - 1], scale: job.scale,
         codec: "h264", crf: 18, x264Preset: "veryfast", pixelFormat: "yuv420p", muted: true, concurrency: Math.min(tabs, size),
+        // Um quadro completo no começo de cada cena, e nenhum que dependa do seguinte: dá para separar sem
+        // recodificar. Vale também para uma cena sozinha: as partes só se emendam se forem iguais nisso.
+        ffmpegOverride: ({ type, args }) =>
+          type !== "pre-stitcher"
+            ? args
+            : [...args.slice(0, -1), "-bf", "0", ...(cuts.length ? ["-force_key_frames", cuts.map((c) => c / composition.fps).join(",")] : []), args.at(-1)],
         onProgress: ({ progress }) => {
           const percent = Math.floor(((before + progress * size) / total) * 100);
-          if (percent !== last) emit({ progress: (last = percent) });
+          if (percent > last) emit({ progress: (last = percent) });
         },
-      }));
-      before += size;
+      });
+    };
+    // Cenas vizinhas são desenhadas de uma vez: preparar as abas para cada uma levava meio segundo.
+    const runs = [];
+    for (const part of job.parts) {
+      if (runs.at(-1)?.at(-1).to === part.from) runs.at(-1).push(part);
+      else runs.push([part]);
+    }
+    for (const run of runs) {
+      const { from } = run[0];
+      const size = run.at(-1).to - from;
+      const together = run.length > 1 && await drawTogether(run, draw).catch(() => false);
+      // Uma por uma, o erro diz em que cena está.
+      for (const part of together ? [] : run) {
+        await drawing(part.from, draw(part));
+        before += part.to - part.from;
+      }
+      if (together) before += size;
     }
   } else throw new Error(`Ação desconhecida: ${job.action}`);
 }

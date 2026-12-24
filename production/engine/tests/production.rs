@@ -530,6 +530,37 @@ async fn produces_a_real_video() {
     .unwrap();
     println!("ok: sem mudanças em {:.1?}", started.elapsed());
     assert_eq!((again.seconds, parts()), (first.seconds, before));
+    // Corrigir uma cena: ela é desenhada sozinha e emendada às que foram desenhadas juntas.
+    let mut fixed = f.plan();
+    fixed.scenes[1].layers.push(
+        serde_json::from_value(json!({"type": "text", "text": "Corrigida", "y": 5, "h": 10}))
+            .unwrap(),
+    );
+    f.save(fixed).unwrap();
+    let corrected = render(
+        &f.store,
+        &engine,
+        &f.channel,
+        &f.project.id,
+        &options(None, voice.clone()),
+        &progress,
+    )
+    .await
+    .unwrap();
+    assert_eq!(corrected.report["approved"], true);
+    assert_eq!((corrected.seconds, parts()), (first.seconds, before + 1));
+    let packets = probe(
+        &project.join(&corrected.file),
+        "packet=stream_index,pts_time",
+    );
+    let times: Vec<f64> = packets
+        .lines()
+        .filter_map(|l| l.strip_prefix("0,")?.trim_matches(',').parse().ok())
+        .collect();
+    assert_eq!(times.len(), (first.seconds * 30.0).round() as usize);
+    for pair in times.windows(2) {
+        assert!((pair[1] - pair[0] - 1.0 / 30.0).abs() < 0.002, "{pair:?}");
+    }
     let info = probe(&last, "stream=codec_name,width,height");
     assert!(info.contains("h264,960,540"), "{info}");
     assert!(info.contains("aac"));
@@ -546,7 +577,7 @@ async fn produces_a_real_video() {
     )
     .await
     .unwrap();
-    assert_eq!(second.file, "renders/render-003-9x16-540p.mp4");
+    assert_eq!(second.file, "renders/render-004-9x16-540p.mp4");
     assert!(project.join("final/video-9x16.mp4").is_file());
     assert_eq!(
         fs::read_dir(project.join("audio")).unwrap().count(),
