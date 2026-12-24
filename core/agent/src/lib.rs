@@ -118,6 +118,8 @@ pub struct Agent {
     ahead: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Quantas vezes cada referência foi olhada de novo neste pedido.
     looks: Mutex<std::collections::HashMap<i64, u32>>,
+    /// Referências estudadas neste pedido. Todas entram no molde.
+    studied: Mutex<std::collections::BTreeSet<i64>>,
     emit: EventSink,
 }
 
@@ -150,6 +152,7 @@ impl Agent {
             autonomous: false,
             ahead: Mutex::default(),
             looks: Mutex::default(),
+            studied: Mutex::default(),
             emit,
         }
     }

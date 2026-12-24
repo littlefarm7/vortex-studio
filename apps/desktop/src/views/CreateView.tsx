@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import {
-  api, pickFile,
+  api, errorMessage, pickFile,
   type AgentModel, type Blueprint, type Channel, type Conversation, type EngineStatus, type GeneratorStatus, type Project,
 } from "../api";
 import { clearQueue, openConversation, send, sendAll, useChat } from "../assistant";
-import { fromScript, fullVideo, studyReferences, STYLES, VISUALS, type Options, type Visual } from "../request";
+import { fromScript, fullVideo, studyAll, STYLES, VISUALS, type Options, type Visual } from "../request";
 import { ErrorNote, useAction } from "../ui";
 import { Autonomy } from "./Autonomy";
 import { ChatLog } from "./ChatLog";
@@ -101,26 +101,31 @@ export function CreateView({ channel, projects, onChanged, onModels, onArea, onO
   /** Guarda os links, baixa os vídeos e pede o estudo. */
   const study = async () => {
     const links = texts.references.split("\n").map((l) => l.trim()).filter(Boolean);
-    const ids: number[] = [];
+    const failed: string[] = [];
     try {
       for (const [i, link] of links.entries()) {
         setStep(`Baixando a referência ${i + 1} de ${links.length}`);
-        const { id } = await api.addReferenceLink(channel.id, link);
-        await api.downloadReference(channel.id, id, rights);
-        ids.push(id);
+        try {
+          const { id } = await api.addReferenceLink(channel.id, link);
+          await api.downloadReference(channel.id, id, rights);
+        } catch (e) {
+          // Um link com defeito não impede os outros.
+          failed.push(`${link}: ${errorMessage(e)}`);
+        }
       }
     } finally {
       setStep("");
     }
     write("references")("");
-    await sendAll(channel.id, [{ text: studyReferences(ids), generated: false }], refresh);
+    if (failed.length < links.length) await sendAll(channel.id, [{ text: studyAll(), generated: false }], refresh);
+    if (failed.length > 0) throw new Error(`${failed.length === 1 ? "Uma referência não foi baixada" : `${failed.length} referências não foram baixadas`}. ${failed.join(" ")}`);
   };
   const studyFile = () =>
     run(async () => {
       const path = await pickFile("Vídeo de referência", "Vídeos", ["mp4", "mov", "mkv", "webm", "avi", "m4v"]);
       if (!path) return;
-      const { id } = await api.addReferenceFile(channel.id, path);
-      await sendAll(channel.id, [{ text: studyReferences([id]), generated: false }], refresh);
+      await api.addReferenceFile(channel.id, path);
+      await sendAll(channel.id, [{ text: studyAll(), generated: false }], refresh);
     });
 
   const autonomy = <Autonomy disabled={chat.running} onValue={setAutonomous} />;

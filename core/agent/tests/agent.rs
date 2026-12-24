@@ -776,6 +776,22 @@ async fn references_are_seen_once_and_all_together() {
     assert!(f.last_result().is_error && f.last_result().content.contains("save_blueprint"));
     assert_eq!(looks.total.load(SeqCst), 8);
 
+    // Sem números, entram todas as do canal, e nenhuma some do molde, mesmo que o modelo esqueça.
+    let blueprint = json!({"title": "Completo", "references": [1], "interpretation": {
+        "techniques": [{"name": "Fundo", "how": "Uma cor por plano"}]
+    }});
+    run(vec![
+        call("study_references", json!({})),
+        call("save_blueprint", blueprint),
+        say("ok"),
+    ])
+    .await;
+    assert!(!f.last_result().is_error, "{}", f.last_result().content);
+    assert_eq!(looks.total.load(SeqCst), 8);
+    let mold = f.store().list_blueprints(&f.channel).unwrap().remove(0);
+    let doc = vortex_video_analysis::load(&f.store(), &f.channel, mold.id).unwrap();
+    assert_eq!(doc.measured.references.len(), 2);
+
     // Outro arquivo pede outro estudo.
     let other = f.tmp.path().join("outro.mp4");
     std::process::Command::new("ffmpeg")
@@ -916,4 +932,58 @@ async fn autonomous_agent_never_asks_and_records_what_it_did() {
         2
     );
     assert!(f.seen.lock().unwrap()[0].0.contains("Não faça perguntas"));
+}
+
+/// Responde muito, e resume quando pedem.
+struct Wordy;
+
+#[async_trait]
+impl ChatModel for Wordy {
+    async fn step(&self, _: StepRequest<'_>, _: TextSink) -> Result<StepOutput, ModelError> {
+        unreachable!()
+    }
+    async fn context_tokens(&self) -> usize {
+        8_000
+    }
+    async fn look(&self, _: &str, images: Vec<Vec<u8>>) -> Result<String, ModelError> {
+        Ok(if images.is_empty() {
+            "Ficha curta.".into()
+        } else {
+            "Detalhe do estilo. ".repeat(300)
+        })
+    }
+}
+
+#[tokio::test]
+async fn many_references_all_reach_the_mold() {
+    let f = Fixture::new();
+    let clip = f.tmp.path().join("clipe.mp4");
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:d=2"])
+        .args(["-pix_fmt", "yuv420p"])
+        .arg(&clip)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let store = Mutex::new(f.store());
+    for _ in 0..9 {
+        vortex_video_analysis::add_file(&store, &f.channel, &clip)
+            .await
+            .unwrap();
+    }
+    // Uma só com link: fica de fora, e o usuário é avisado.
+    f.store()
+        .add_video_ref(&f.channel, "Sem arquivo", "", "https://exemplo.com/v")
+        .unwrap();
+    f.agent(
+        vec![call("study_references", json!({})), say("ok")],
+        Answer(false),
+    )
+    .with_vision(Some(Box::new(Wordy)))
+    .run(&f.channel, None, "Faça")
+    .await
+    .unwrap();
+    let text = f.last_result().content;
+    assert_eq!(text.matches("Ficha curta.").count(), 9, "{text}");
+    assert!(text.contains("9 referências") && text.contains("Sem arquivo"));
 }

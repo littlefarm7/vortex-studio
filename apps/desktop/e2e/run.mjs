@@ -80,7 +80,7 @@ const llm = createServer((req, res) => {
     const blueprint = prompt.includes("grave um Blueprint");
     if (prompt.includes("Faça um vídeo completo") && last.role !== "tool") {
       tool("generate_video", { name: "Quebra-gelo", prompt: "An icebreaker at dusk. No speech, no music.", format: "9:16", seconds: 4 });
-    } else if (blueprint && last.role !== "tool") tool("study_references", { ids: [1] });
+    } else if (blueprint && last.role !== "tool") tool("study_references", {});
     else if (blueprint && JSON.stringify(last.content).includes("fundo vermelho")) {
       tool("save_blueprint", {
         title: "Cores chapadas", references: [1],
@@ -425,8 +425,7 @@ try {
   await sees("Quadro 2, em");
   await until("quadros", () => js("return [...document.querySelectorAll('.frames img')].filter((i) => i.naturalWidth > 0).length === 2"));
   await shot("20-analise");
-  await click('//label[contains(normalize-space(),"1. referência, 1")]/input');
-  await click(button("Pedir Blueprint ao assistente"));
+  await click(button("Criar o molde com esta referência"));
   await idle();
   await click('//button[@aria-label="Abrir Cores chapadas"]');
   await sees("Preencha o quadro com uma cor.");

@@ -70,11 +70,11 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "study_references",
-            description: "Estuda de 1 a 3 referências de uma vez: mede o que faltar e vê o vídeo inteiro, o movimento e os detalhes. \
+            description: "Estuda referências de uma vez. Sem ids, todas as do canal. Mede o que faltar e vê o vídeo inteiro, o movimento e os detalhes. \
 O resultado fica guardado. Use uma vez, antes de save_blueprint.",
             schema: object(
                 json!({ "ids": { "type": "array", "items": { "type": "integer" } } }),
-                &["ids"],
+                &[],
             ),
         },
         ToolSpec {
@@ -175,7 +175,11 @@ pub(crate) fn summary(call: &ToolCall) -> Option<String> {
                 .flatten()
                 .map(|v| v.to_string())
                 .collect();
-            format!("Estudar as referências {}", ids.join(", "))
+            if ids.is_empty() {
+                "Estudar todas as referências do canal".into()
+            } else {
+                format!("Estudar as referências {}", ids.join(", "))
+            }
         }
         ("analyze_reference", id) => format!("Analisar a referência {}", id.unwrap_or_default()),
         ("view_frames", id) => format!("Ver quadros da referência {}", id.unwrap_or_default()),
@@ -505,10 +509,21 @@ Paleta: {}. Brilho {}, contraste {}, saturação {}.\n",
             .title
             .or(current.as_ref().map(|d| d.title.clone()))
             .ok_or("Informe title.")?;
-        let references = args
+        let mut references = args
             .references
             .or(current.map(|d| d.measured.references.iter().map(|r| r.id).collect()))
             .ok_or("Informe references, com os números das referências analisadas.")?;
+        // O modelo pode esquecer alguma na lista: o que foi estudado entra.
+        for id in self
+            .studied
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+        {
+            if !references.contains(id) {
+                references.push(*id);
+            }
+        }
         let saved = video::save(
             &mut store,
             channel_id,

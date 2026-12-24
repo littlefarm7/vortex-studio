@@ -8,16 +8,18 @@ O objetivo é aprender a técnica de um estilo, sem copiar o conteúdo. O usuár
 2. Se só houver o link, escolha o arquivo ou baixe com o yt-dlp, se estiver instalado. É preciso confirmar a permissão.
 3. Clique em **Analisar**.
 4. Opcional: importe uma legenda `.srt` ou `.vtt`, ou transcreva com o Whisper. Isso permite estudar a narrativa.
-5. **Engenharia reversa:** marque as referências e clique em **Pedir Blueprint ao assistente**.
+5. **Engenharia reversa:** clique em **Criar o molde com as referências**. Entram todas as do canal. Para usar só algumas, abra **Fazer um Blueprint só com algumas**.
 6. Confira o Blueprint e edite, se precisar. Ele já é uma Skill do canal, e cada mudança atualiza a Skill.
 7. O primeiro Blueprint vira o molde do canal. Para trocar, abra outro e clique em **Usar como molde do canal**.
 
 ## Como o assistente estuda
 
-1. `study_references` recebe de uma a três referências e mede as que faltarem.
+1. `study_references`, sem números, pega todas as referências do canal com arquivo de vídeo e mede as que faltarem. Uma com defeito é avisada e não para as outras.
 2. De cada uma, três consultas saem ao mesmo tempo: o vídeo inteiro em uma folha, três trechos em movimento e cinco quadros grandes.
 3. A resposta fica em `estudo.json`. O mesmo vídeo não é visto de novo, a não ser que o arquivo mude.
-4. Depois disso, o assistente pode tirar até duas dúvidas por referência em cada pedido.
+4. O que se repete vira o núcleo do molde. As melhores técnicas de cada vídeo entram com o momento de usar. Se o canal já tiver molde, ele ganha uma nova versão.
+5. Quando muitas referências não cabem inteiras no contexto do modelo, cada uma vira uma ficha curta, também guardada.
+6. Depois disso, o assistente pode tirar até duas dúvidas por referência em cada pedido.
 
 ## O que é medido
 

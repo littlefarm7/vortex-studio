@@ -101,9 +101,11 @@ Se o roteiro já estiver bom, o botão **Produzir até o fim** faz as etapas 5 a
 
 1. Em **Referências**, adicione um arquivo ou um link. Use vídeos que você tem permissão para baixar e estudar.
 2. Em **Engenharia reversa**, clique em **Analisar**.
-3. Marque de uma a três referências do mesmo estilo e clique em **Pedir Blueprint ao assistente**.
+3. Clique em **Criar o molde com as referências**. O assistente une todas as do canal. Se quiser só algumas, abra **Fazer um Blueprint só com algumas**.
 4. Abra o Blueprint e leia **Reconhecível em um segundo** e **Viabilidade no Vortex**. Corrija o que estiver errado em **Editar**.
 5. Pronto: o primeiro Blueprint já é o molde do canal, e já é uma Skill própria dele. Se o canal tiver outro molde, clique em **Usar como molde do canal** para trocar.
+
+Ao adicionar uma referência nova, clique de novo: o mesmo molde melhora, e a versão anterior fica guardada. Prefira referências de estilos parecidos: quanto mais diferentes, menos se repete entre elas.
 
 O assistente vê cada vídeo uma vez e guarda o que viu. Um novo pedido com o mesmo vídeo começa pela escrita.
 

@@ -6,11 +6,20 @@ São três passos: estudar uma vez, gravar uma vez, contar o resultado. Ver o v�
 
 ## 1. Estudar
 
-1. Use só as referências citadas no pedido, no máximo 3. Sem citação, get_reference sem id lista as que existem; escolha as do mesmo estilo.
-2. Chame study_references uma vez, com todas elas. A ferramenta mede o que faltar e devolve o vídeo inteiro, o movimento e os detalhes, além de planos, paleta e transcrição. O que já foi estudado volta na hora.
+1. O normal é unir todas as referências do canal em um molde só: chame study_references uma vez, sem ids. Se o pedido citar números, envie só esses.
+2. A ferramenta mede o que faltar e devolve o vídeo inteiro, o movimento e os detalhes, além de planos, paleta e transcrição. O que já foi estudado volta na hora.
 3. Siga direto para a escrita. Use view_frames só se faltar um valor de signature ou elements, e pergunte tudo de uma vez. Dúvida menor vai para unknowns.
 
-Com duas ou mais referências, o estilo é o que se repete entre elas. O que aparece em uma só pertence à história.
+## Unir várias referências
+
+O molde é um só e aproveita todas. Não descreva uma e esqueça as outras, nem faça uma média sem caráter.
+
+- **O que se repete** na maioria vira o núcleo: summary, signature e elements.
+- **O melhor de cada uma** vira technique, com when dizendo em que momento usar e, no nome, o número da referência de origem. Toda referência contribui com pelo menos uma técnica, ou unknowns explica por que não.
+- **Onde elas se contradizem**, a maioria vence no núcleo, e a outra forma vira technique alternativa, com o when dela.
+- **Assunto, personagem e fala** pertencem à história de cada vídeo, não ao estilo.
+
+Se o canal já tiver um molde, melhore esse mesmo: get_blueprint com o id, e save_blueprint com o id, mantendo o que ainda vale.
 
 ## 2. Separar
 
@@ -31,7 +40,7 @@ Grave com save_blueprint, completo, em uma chamada. Ela grava também a Skill do
 - **rhythm:** duração dos planos por parte do vídeo, trechos parados, primeira mudança e relação do corte com a fala.
 - **narrative:** a sequência de funções, com o segundo em que cada uma começa.
 - **sound:** narration e sync, se houver transcrição. Trilha e efeitos não são ouvidos: vão para unknowns.
-- **techniques:** de 3 a 8. Em how, a receita com as camadas da Skill video-production: tipo, posição, tamanho, start, enter, reveal, transition. Para 3D, partículas e fundos vivos, diga a tech da Skill code-scenes, a câmera, a luz e os materiais.
+- **techniques:** de 3 a 8 para uma referência; até 15 quando são várias. Em how, a receita com as camadas da Skill video-production: tipo, posição, tamanho, start, enter, reveal, transition. Para 3D, partículas e fundos vivos, diga a tech da Skill code-scenes, a câmera, a luz e os materiais.
   Exemplo: "fill #0b0c0f; counter com size 24 em x 10, y 30, w 80, h 40; text de apoio com size 5 em y 72, enter rise, start 0.6; transition cut".
 - **do_not_copy:** marcas, personagens, textos, falas, músicas e imagens da obra.
 - **unknowns:** o que faltou observar e como confirmar.

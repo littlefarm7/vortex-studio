@@ -22,6 +22,9 @@ struct Saved {
     /// Tamanho e data do vídeo: outro arquivo pede outro estudo.
     video: (u64, u64),
     text: String,
+    /// O mesmo em poucas linhas, para juntar muitas referências.
+    #[serde(default)]
+    short: Option<String>,
 }
 
 /// Onde olhar em uma referência.
@@ -39,24 +42,44 @@ fn stamp(video: &Path) -> Result<(u64, u64)> {
     Ok((meta.len(), modified.map_or(0, |d| d.as_secs())))
 }
 
-pub fn saved_study(store: &SharedStore, channel_id: &str, id: i64) -> Option<String> {
+fn read(store: &SharedStore, channel_id: &str, id: i64) -> Option<Saved> {
     let (dir, video) = paths(store, channel_id, id).ok()?;
     let saved: Saved = serde_json::from_slice(&fs::read(dir.join(FILE)).ok()?).ok()?;
-    (saved.version == VERSION && saved.video == stamp(&video).ok()?).then_some(saved.text)
+    (saved.version == VERSION && saved.video == stamp(&video).ok()?).then_some(saved)
+}
+
+pub fn saved_study(store: &SharedStore, channel_id: &str, id: i64) -> Option<String> {
+    Some(read(store, channel_id, id)?.text)
+}
+
+pub fn short_study(store: &SharedStore, channel_id: &str, id: i64) -> Option<String> {
+    read(store, channel_id, id)?.short
+}
+
+/// Guarda a versão curta ao lado do estudo, se ele existir.
+pub fn save_short_study(store: &SharedStore, channel_id: &str, id: i64, short: &str) -> Result<()> {
+    if let Some(mut saved) = read(store, channel_id, id) {
+        saved.short = Some(short.into());
+        write(store, channel_id, id, &saved)?;
+    }
+    Ok(())
+}
+
+fn write(store: &SharedStore, channel_id: &str, id: i64, saved: &Saved) -> Result<()> {
+    let (dir, _) = paths(store, channel_id, id)?;
+    let json = serde_json::to_vec_pretty(saved).map_err(std::io::Error::from)?;
+    Ok(fs::write(dir.join(FILE), json)?)
 }
 
 pub fn save_study(store: &SharedStore, channel_id: &str, id: i64, text: &str) -> Result<()> {
-    let (dir, video) = paths(store, channel_id, id)?;
+    let (_, video) = paths(store, channel_id, id)?;
     let saved = Saved {
         version: VERSION,
         video: stamp(&video)?,
         text: text.into(),
+        short: None,
     };
-    fs::write(
-        dir.join(FILE),
-        serde_json::to_vec_pretty(&saved).map_err(std::io::Error::from)?,
-    )?;
-    Ok(())
+    write(store, channel_id, id, &saved)
 }
 
 /// Escolhe os trechos pelas medidas: o gancho, uma troca de cena e o plano mais longo.

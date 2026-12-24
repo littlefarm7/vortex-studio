@@ -67,7 +67,9 @@ O texto acima é o roteiro pronto. Grave-o com save_script, dividido em cenas, s
 Se algo no texto parecer errado, não altere: avise no fim.
 ${FINISH}`;
 
-export const studyReferences = (ids: number[]) =>
-  `Estude ${ids.length === 1 ? "a referência" : "as referências"} ${ids.join(", ")} e grave um Blueprint${MARK}Estudo de estilo
-Siga a Skill video-blueprint: estude tudo de uma vez com study_references e grave o molde, que já vira uma Skill do canal.
+/** Um molde só, com todas as referências do canal. */
+export const studyAll = () =>
+  `Una todas as referências do canal em um molde${MARK}Molde completo
+Siga a Skill video-blueprint: chame study_references sem ids, para pegar todas, e grave um Blueprint com o que se repete entre elas e as melhores técnicas de cada uma. Se o canal já tiver molde, melhore esse mesmo. Ele já vira uma Skill do canal.
+Diga quantas referências entraram e se alguma ficou de fora.
 Diga o que identifica o estilo, o que o Vortex refaz e o que não refaz.`;

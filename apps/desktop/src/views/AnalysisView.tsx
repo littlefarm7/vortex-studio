@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type Blueprint, type Channel, type Measurements, type Shot, type VideoRef } from "../api";
 import { useChat } from "../assistant";
 import { startJob, useJobs } from "../jobs";
+import { studyAll } from "../request";
 import { ErrorNote, formatDate, number, Page, useAction } from "../ui";
 import { BlueprintPage } from "./BlueprintPage";
 import { clock } from "./ScriptsView";
@@ -34,6 +35,7 @@ export function AnalysisView({ channel, onAsk, onArea }: {
     return <BlueprintPage channel={channel} id={open} backLabel="Voltar à análise" onBack={() => setOpen(null)} onAsk={onAsk} />;
   }
   const analyzed = refs?.filter((r) => r.measurements) ?? [];
+  const usable = refs?.filter((r) => r.file) ?? [];
   const pending = refs?.filter((r) => r.file && !r.measurements) ?? [];
   const current = analyzed.find((r) => r.id === selected) ?? analyzed[0];
 
@@ -71,13 +73,19 @@ export function AnalysisView({ channel, onAsk, onArea }: {
           ))}
         </ul>
       )}
-      {analyzed.length > 0 && (
+      {usable.length > 0 && (
         <section>
-          <h2>Video Blueprint</h2>
+          <h2>Molde do canal</h2>
           <p className="muted">
-            O Blueprint explica como reproduzir a técnica. As medidas vêm do aplicativo; a interpretação, do assistente.
-            Os quadros são enviados ao modelo escolhido em Modelos de IA.
+            O assistente une todas as referências em um molde só, que vira uma Skill do canal: o que se repete entre elas e as
+            melhores técnicas de cada uma. O que já foi estudado não é visto de novo. Os quadros são enviados ao modelo escolhido em
+            Modelos de IA.
           </p>
+          <button className="button primary" disabled={running} onClick={() => onAsk(studyAll())}>
+            {usable.length === 1 ? "Criar o molde com esta referência" : `Criar o molde com as ${usable.length} referências`}
+          </button>
+          <details>
+          <summary>Fazer um Blueprint só com algumas</summary>
           <fieldset className="field">
             <legend>Referências a estudar</legend>
             {analyzed.map((r) => (
@@ -92,7 +100,7 @@ export function AnalysisView({ channel, onAsk, onArea }: {
             ))}
           </fieldset>
           <button
-            className="button primary"
+            className="button"
             disabled={running || marked.length === 0}
             onClick={() =>
               onAsk(`Estude ${marked.length === 1 ? "a referência" : "as referências"} ${marked.join(", ")} com a Skill video-blueprint e grave um Blueprint.`)
@@ -100,6 +108,7 @@ export function AnalysisView({ channel, onAsk, onArea }: {
           >
             Pedir Blueprint ao assistente
           </button>
+          </details>
           <ul className="rows">
             {blueprints.map((b) => (
               <li key={b.id}>

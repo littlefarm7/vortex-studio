@@ -373,6 +373,8 @@ test("análise mostra medidas, um item por plano e pede o Blueprint", async () =
   await user.click(screen.getByLabelText("4. Referência"));
   await user.click(ask);
   expect(asked).toContain("a referência 4 com a Skill video-blueprint");
+  await user.click(screen.getByRole("button", { name: "Criar o molde com esta referência" }));
+  expect(asked).toMatch(/^Una todas as referências do canal/);
 });
 
 const project: Project = { id: "p1", channel_id: "c1", number: 1, title: "Ártico", format: "16:9", dir_name: "Video-001", created_at: 0 };
@@ -773,4 +775,24 @@ test("celular: ligar, parear e remover", async () => {
   status.devices = [{ id: "a", name: "Moto G", created_at: 0 }];
   await user.click(await screen.findByRole("button", { name: "Remover Moto G" }, { timeout: 4000 }));
   await vi.waitFor(() => expect(screen.queryByText("Moto G")).not.toBeInTheDocument());
+});
+
+test("um link com defeito não impede as outras referências de entrarem no molde", async () => {
+  const sent: string[] = [];
+  let count = 0;
+  backend([channel()], {
+    add_reference_link: () => reference({ id: ++count }),
+    download_reference: () => (count === 1 ? Promise.reject({ code: "x", message: "Vídeo privado." }) : reference({ id: count })),
+    queue_messages: (args) => void sent.push(...(args.requests as { text: string }[]).map((r) => r.text)),
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  await user.click(await screen.findByRole("tab", { name: "Referências" }));
+  await user.type(screen.getByLabelText(/links/i), "https://a.com/1\nhttps://a.com/2");
+  await user.click(screen.getByRole("checkbox", { name: /permissão|direito/i }));
+  await user.click(screen.getByRole("button", { name: "Enviar" }));
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).toMatch(/^Una todas as referências/);
+  expect(await screen.findByText(/Uma referência não foi baixada.*Vídeo privado/)).toBeInTheDocument();
 });
