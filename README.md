@@ -4,7 +4,7 @@ Knowledge into Motion.
 
 Aplicativo desktop para gerenciar canais de conteúdo, estudar referências, escrever roteiros e produzir vídeos por código.
 
-**Estado: versão 0.4.1.** Testada no Linux e no Windows. No macOS, só a abertura e os testes internos.
+**Estado: versão 0.5.0.** Testada no Linux e no Windows. No macOS, só a abertura e os testes internos.
 
 **[Baixar para Windows, macOS, Linux ou Android](https://github.com/littlefarm7/vortex-studio/releases/latest)**
 
@@ -20,6 +20,7 @@ Página e downloads: https://littlefarm7.github.io/vortex-studio/. O código del
 - Detecção de pasta movida, sem permissão ou trocada, com opção de localizar de novo.
 - Criar vídeos (16:9 ou 9:16), cada um com sua pasta.
 - Usar a sua assinatura do Claude, pelo Claude Code, ou do OpenCode Go, sem API paga por uso.
+- Usar uma IA grátis no próprio computador: o Vortex indica o modelo que cabe, baixa e liga sozinho.
 - Ou escolher outro modelo de IA: Ollama, llama.cpp ou a API do Claude.
 - Conversar com o agente dentro do canal. Ele conhece a identidade do canal, lê e grava arquivos, executa programas, cria vídeos e guarda memórias.
 - Autorizar ou negar cada programa e cada troca de arquivo. A versão anterior do arquivo é guardada.
@@ -64,7 +65,11 @@ Para gerar o instalador:
 npm run tauri build
 ```
 
-## Como conectar um modelo local
+## Como usar uma IA local
+
+Em **Modelos de IA**, clique em **Baixar e usar** no modelo indicado. O Vortex cuida do resto.
+
+Quem já usa o Ollama pode conectá-lo:
 
 1. Instale o [Ollama](https://ollama.com).
 2. Defina a variável `OLLAMA_CONTEXT_LENGTH` como 16384 ou mais e reinicie o Ollama. Com o padrão, o contexto pode ser pequeno demais para o agente.
@@ -121,5 +126,6 @@ O aplicativo não distribui o Remotion: ele é baixado pelo usuário. O uso é g
 - [Decisão: VoiceStudio como narrador](docs/adr/0008-voicestudio.md)
 - [Decisão: Voicebox como narrador principal](docs/adr/0011-voicebox.md)
 - [Decisão: ritmo da narração e Piper](docs/adr/0012-ritmo-e-piper.md)
+- [Decisão: IA local com um clique](docs/adr/0013-ia-local.md)
 - [Decisão: cenas em código](docs/adr/0007-cenas-em-codigo.md)
 - [Decisão: assistente sem interrupções](docs/adr/0006-autonomia.md)

@@ -5,7 +5,7 @@ name: Windows, vídeo e voz
 on:
   push:
     branches: [main]
-    paths: ["production/**", "core/native-tools/**", ".github/workflows/windows-video.yml"]
+    paths: ["production/**", "core/native-tools/**", "core/local-ai/**", ".github/workflows/windows-video.yml"]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teste: [production, narrator, programs, pace]
+        teste: [production, narrator, programs, pace, ia]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -35,4 +35,6 @@ jobs:
       - name: FFmpeg
         run: choco install ffmpeg -y --no-progress
       - name: Teste real
-        run: .github/scripts/run.sh cargo test -p vortex-production --test ${{ matrix.teste }} -- --ignored --nocapture --test-threads=1
+        run: |
+          if [ "${{ matrix.teste }}" = ia ]; then alvo="-p vortex-local-ai --test real"; else alvo="-p vortex-production --test ${{ matrix.teste }}"; fi
+          .github/scripts/run.sh cargo test $alvo -- --ignored --nocapture --test-threads=1

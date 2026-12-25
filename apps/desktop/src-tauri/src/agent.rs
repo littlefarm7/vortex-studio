@@ -505,16 +505,14 @@ async fn prepare(
         models::chosen_model(s, models::Role::Vision)
     })?;
     let vision = match vision {
-        Some(c) => Some(models::connect(&state, c.provider).await?.open(&c.model)?),
+        Some(c) => Some(models::open(app, &state, &c).await?),
         None => None,
     };
     let mut studio = crate::production::studio(app, &state, channel_id)?;
     if generated == Some(false) {
         studio.generator = None;
     }
-    let model = models::connect(&state, choice.provider)
-        .await?
-        .open(&choice.model)?;
+    let model = models::open(app, &state, &choice).await?;
     tracing::info!(
         channel = channel_id,
         provider = choice.provider.id(),

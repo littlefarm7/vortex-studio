@@ -218,7 +218,7 @@ pub struct Step {
     percent: Option<u8>,
 }
 
-fn reporter(channel: Channel<Step>) -> Progress {
+pub(crate) fn reporter(channel: Channel<Step>) -> Progress {
     Arc::new(move |step, percent| {
         let _ = channel.send(Step {
             step: step.into(),

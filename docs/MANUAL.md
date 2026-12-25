@@ -19,9 +19,11 @@ Tudo vai para a pasta do Vortex. Ele não pede senha nem muda o seu sistema. Se 
 2. Escolha uma opção:
    - **OpenCode Go:** clique em **Entrar com a conta do OpenCode** e confirme no navegador.
    - **Claude:** instale o Claude Code e clique em **Entrar com a conta Claude**.
-   - **Modelo no seu computador:** abra o Ollama. É grátis, mas exige um computador forte.
+   - **IA grátis neste computador:** o Vortex mostra o modelo indicado para a sua máquina. Clique em **Baixar e usar** e espere. Não precisa de conta nem, depois do download, de internet. Pede 8 GB de memória ou mais.
 3. Escolha o modelo do assistente.
 4. Escolha também um modelo com visão. Sem ele, o assistente não vê as cenas nem as referências.
+
+A IA local é mais simples que as das assinaturas. Sem placa de vídeo, um roteiro curto leva alguns minutos, e o modelo erra mais em vídeos longos. Em **Ver outros modelos**, cada um mostra se cabe no seu computador. O modelo sai da memória sozinho quando fica 90 segundos sem uso.
 
 ## 3. Escolher a voz
 

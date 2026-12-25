@@ -23,6 +23,8 @@ use vortex_model_router::{
 use vortex_skill_factory::{SkillError, Skills};
 use vortex_storage::{StorageError, Store};
 
+/// Vezes em que a mesma ação pode falhar seguida. Modelos pequenos insistem sem fim.
+const SAME_FAILURE: usize = 4;
 /// Limite de chamadas ao modelo por mensagem, contra repetição sem fim.
 const MAX_STEPS: usize = 50;
 /// Um vídeo inteiro, da pesquisa ao pacote, sem parar para o usuário pedir que continue.
@@ -239,6 +241,7 @@ impl Agent {
         } else {
             MAX_STEPS
         };
+        let mut failing: (Vec<(String, serde_json::Value)>, usize) = (vec![], 0);
         for _ in 0..steps {
             let emit = self.emit.clone();
             let output = self
@@ -297,9 +300,20 @@ impl Agent {
                         .await,
                 );
             }
+            let failed = results.iter().all(|r| r.is_error);
             let results = ChatMessage::ToolResults { results };
             self.save(channel_id, conversation, &results)?;
             messages.push(results);
+            let tried = calls.into_iter().map(|c| (c.name, c.input)).collect();
+            failing = match failed {
+                true if failing.0 == tried => (tried, failing.1 + 1),
+                true => (tried, 1),
+                false => (vec![], 0),
+            };
+            if failing.1 == SAME_FAILURE {
+                self.notice("O modelo repetiu a mesma ação com erro e foi interrompido. Explique o pedido de outro jeito ou use um modelo mais capaz.");
+                return Ok(());
+            }
         }
         self.notice(&format!(
             "O agente parou depois de {steps} etapas. Envie uma mensagem para continuar."

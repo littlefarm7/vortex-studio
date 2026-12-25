@@ -3,10 +3,12 @@ import { useEffect, useState } from "react";
 import { api, type AgentModel, type GeneratorStatus, type Provider } from "../api";
 import { startJob, useJobs } from "../jobs";
 import { ErrorNote, Page, useAction } from "../ui";
+import { LocalAi } from "./LocalAi";
 
 const ABOUT: Record<Provider["kind"], string> = {
-  ollama: "Roda neste computador, sem custo por uso. O agente precisa de um modelo com suporte a ferramentas e de contexto de 16.384 tokens ou mais (variável OLLAMA_CONTEXT_LENGTH).",
-  "llama.cpp": "Roda neste computador, pelo llama-server. Abra o servidor com --jinja para permitir ferramentas.",
+  local: "",
+  ollama: "Para quem já usa o Ollama. Roda neste computador, sem custo por uso. O agente precisa de um modelo com suporte a ferramentas e de contexto de 16.384 tokens ou mais (variável OLLAMA_CONTEXT_LENGTH).",
+  "llama.cpp": "Para quem já usa o llama-server. Abra o servidor com --jinja para permitir ferramentas.",
   anthropic: "Roda na nuvem, com cobrança por uso. Exige uma chave de API do Claude Console. Se você tem assinatura, use a opção Claude pela assinatura.",
   "opencode-go": "Roda na nuvem, com a sua assinatura OpenCode Go, sem cobrança por uso. Entre com a sua conta pelo navegador; o Vortex não vê a sua senha.",
   "claude-code": "Usa a sua assinatura do Claude pelo Claude Code instalado neste computador, sem chave de API. O uso conta nos limites do seu plano. O Vortex não vê a sua senha.",
@@ -30,11 +32,13 @@ export function ModelsView() {
   return (
     <Page title="Modelos de IA">
       <p>
-        {chosen
+        {chosen?.provider === "local"
+          ? "O assistente usa a IA deste computador."
+          : chosen
           ? <>O agente usa <strong>{chosen.model}</strong>, de {providers.find((p) => p.kind === chosen.provider)?.name ?? chosen.provider}.</>
-          : "Nenhum modelo escolhido. Conecte um provedor e escolha um modelo."}
+          : "Nenhuma IA escolhida. Baixe uma grátis para este computador ou conecte a sua assinatura."}
       </p>
-      {chosen && (
+      {chosen && (chosen.provider !== "local" || vision) && (
         <p>
           {vision
             ? <>Os quadros de vídeo são vistos por <strong>{vision.model}</strong>.</>
@@ -53,6 +57,7 @@ export function ModelsView() {
         </p>
       )}
       <ErrorNote message={error} />
+      <LocalAi chosen={chosen} onChanged={load} />
       {providers.map((p) => (
         <ProviderSection key={p.kind} provider={p} chosen={chosen} vision={vision} onChanged={load} />
       ))}

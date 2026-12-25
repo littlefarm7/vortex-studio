@@ -18,11 +18,19 @@ impl Permissions for Allow {
     }
 }
 
+/// O Ollama ou, com `VORTEX_LIVE_URL`, um llama-server neste endereço.
+fn connection() -> Connection {
+    match std::env::var("VORTEX_LIVE_URL") {
+        Ok(url) => Connection::new(ProviderKind::LlamaCpp, Some(&url), None).unwrap(),
+        Err(_) => Connection::new(ProviderKind::Ollama, None, None).unwrap(),
+    }
+}
+
 #[tokio::test]
 #[ignore = "exige o Ollama aberto e um modelo com suporte a ferramentas"]
 async fn real_model_uses_a_tool() {
     let model = std::env::var("VORTEX_LIVE_MODEL").expect("defina VORTEX_LIVE_MODEL");
-    let connection = Connection::new(ProviderKind::Ollama, None, None).unwrap();
+    let connection = connection();
     println!("modelos: {:?}", connection.list_models().await.unwrap());
 
     let tmp = tempfile::TempDir::new().unwrap();
@@ -81,7 +89,7 @@ async fn real_model_uses_a_tool() {
 async fn real_model_loads_a_skill() {
     use vortex_skill_factory::{Manifest, Package};
     let model = std::env::var("VORTEX_LIVE_MODEL").expect("defina VORTEX_LIVE_MODEL");
-    let connection = Connection::new(ProviderKind::Ollama, None, None).unwrap();
+    let connection = connection();
     let tmp = tempfile::TempDir::new().unwrap();
     let db = tmp.path().join("v.db");
     let mut store = Store::open(&db).unwrap();
@@ -144,7 +152,7 @@ async fn real_model_loads_a_skill() {
 #[ignore = "exige o Ollama aberto e um modelo com suporte a ferramentas"]
 async fn real_model_writes_a_structured_script() {
     let model = std::env::var("VORTEX_LIVE_MODEL").expect("defina VORTEX_LIVE_MODEL");
-    let connection = Connection::new(ProviderKind::Ollama, None, None).unwrap();
+    let connection = connection();
     let tmp = tempfile::TempDir::new().unwrap();
     let db = tmp.path().join("v.db");
     let mut store = Store::open(&db).unwrap();

@@ -1,0 +1,21 @@
+[package]
+name = "vortex-local-ai"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "IA no computador do usuário: escolhe o modelo que cabe, baixa, testa e serve."
+
+[dependencies]
+flate2 = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+serde.workspace = true
+serde_json.workspace = true
+sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
+tar = "0.4"
+tempfile.workspace = true
+tokio.workspace = true
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "8", default-features = false, features = ["deflate"] }
+vortex-native-tools = { path = "../native-tools" }
+vortex-production = { path = "../../production/engine" }

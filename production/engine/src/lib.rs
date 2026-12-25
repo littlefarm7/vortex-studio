@@ -21,6 +21,7 @@ pub use audio::{speak_sample, Voice, VoiceEngine};
 pub use engine::{Engine, EngineStatus};
 pub use generate::{origins, GeneratedMedia, Generator, MediaKind, MediaRequest, Origin, Source};
 pub use inspect::{Finding, Level};
+pub use narrator::{client_builder, download, Remote};
 pub use narrator::{
     Component, Narrator, NarratorStatus, NarratorVoice, VoiceStudioState, VoiceStudioStatus,
     VoiceStudioVoice,

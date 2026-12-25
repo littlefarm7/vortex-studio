@@ -3,12 +3,14 @@
 
 use crate::{
     commands::{internal, with_store, CmdResult, CommandError},
+    production::{reporter, Step},
     AppState,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{ipc::Channel, AppHandle, State};
+use tauri::{ipc::Channel, AppHandle, Manager, State};
+use vortex_local_ai::{LocalAi, Status};
 use vortex_model_router::{
-    Connection, LoginRequest, LoginStore, ModelError, OpencodeAccount, ProviderKind,
+    ChatModel, Connection, LoginRequest, LoginStore, ModelError, OpencodeAccount, ProviderKind,
 };
 use vortex_storage::Store;
 
@@ -120,6 +122,85 @@ pub(crate) async fn connect(state: &AppState, kind: ProviderKind) -> CmdResult<C
     let url = with_store(state, "connect", |s| Ok(s.setting(&url_setting(kind))?))?;
     let key = read_key(kind)?;
     Ok(Connection::new(kind, url.as_deref(), key)?)
+}
+
+/// Abre o modelo escolhido. O deste computador é ligado aqui, se preciso.
+pub(crate) async fn open(
+    app: &AppHandle,
+    state: &AppState,
+    choice: &AgentModel,
+) -> CmdResult<Box<dyn ChatModel>> {
+    let connection = if choice.provider == ProviderKind::Local {
+        let served = local_ai(app)?.serve(&choice.model).await?;
+        Connection::local(served.url, served.key)
+    } else {
+        connect(state, choice.provider).await?
+    };
+    Ok(connection.open(&choice.model)?)
+}
+
+fn local_ai(app: &AppHandle) -> CmdResult<LocalAi> {
+    let dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| internal(e.to_string()))?;
+    Ok(LocalAi::new(dir.join("ia-local")))
+}
+
+/// O computador, os modelos abertos que cabem nele e os que já foram baixados.
+#[tauri::command]
+pub async fn local_ai_status(app: AppHandle) -> CmdResult<Status> {
+    Ok(local_ai(&app)?.status().await)
+}
+
+/// Baixa, testa e passa a usar. `cancel_production("local-ai")` interrompe.
+#[tauri::command]
+pub async fn install_local_ai(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    on_step: Channel<Step>,
+) -> CmdResult<()> {
+    let ai = local_ai(&app)?;
+    let progress = reporter(on_step);
+    state
+        .jobs
+        .run("local-ai", ai.install(&id, &progress))
+        .await?;
+    use_local_ai(state, id)
+}
+
+/// O mesmo modelo conversa e vê os quadros: dois juntos não caberiam na memória.
+#[tauri::command(async)]
+pub fn use_local_ai(state: State<AppState>, id: String) -> CmdResult<()> {
+    let choice = AgentModel {
+        provider: ProviderKind::Local,
+        model: id,
+    };
+    let json = serde_json::to_string(&choice).map_err(|e| internal(e.to_string()))?;
+    with_store(&state, "use_local_ai", |s| {
+        s.set_setting(AGENT_MODEL, Some(&json))?;
+        Ok(s.set_setting(VISION_MODEL, None)?)
+    })
+}
+
+/// Apaga do disco. Se estava em uso, o assistente fica sem modelo.
+#[tauri::command(async)]
+pub fn remove_local_ai(app: AppHandle, state: State<AppState>, id: String) -> CmdResult<()> {
+    if state.jobs.running("local-ai") {
+        return Err(internal("Espere o download terminar ou pare-o antes."));
+    }
+    local_ai(&app)?.remove(&id)?;
+    with_store(&state, "remove_local_ai", |s| {
+        for role in [Role::Agent, Role::Vision] {
+            let used = chosen_model(s, role)?
+                .is_some_and(|c| c.provider == ProviderKind::Local && c.model == id);
+            if used {
+                s.set_setting(role.setting(), None)?;
+            }
+        }
+        Ok(())
+    })
 }
 
 /// Para que o modelo é usado.

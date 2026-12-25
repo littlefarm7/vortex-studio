@@ -18,6 +18,8 @@ pub(crate) const USER_AGENT: &str = concat!("vortex-studio/", env!("CARGO_PKG_VE
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ProviderKind {
+    /// Modelo baixado e aberto pelo próprio Vortex.
+    Local,
     Ollama,
     #[serde(rename = "llama.cpp")]
     LlamaCpp,
@@ -30,6 +32,7 @@ pub enum ProviderKind {
 }
 
 impl ProviderKind {
+    /// Os que o usuário conecta. O `Local` tem uma tela só dele.
     pub const ALL: [Self; 5] = [
         Self::ClaudeCode,
         Self::OpencodeGo,
@@ -40,6 +43,7 @@ impl ProviderKind {
 
     pub fn id(self) -> &'static str {
         match self {
+            Self::Local => "local",
             Self::Ollama => "ollama",
             Self::LlamaCpp => "llama.cpp",
             Self::ClaudeCode => "claude-code",
@@ -50,6 +54,7 @@ impl ProviderKind {
 
     pub fn name(self) -> &'static str {
         match self {
+            Self::Local => "IA neste computador",
             Self::Ollama => "Ollama",
             Self::LlamaCpp => "llama.cpp",
             Self::ClaudeCode => "Claude pela assinatura",
@@ -76,7 +81,7 @@ impl ProviderKind {
             Self::Anthropic => "https://api.anthropic.com",
             // Só este endereço usa a assinatura. O /inference/openai cobra por uso.
             Self::OpencodeGo => "https://opencode.ai/inference/go",
-            Self::ClaudeCode => "",
+            Self::ClaudeCode | Self::Local => "",
         }
     }
 }
@@ -115,6 +120,16 @@ impl Connection {
             api_key: api_key.map(|k| k.trim().to_string()),
             account: None,
         })
+    }
+
+    /// Servidor aberto pelo Vortex neste computador, com uma senha que muda a cada vez.
+    pub fn local(base_url: String, key: String) -> Self {
+        Self {
+            kind: ProviderKind::Local,
+            base_url,
+            api_key: Some(key),
+            account: None,
+        }
     }
 
     /// OpenCode Go com o login feito no navegador.
@@ -176,6 +191,11 @@ impl Connection {
                 OpenAiCompatible::with_id(self.kind.id(), format!("{}/v1", self.base_url))
                     .model(model)
             }
+            ProviderKind::Local => {
+                OpenAiCompatible::with_id(self.kind.id(), format!("{}/v1", self.base_url))
+                    .api_key(self.key())
+                    .model(model)
+            }
             ProviderKind::Anthropic => Anthropic::from_env().api_key(self.key()).model(model),
             ProviderKind::OpencodeGo => {
                 let url = format!("{}/openai/v1", self.base_url);
@@ -202,7 +222,7 @@ impl Connection {
                     .get("context_length")?
                     .as_u64()
             }),
-            ProviderKind::LlamaCpp => self
+            ProviderKind::LlamaCpp | ProviderKind::Local => self
                 .get("/props")
                 .await
                 .ok()
@@ -227,6 +247,7 @@ impl Connection {
             ProviderKind::OpencodeGo => request
                 .bearer_auth(access.map_or_else(|| self.key(), |a| a.token))
                 .header("user-agent", USER_AGENT),
+            ProviderKind::Local => request.bearer_auth(self.key()),
             _ => request,
         };
         let response = request.send().await.map_err(|_| self.unreachable())?;
@@ -249,6 +270,12 @@ impl Connection {
     }
 
     pub(crate) fn unreachable(&self) -> ModelError {
+        if self.kind == ProviderKind::Local {
+            return ModelError::new(
+                "unreachable",
+                "A IA deste computador parou. Pode ter faltado memória: feche outros programas, ou use um modelo menor em Modelos de IA.",
+            );
+        }
         let hint = if self.kind.needs_key() {
             "Verifique sua conexão com a internet."
         } else {

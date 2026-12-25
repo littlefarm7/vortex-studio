@@ -10,7 +10,7 @@ mod voicestudio;
 pub use voicestudio::{VoiceStudioState, VoiceStudioStatus, VoiceStudioVoice};
 
 use crate::{fail, Progress, Result, Voice, VoiceEngine};
-pub(crate) use files::Remote;
+pub use files::Remote;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -757,7 +757,7 @@ fn split(text: &str) -> Vec<String> {
     parts
 }
 
-pub(crate) fn client_builder() -> reqwest::ClientBuilder {
+pub fn client_builder() -> reqwest::ClientBuilder {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         #[allow(deprecated)]
@@ -775,12 +775,7 @@ pub(crate) fn client() -> Result<reqwest::Client> {
 }
 
 /// Baixa os arquivos que faltam e confere cada um. Continua downloads parados.
-pub(crate) async fn download(
-    files: &[Remote],
-    dir: &Path,
-    step: &str,
-    progress: &Progress,
-) -> Result<()> {
+pub async fn download(files: &[Remote], dir: &Path, step: &str, progress: &Progress) -> Result<()> {
     let http = client()?;
     let total: u64 = files.iter().map(|f| f.size).sum();
     let mut before = 0;

@@ -30,6 +30,7 @@ function backend(channels: Channel[], handlers: Record<string, (args: any) => un
     if (cmd === "engine_status") return "ready";
     if (cmd === "setup_status") return { ffmpeg: true, node: true, yt_dlp: true, engine: true, voice: true, voicebox: true, piper: true, listener: true, model: true };
     if (cmd === "narrator_status") return { voicebox: false, kokoro: false, qwen: false, piper: false, listener: true, designer: false, voices: [] };
+    if (cmd === "local_ai_status") return { machine: { memory: 16 * 2 ** 30, disk_free: 90e9, gpu: null }, supported: true, recommended: null, models: [] };
     if (cmd === "get_autonomy") return false;
     if (cmd === "run_state") return { active: null, queued: 0 };
     if (cmd === "get_generator") return { source: "off", limit: 5, has_key: false, installed: false };
@@ -841,4 +842,55 @@ test("prepara o computador com um clique, e um erro não para os outros", async 
   expect(panel.getByRole("button", { name: "Instalar FFmpeg" })).toBeEnabled();
   await user.click(panel.getByRole("button", { name: "Conectar IA" }));
   expect(await screen.findByRole("heading", { name: "Modelos de IA" })).toBeInTheDocument();
+});
+
+test("IA local: o modelo indicado é baixado e passa a ser usado com um clique", async () => {
+  const model = (over: object) => ({
+    id: "leve", name: "Leve", full_name: "Qwen3.5 2B", about: "Simples.", size: 1.9e9, memory: 8 * 2 ** 30,
+    fit: "good", installed: false, missing_disk: 0, speed: null, ...over,
+  });
+  const models = [
+    model({}),
+    model({ id: "equilibrado", name: "Equilibrado", size: 3.4e9 }),
+    model({ id: "maximo", name: "Máximo", fit: "no", memory: 48 * 2 ** 30 }),
+    model({ id: "avancado", name: "Avançado", fit: "slow", missing_disk: 5e9 }),
+  ];
+  let choice: { provider: string; model: string } | null = null;
+  let finish = () => {};
+  backend([channel()], {
+    get_model: ({ role }) => (role === "agent" ? choice : null),
+    list_providers: () => [],
+    local_ai_status: () => ({
+      machine: { memory: 16.4e9, disk_free: 90e9, gpu: null }, supported: true, recommended: "equilibrado",
+      models: models.map((m) => ({ ...m })),
+    }),
+    install_local_ai: ({ id }) => new Promise<void>((resolve) => (finish = () => {
+      Object.assign(models.find((m) => m.id === id)!, { installed: true, speed: 8.1 });
+      choice = { provider: "local", model: id };
+      resolve();
+    })),
+    remove_local_ai: ({ id }) => {
+      models.find((m) => m.id === id)!.installed = false;
+      choice = null;
+    },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Modelos de IA" }));
+  const local = within(await screen.findByRole("region", { name: "IA neste computador" }));
+  expect(await local.findByText(/15 GB de memória, sem placa de vídeo dedicada e 90 GB livres/)).toBeInTheDocument();
+  expect(local.getByText("Indicado para você: Equilibrado")).toBeInTheDocument();
+  // O que não cabe aparece, com o motivo, mas não pode ser baixado.
+  expect(local.getByRole("button", { name: "Baixar e usar Máximo", hidden: true })).toBeDisabled();
+  expect(local.getByText(/Precisa de 48 GB de memória/)).toBeInTheDocument();
+  expect(local.getByRole("button", { name: "Baixar e usar Avançado", hidden: true })).toBeDisabled();
+  expect(local.getByText(/Libere mais 5 GB no disco/)).toBeInTheDocument();
+  await user.click(local.getByRole("button", { name: "Baixar e usar Equilibrado" }));
+  expect(local.getByRole("button", { name: "Parar" })).toBeEnabled();
+  await act(async () => finish());
+  expect(await local.findByText("Em uso")).toBeInTheDocument();
+  expect(local.getByText(/cerca de 5 palavras por segundo/)).toBeInTheDocument();
+  expect(screen.getByText("O assistente usa a IA deste computador.")).toBeInTheDocument();
+  await user.click(local.getByRole("button", { name: "Apagar Equilibrado" }));
+  expect(await local.findByRole("button", { name: "Baixar e usar Equilibrado" })).toBeEnabled();
 });

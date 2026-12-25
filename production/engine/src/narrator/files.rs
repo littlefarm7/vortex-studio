@@ -2,7 +2,7 @@
 //!
 //! Um arquivo trocado na origem é recusado.
 
-pub(crate) struct Remote {
+pub struct Remote {
     pub path: &'static str,
     pub url: &'static str,
     pub size: u64,

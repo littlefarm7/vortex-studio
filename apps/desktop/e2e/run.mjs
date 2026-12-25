@@ -287,7 +287,8 @@ try {
   console.log("ok: pasta movida é detectada e relocalizada");
 
   await click(button("Escolher modelo"));
-  await sees("Nenhum modelo escolhido");
+  await sees("Nenhuma IA escolhida");
+  await sees("Seu computador:");
   const ollama = '//section[@aria-label="Ollama"]';
   await wd("POST", `/session/${session}/element/${await until("endereço", () => find(`${ollama}//input`))}/clear`, {});
   await type(`${ollama}//input`, llmUrl);
@@ -309,7 +310,7 @@ try {
     await type('//textarea[@aria-label="Mensagem"]', text);
     await click(action("Enviar"));
   };
-  const idle = () => until("fim da resposta", () => find(action("Enviar")));
+  const idle = (ms) => until("fim da resposta", () => find(action("Enviar")), ms);
   await ask("Escreva o roteiro da abertura");
   await sees("Tarefa encerrada.");
   assert.equal(readFileSync(join(moved, "Scripts/abertura.md"), "utf8"), "O gelo recuou.");
@@ -429,7 +430,8 @@ try {
   await until("quadros", () => js("return [...document.querySelectorAll('.frames img')].filter((i) => i.naturalWidth > 0).length === 2"));
   await shot("20-analise");
   await click(button("Criar o molde com esta referência"));
-  await idle();
+  // Com o ouvinte instalado, a primeira transcrição ainda carrega o modelo.
+  await idle(60_000);
   await click('//button[@aria-label="Abrir Cores chapadas"]');
   await sees("Preencha o quadro com uma cor.");
   await sees("Vermelho em tela cheia");

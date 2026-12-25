@@ -32,6 +32,11 @@ impl From<VideoError> for CommandError {
 pub struct Jobs(Mutex<HashMap<String, Arc<Notify>>>);
 
 impl Jobs {
+    pub(crate) fn running(&self, id: &str) -> bool {
+        let jobs = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        jobs.contains_key(id)
+    }
+
     /// Executa o trabalho e permite cancelar. Cancelar descarta o futuro, o que
     /// também encerra o programa externo.
     pub(crate) async fn run<T, E>(

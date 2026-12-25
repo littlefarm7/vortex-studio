@@ -320,6 +320,23 @@ async fn old_messages_are_trimmed_with_a_notice() {
 }
 
 #[tokio::test]
+async fn the_same_error_again_and_again_stops_the_agent() {
+    let f = Fixture::new();
+    let bad = || call("read_file", json!({"path": "Scripts/nada.md"}));
+    f.run((0..50).map(|_| bad()).collect(), true).await;
+    assert_eq!(f.seen.lock().unwrap().len(), 4);
+    // Um erro diferente no meio mostra que o modelo ainda está tentando.
+    let f = Fixture::new();
+    let other = || call("read_file", json!({"path": "Scripts/outro.md"}));
+    f.run(
+        vec![bad(), bad(), bad(), other(), bad(), bad(), say("ok")],
+        true,
+    )
+    .await;
+    assert_eq!(f.seen.lock().unwrap().len(), 7);
+}
+
+#[tokio::test]
 async fn endless_tool_loop_stops() {
     let f = Fixture::new();
     f.run(

@@ -57,7 +57,28 @@ export interface ToolStatus {
   version: string | null;
 }
 
-export type ProviderKind = "claude-code" | "opencode-go" | "ollama" | "llama.cpp" | "anthropic";
+export type ProviderKind = "local" | "claude-code" | "opencode-go" | "ollama" | "llama.cpp" | "anthropic";
+
+export interface LocalModel {
+  id: string;
+  name: string;
+  full_name: string;
+  about: string;
+  /** Em bytes, como os outros tamanhos. */
+  size: number;
+  memory: number;
+  fit: "no" | "slow" | "good" | "fast";
+  installed: boolean;
+  missing_disk: number;
+  speed: number | null;
+}
+
+export interface LocalAiStatus {
+  machine: { memory: number; disk_free: number; gpu: { name: string; memory: number; shared: boolean } | null };
+  supported: boolean;
+  recommended: string | null;
+  models: LocalModel[];
+}
 
 export interface Provider {
   kind: ProviderKind;
@@ -533,6 +554,10 @@ export const api = {
   setStorageRoot: (root: string) => invoke<Settings>("set_storage_root", { root }),
   detectTools: () => invoke<ToolStatus[]>("detect_tools"),
   listProviders: () => invoke<Provider[]>("list_providers"),
+  localAiStatus: () => invoke<LocalAiStatus>("local_ai_status"),
+  installLocalAi: (id: string, onStep: (s: Step) => void) => invoke<void>("install_local_ai", { id, onStep: steps(onStep) }),
+  useLocalAi: (id: string) => invoke<void>("use_local_ai", { id }),
+  removeLocalAi: (id: string) => invoke<void>("remove_local_ai", { id }),
   saveProviderUrl: (kind: ProviderKind, url: string) => invoke<void>("save_provider_url", { kind, url }),
   saveProviderKey: (kind: ProviderKind, key: string) => invoke<void>("save_provider_key", { kind, key }),
   removeProviderKey: (kind: ProviderKind) => invoke<void>("remove_provider_key", { kind }),

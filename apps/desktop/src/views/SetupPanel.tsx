@@ -116,7 +116,7 @@ export function SetupPanel({ always, onDone, onModels }: { always?: boolean; onD
       )}
       {onModels && !status.model && (
         <div className="setup-ai">
-          <p><strong>Conecte uma IA.</strong> Ela escreve o roteiro e planeja o vídeo. Serve a sua assinatura do Claude ou do OpenCode Go.</p>
+          <p><strong>Conecte uma IA.</strong> Ela escreve o roteiro e planeja o vídeo. Use a sua assinatura do Claude ou do OpenCode Go, ou baixe uma grátis para este computador.</p>
           <button className="button" onClick={onModels}>Conectar IA</button>
         </div>
       )}

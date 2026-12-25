@@ -329,6 +329,8 @@ input[type="range"] { padding: 0; accent-color: var(--red); }
 }
 
 section[aria-label="Preparar o computador"].problem { margin-inline: 0; }
+.local-pick { display: grid; gap: 12px; margin: 12px 0; padding: 14px 16px; background: var(--graphite); border-left: 3px solid var(--red); }
+
 .setup { display: grid; gap: 4px; }
 .setup .check { align-items: flex-start; }
 .setup li { padding: 6px 0; }
