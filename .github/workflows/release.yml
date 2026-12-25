@@ -9,7 +9,7 @@ on:
   push:
     tags: ["v*"]
     branches: [main]
-    paths: [".github/workflows/release.yml", ".github/scripts/**"]
+    paths: [".github/workflows/release.yml", ".github/scripts/**", ".github/versoes.json", "intelligence/**"]
   workflow_dispatch:
 
 permissions:

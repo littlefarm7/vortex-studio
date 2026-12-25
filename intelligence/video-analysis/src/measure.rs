@@ -151,10 +151,7 @@ pub(crate) async fn measure(
             .copied()
             .filter(|v| *v > -70.0);
         loudness_range = loudness.and(values(&audio, "lavfi.r128.LRA").last().copied());
-        loudness_curve = values(&audio, "lavfi.r128.M")
-            .chunks(10)
-            .map(|second| round(mean(second).max(-70.0)))
-            .collect();
+        loudness_curve = curve(&audio);
         silence_share = (silence(&audio, info.duration) / info.duration).clamp(0.0, 1.0);
     }
 
@@ -500,6 +497,20 @@ fn values(text: &str, key: &str) -> Vec<f64> {
         .collect()
 }
 
+/// Volume de cada segundo. O silêncio vem como "-inf" em alguns FFmpeg, como o do macOS:
+/// sem contar esses valores, a curva ficaria mais curta que o vídeo.
+fn curve(audio: &str) -> Vec<f64> {
+    let levels: Vec<f64> = audio
+        .lines()
+        .filter_map(|l| l.strip_prefix("lavfi.r128.M=")?.trim().parse().ok())
+        .map(|v: f64| if v.is_finite() { v.max(-120.0) } else { -120.0 })
+        .collect();
+    levels
+        .chunks(10)
+        .map(|second| round(mean(second).max(-70.0)))
+        .collect()
+}
+
 fn silence(audio: &str, duration: f64) -> f64 {
     let starts = values(audio, "lavfi.silence_start");
     let mut ends = values(audio, "lavfi.silence_end");
@@ -536,6 +547,15 @@ pub(crate) fn round(value: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn silence_keeps_its_place_in_the_volume_curve() {
+        let second = |v: &str| format!("lavfi.r128.M={v}\n").repeat(10);
+        for silent in ["-inf", "nan", "-120.691"] {
+            let audio = [second("-20.0"), second(silent), second("-30.0")].concat();
+            assert_eq!(curve(&audio), [-20.0, -70.0, -30.0], "{silent}");
+        }
+    }
 
     #[test]
     fn pulse_finds_still_parts_and_the_first_change() {
