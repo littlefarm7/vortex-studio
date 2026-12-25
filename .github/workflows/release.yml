@@ -108,10 +108,12 @@ jobs:
     if: ${{ !cancelled() && needs.plano.result == 'success' && needs.plano.outputs.versoes != '[]' }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         alvo: ${{ fromJSON(needs.plano.outputs.versoes) }}
     name: macos ${{ matrix.alvo.versao }}
-    runs-on: macos-latest
+    # As máquinas com chip Apple vivem sem vaga, e o GitHub desiste em 15 minutos. O pacote é o mesmo.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
