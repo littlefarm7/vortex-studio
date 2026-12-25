@@ -10,33 +10,16 @@ Requer Windows 10 ou 11, de 64 bits.
 
 O instalador ainda não tem assinatura digital, e o Windows pode mostrar um aviso. Continue só se o arquivo veio do endereço acima: clique em **Mais informações** e em **Executar assim mesmo**.
 
-## 2. Instale os programas de apoio
+## 2. Prepare o computador
 
-No **Terminal** do Windows, execute um comando por vez:
-
-```powershell
-winget install --id Gyan.FFmpeg -e
-```
-
-```powershell
-winget install --id OpenJS.NodeJS.LTS -e
-```
-
-Opcionais: `yt-dlp.yt-dlp`, para baixar referências autorizadas, e `Ollama.Ollama`, para usar IA no próprio computador.
-
-Depois, feche e abra o Vortex Studio. Ele só encontra programas novos ao iniciar.
-
-## 3. Prepare o aplicativo
-
-1. Em **Ferramentas**, confira se FFmpeg e Node.js aparecem como instalados.
-2. Em **Modelos de IA**, conecte a sua assinatura do Claude ou do OpenCode Go, ou outro provedor, e escolha o modelo.
-3. Em **Configurações**, instale um narrador e ouça a amostra.
-4. Em **Produção**, instale o motor de vídeo.
+1. Abra o Vortex Studio. Em **Visão geral**, aparece **Prepare o computador**.
+2. Marque a licença do Remotion e clique em **Instalar tudo o que falta**. O Vortex baixa FFmpeg, Node.js, o motor de vídeo, a voz e o yt-dlp para a pasta dele.
+3. Clique em **Conectar IA** e entre com a sua conta do Claude ou do OpenCode Go.
 
 ## Problemas comuns
 
-- **FFmpeg ou Node.js não encontrados:** reinicie o Windows, para atualizar a lista de programas.
-- **A narração do Qwen é lenta:** sem placa NVIDIA, isso é esperado. Use o Kokoro nos rascunhos.
+- **FFmpeg ou Node.js não encontrados:** abra **Ferramentas** e clique em **Instalar tudo o que falta**.
+- **A narração é lenta:** sem placa NVIDIA, isso é esperado. Use o Kokoro nos rascunhos.
 - **Outro erro:** os registros ficam na pasta mostrada em **Configurações**, em **Registros de execução**.
 
 ## Trabalhar no código

@@ -98,6 +98,8 @@ pub fn run() {
             production::set_generator,
             production::save_generator_key,
             production::test_generator,
+            production::setup_status,
+            production::install_program,
             production::narrator_status,
             production::voicestudio_status,
             production::open_voicestudio,

@@ -511,6 +511,9 @@ async fn produces_a_real_video() {
     );
     let project = f.dir.join("Projects/Video-001");
     let last = project.join("final/video.mp4");
+    // Todo vídeo pronto já sai com thumbnail.
+    let cover = project.join("final/thumbnail.png");
+    assert_eq!(probe(&cover, "stream=width,height").trim(), "1280,720");
     // Nada mudou: nenhuma cena é desenhada de novo, e o resultado tem a mesma duração.
     let parts = || {
         fs::read_dir(project.join("renders/.partes"))

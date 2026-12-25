@@ -100,8 +100,17 @@ export function EnginePanel({ onReady }: { onReady?: () => void }) {
       <strong>Instale o motor de vídeo</strong>
       {status === "missing_node" ? (
         <>
-          <p>Primeiro, instale o Node.js 22 ou mais novo. Depois, volte aqui.</p>
-          <button className="button" onClick={() => run(async () => setStatus(await api.engineStatus()))}>Verificar de novo</button>
+          <p>O motor usa o Node.js 22, que falta neste computador. O Vortex o instala na pasta dele, sem mudar o sistema.</p>
+          <div className="actions">
+            <button
+              className="button primary"
+              disabled={running}
+              onClick={() => startJob("engine", "Baixando o Node.js", (step) => api.installProgram("node", (s) => step(s.step, s.percent)))}
+            >
+              Instalar Node.js
+            </button>
+          </div>
+          {running && <p className="muted" role="status">{job.step}…</p>}
         </>
       ) : (
         <>

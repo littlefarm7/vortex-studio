@@ -8,7 +8,27 @@ use std::{
 /// Acrescenta ao PATH as pastas onde os programas costumam ser instalados. O
 /// macOS não as informa a aplicativos abertos pelo ícone, e FFmpeg e Node.js
 /// não seriam encontrados. Chame no início, antes de criar outras threads.
+///
+/// Os programas instalados pelo próprio Vortex vêm primeiro: ele os instala quando o do
+/// sistema falta ou é antigo. A pasta entra na lista mesmo vazia, para uma instalação
+/// valer sem reiniciar.
 pub fn include_common_programs() {
+    if let Some(dir) = own_programs() {
+        let node = dir.join("node");
+        let own = [
+            dir.join("bin"),
+            if cfg!(windows) {
+                node
+            } else {
+                node.join("bin")
+            },
+        ];
+        let current = std::env::var_os("PATH").unwrap_or_default();
+        let dirs = own.into_iter().chain(std::env::split_paths(&current));
+        if let Ok(path) = std::env::join_paths(dirs) {
+            std::env::set_var("PATH", path);
+        }
+    }
     if cfg!(windows) {
         return;
     }
@@ -24,6 +44,23 @@ pub fn include_common_programs() {
     if let Some(path) = extended(&current, extra) {
         std::env::set_var("PATH", path);
     }
+}
+
+/// Pasta dos programas instalados pelo Vortex, dentro dos dados do aplicativo.
+pub fn own_programs() -> Option<PathBuf> {
+    let var = |name: &str| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    let data = if cfg!(windows) {
+        var("APPDATA")?
+    } else if cfg!(target_os = "macos") {
+        var("HOME")?.join("Library/Application Support")
+    } else {
+        var("XDG_DATA_HOME").or_else(|| Some(var("HOME")?.join(".local/share")))?
+    };
+    Some(data.join("studio.vortex.desktop").join("programas"))
 }
 
 /// As pastas novas vão para o fim: o que o usuário configurou tem preferência.

@@ -2,7 +2,7 @@
 
 use crate::{
     commands::{internal, with_store, CmdResult, CommandError},
-    models::{read_secret, remove_secret, save_secret},
+    models::{self, read_secret, remove_secret, save_secret},
     video::{own_store, Jobs},
     AppState,
 };
@@ -80,8 +80,13 @@ fn voice(store: &Store, channel: &str) -> CmdResult<Voice> {
 }
 
 pub(crate) fn studio(app: &AppHandle, state: &AppState, channel: &str) -> CmdResult<Studio> {
-    let voice = with_store(state, "voice", |s| voice(s, channel))?;
-    let narrator = narrator(app)?;
+    let (voice, idiom) = with_store(state, "voice", |s| {
+        Ok((
+            voice(s, channel)?,
+            s.get_channel(channel)?.identity.language,
+        ))
+    })?;
+    let narrator = narrator(app)?.with_language(&idiom);
     let (app_, voice_, narrator_) = (app.clone(), voice.clone(), narrator.clone());
     let ahead: NarrateAhead = Arc::new(move |channel, project| {
         let (app, voice, narrator) = (app_.clone(), voice_.clone(), narrator_.clone());
@@ -360,7 +365,79 @@ pub async fn install_narrator(
     state
         .jobs
         .run("narrator", narrator.install(component, &progress))
-        .await
+        .await?;
+    // O Voicebox é o narrador principal: passa a valer para os canais sem voz própria.
+    if component == Component::Voicebox {
+        let voice = Voice {
+            engine: production::VoiceEngine::Voicebox,
+            model: "narrador".into(),
+        };
+        let json = serde_json::to_string(&voice).map_err(|e| internal(e.to_string()))?;
+        with_store(&state, "install_narrator", |s| {
+            Ok(s.set_setting(&voice_key(None), Some(&json))?)
+        })?;
+    }
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct SetupStatus {
+    ffmpeg: bool,
+    node: bool,
+    yt_dlp: bool,
+    engine: bool,
+    /// Há uma voz natural instalada, qualquer que seja.
+    voice: bool,
+    voicebox: bool,
+    /// Um modelo de IA foi escolhido.
+    model: bool,
+}
+
+/// O que falta para o Vortex funcionar neste computador.
+#[tauri::command(async)]
+pub fn setup_status(app: AppHandle, state: State<AppState>) -> CmdResult<SetupStatus> {
+    let tools = vortex_native_tools::detect_tools();
+    let version = |id: &str| tools.iter().find(|t| t.id == id)?.version.as_deref();
+    // O motor precisa do Node.js 22. Um mais antigo conta como ausente.
+    let node = version("node")
+        .and_then(|v| {
+            v.trim_start_matches('v')
+                .split('.')
+                .next()?
+                .parse::<u32>()
+                .ok()
+        })
+        .is_some_and(|major| major >= 22)
+        && vortex_native_tools::is_installed("npm");
+    let voices = narrator(&app)?.status();
+    Ok(SetupStatus {
+        ffmpeg: version("ffmpeg").is_some() && version("ffprobe").is_some(),
+        node,
+        yt_dlp: version("yt-dlp").is_some(),
+        engine: engine(&app)?.status() == production::EngineStatus::Ready,
+        voice: voices.voicebox || voices.kokoro || voices.qwen,
+        voicebox: voices.voicebox,
+        model: with_store(&state, "setup_status", |s| {
+            models::chosen_model(s, models::Role::Agent)
+        })?
+        .is_some(),
+    })
+}
+
+#[tauri::command]
+pub async fn install_program(
+    state: State<'_, AppState>,
+    program: production::Program,
+    on_step: Channel<Step>,
+) -> CmdResult<()> {
+    let Some(dir) = vortex_native_tools::own_programs() else {
+        return Err(internal(
+            "A pasta de dados do aplicativo não foi encontrada.",
+        ));
+    };
+    let progress = reporter(on_step);
+    let job = production::install_program(&dir, program, &progress);
+    state.jobs.run("program", job).await
 }
 
 #[tauri::command(async)]

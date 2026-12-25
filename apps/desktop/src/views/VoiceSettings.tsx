@@ -7,7 +7,8 @@ import { startJob, useJobs } from "../jobs";
 import { ErrorNote, useAction } from "../ui";
 
 const ENGINES: Record<Voice["engine"], string> = {
-  qwen: "Qwen, mais expressiva",
+  voicebox: "Voicebox, natural (recomendado)",
+  qwen: "Qwen, expressiva",
   kokoro: "Kokoro, rápida",
   voicestudio: "VoiceStudio, com as suas vozes",
   system: "Voz do sistema, robótica",
@@ -16,6 +17,12 @@ const ENGINES: Record<Voice["engine"], string> = {
 };
 
 const COMPONENTS: { id: NarratorComponent; name: string; about: string; size: string }[] = [
+  {
+    id: "voicebox",
+    name: "Voicebox",
+    about: "Narrador principal. Vozes naturais que ficam iguais em todas as cenas e falam 23 línguas, conforme o idioma do canal. Sem placa de vídeo, cada segundo de fala leva de 3 a 6 segundos.",
+    size: "Baixa cerca de 5 GB; com placa NVIDIA, até 9 GB. Use um computador com 8 GB de memória ou mais.",
+  },
   {
     id: "kokoro",
     name: "Kokoro",
@@ -31,12 +38,12 @@ const COMPONENTS: { id: NarratorComponent; name: string; about: string; size: st
   {
     id: "designer",
     name: "Criador de vozes",
-    about: "Cria vozes novas para o Qwen a partir de uma descrição.",
+    about: "Cria vozes novas a partir de uma descrição, para o Voicebox e o Qwen.",
     size: "Baixa mais 4,5 GB. Use um computador com 16 GB de memória.",
   },
 ];
 
-const natural = (engine: Voice["engine"]) => engine === "qwen" || engine === "kokoro";
+const natural = (engine: Voice["engine"]) => engine === "voicebox" || engine === "qwen" || engine === "kokoro";
 
 /** Estado dos narradores; recarrega quando uma instalação termina. */
 function useNarrator() {
@@ -60,7 +67,8 @@ export function VoiceSettings() {
       <ErrorNote message={error} />
       {status && (
         <>
-          <VoicePicker status={status} channelId={null} />
+          {/* Instalar o Voicebox troca a voz geral: a chave relê a escolha. */}
+          <VoicePicker key={String(status.voicebox)} status={status} channelId={null} />
           <Components status={status} onChanged={load} />
         </>
       )}
@@ -97,7 +105,7 @@ export function VoicePicker({ status, channelId }: { status: NarratorStatus; cha
       setVoice(next);
     });
   const voices = status.voices.filter((v) => v.engine === voice?.engine);
-  const missing = voice !== null && natural(voice.engine) && !status[voice.engine as "qwen" | "kokoro"];
+  const missing = voice !== null && natural(voice.engine) && !status[voice.engine as "voicebox" | "qwen" | "kokoro"];
   const known = voices.some((v) => v.id === voice?.model);
   return (
     <>
@@ -277,7 +285,7 @@ function Components({ status, onChanged }: { status: NarratorStatus; onChanged: 
             ) : (
               <button
                 className="button"
-                disabled={busy || running || (c.id === "designer" && !status.qwen)}
+                disabled={busy || running || (c.id === "designer" && !status.qwen && !status.voicebox)}
                 aria-label={`Instalar ${c.name}`}
                 onClick={() => startJob("narrator", "Preparando", (step) => api.installNarrator(c.id, (s) => step(s.step, s.percent)))}
               >
@@ -302,7 +310,7 @@ function Components({ status, onChanged }: { status: NarratorStatus; onChanged: 
         <>
           <h3>Suas vozes</h3>
           <ul className="rows">
-            {status.voices.filter((v) => v.custom).map((v) => (
+            {status.voices.filter((v) => v.custom && v.engine === "voicebox").map((v) => (
               <li key={v.id}>
                 <div className="row-main"><strong>{v.name}</strong></div>
                 <button

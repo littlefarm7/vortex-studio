@@ -1,15 +1,16 @@
-//! Vozes naturais geradas no computador do usuário: Kokoro e Qwen3-TTS.
+//! Vozes naturais geradas no computador do usuário: Voicebox, Kokoro e Qwen3-TTS.
 //!
 //! Tudo fica na pasta de dados do aplicativo, sem mexer no Python do sistema.
 //! Nada é baixado sem o usuário pedir.
 
 mod files;
+mod voicebox;
 mod voicestudio;
 
 pub use voicestudio::{VoiceStudioState, VoiceStudioStatus, VoiceStudioVoice};
 
 use crate::{fail, Progress, Result, Voice, VoiceEngine};
-use files::Remote;
+pub(crate) use files::Remote;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -26,6 +27,7 @@ const SCRIPT: &str = include_str!("../../../narrator/speak.py");
 const OVERRIDES: &str = include_str!("../../../narrator/overrides.txt");
 const MARKER: &str = "installed.txt";
 const PYTHON: &str = "3.12";
+const CHATTERBOX: &str = "chatterbox-tts==0.1.7";
 /// Tamanho dos trechos enviados ao modelo. Textos longos perdem estabilidade.
 const PART: usize = 280;
 /// Texto falado pelas vozes criadas; serve de referência para as próximas falas.
@@ -36,9 +38,36 @@ const ARCTIC_TEXT: &str =
     "O gelo do Ártico está recuando, e uma nova rota surgiu entre a Ásia e a Europa. \
 Quem controla essa passagem? A Rússia chegou primeiro, mas não está sozinha.";
 
+const HOLE_TEXT: &str = "Isto é um buraco negro, e você está caindo nele. \
+Passou da borda, nem a luz consegue voltar.";
+
 /// Vozes sintéticas que acompanham o aplicativo. Foram criadas por descrição,
-/// com o Qwen3-TTS VoiceDesign: não imitam nenhuma pessoa.
+/// com o Qwen3-TTS VoiceDesign: não imitam nenhuma pessoa. Servem ao Voicebox e ao Qwen.
 const QWEN_VOICES: &[(&str, &str, &str, &[u8])] = &[
+    (
+        "narrador",
+        "Narrador, masculina e grave",
+        HOLE_TEXT,
+        include_bytes!("../../../narrator/voices/narrador.flac"),
+    ),
+    (
+        "narradora",
+        "Narradora, feminina e clara",
+        HOLE_TEXT,
+        include_bytes!("../../../narrator/voices/narradora.flac"),
+    ),
+    (
+        "misterio",
+        "Mistério, masculina e baixa",
+        HOLE_TEXT,
+        include_bytes!("../../../narrator/voices/misterio.flac"),
+    ),
+    (
+        "energia",
+        "Energia, jovem e animada",
+        HOLE_TEXT,
+        include_bytes!("../../../narrator/voices/energia.flac"),
+    ),
     (
         "documentario",
         "Documentário, masculina",
@@ -67,15 +96,18 @@ const KOKORO_VOICES: &[(&str, &str)] = &[
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Component {
+    /// Voicebox, o narrador principal.
+    Voicebox,
     Kokoro,
     Qwen,
-    /// Cria vozes do Qwen por descrição. Opcional.
+    /// Cria vozes por descrição, para o Voicebox e o Qwen. Opcional.
     Designer,
 }
 
 impl Component {
     fn folder(self) -> &'static str {
         match self {
+            Self::Voicebox => voicebox::FOLDER,
             Self::Kokoro => "kokoro",
             Self::Qwen => "qwen",
             Self::Designer => "designer",
@@ -84,15 +116,17 @@ impl Component {
 
     fn files(self) -> &'static [Remote] {
         match self {
+            Self::Voicebox => files::VOICEBOX,
             Self::Kokoro => files::KOKORO,
             Self::Qwen => files::QWEN,
             Self::Designer => files::DESIGNER,
         }
     }
 
-    /// Bibliotecas próprias. O criador de vozes usa as do Qwen.
+    /// Bibliotecas próprias. O criador de vozes usa as do Voicebox ou as do Qwen.
     fn requirements(self) -> Option<&'static str> {
         match self {
+            Self::Voicebox => Some(include_str!("../../../narrator/voicebox.txt")),
             Self::Kokoro => Some(include_str!("../../../narrator/kokoro.txt")),
             Self::Qwen => Some(include_str!("../../../narrator/qwen.txt")),
             Self::Designer => None,
@@ -120,6 +154,7 @@ pub struct NarratorVoice {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct NarratorStatus {
+    pub voicebox: bool,
     pub kokoro: bool,
     pub qwen: bool,
     pub designer: bool,
@@ -144,6 +179,8 @@ pub(crate) struct Line {
 pub struct Narrator {
     dir: PathBuf,
     voicestudio: Option<String>,
+    /// Língua da narração, usada pelo Voicebox.
+    language: &'static str,
 }
 
 impl Narrator {
@@ -151,11 +188,19 @@ impl Narrator {
         Self {
             dir,
             voicestudio: None,
+            language: "pt",
         }
+    }
+
+    /// `idiom` é o idioma como o usuário o escreveu na identidade do canal.
+    pub fn with_language(mut self, idiom: &str) -> Self {
+        self.language = voicebox::language(idiom);
+        self
     }
 
     pub fn status(&self) -> NarratorStatus {
         NarratorStatus {
+            voicebox: self.ready(Component::Voicebox),
             kokoro: self.ready(Component::Kokoro),
             qwen: self.ready(Component::Qwen),
             designer: self.ready(Component::Designer),
@@ -166,7 +211,12 @@ impl Narrator {
     fn ready(&self, component: Component) -> bool {
         let marker = self.dir.join(component.folder()).join(MARKER);
         fs::read_to_string(marker).is_ok_and(|v| v == component.version())
-            && (component != Component::Designer || self.ready(Component::Qwen))
+            && (component != Component::Designer || self.speaks_samples())
+    }
+
+    /// Há um narrador que repete uma voz de referência.
+    fn speaks_samples(&self) -> bool {
+        self.ready(Component::Voicebox) || self.ready(Component::Qwen)
     }
 
     fn voices(&self) -> Vec<NarratorVoice> {
@@ -193,6 +243,17 @@ impl Narrator {
             .collect();
         custom.sort_by(|a, b| a.name.cmp(&b.name));
         out.extend(custom);
+        // As mesmas vozes, faladas pelo Voicebox, que vem primeiro.
+        let mut all: Vec<_> = out
+            .iter()
+            .cloned()
+            .map(|v| NarratorVoice {
+                engine: "voicebox",
+                ..v
+            })
+            .collect();
+        all.append(&mut out);
+        out = all;
         out.extend(
             KOKORO_VOICES
                 .iter()
@@ -203,8 +264,14 @@ impl Narrator {
 
     /// Baixa e instala. Pode ser interrompido: o que já foi baixado é aproveitado.
     pub async fn install(&self, component: Component, progress: &Progress) -> Result<()> {
-        if component == Component::Designer && !self.ready(Component::Qwen) {
-            return fail("invalid", "Instale o Qwen antes de criar vozes.");
+        if component == Component::Designer && !self.speaks_samples() {
+            return fail(
+                "invalid",
+                "Instale o Voicebox ou o Qwen antes de criar vozes.",
+            );
+        }
+        if component == Component::Voicebox {
+            self.close_voicebox();
         }
         let dir = self.dir.join(component.folder());
         fs::create_dir_all(&dir)?;
@@ -235,20 +302,44 @@ impl Narrator {
                 &overrides,
             ];
             // Escolhe as bibliotecas da placa de vídeo encontrada, ou as do processador.
-            if component == Component::Qwen {
+            if matches!(component, Component::Qwen | Component::Voicebox) {
                 args.push("--torch-backend=auto");
             }
-            let installed = self.call_uv(&uv, &args).await;
+            let mut installed = self.call_uv(&uv, &args).await;
+            if installed.is_ok() && component == Component::Voicebox {
+                // Ele pede versões antigas do numpy e do torch, mas funciona com estas.
+                let args = [
+                    "pip",
+                    "install",
+                    "--python",
+                    &python,
+                    "--no-deps",
+                    CHATTERBOX,
+                ];
+                installed = self.call_uv(&uv, &args).await;
+            }
             let _ = fs::remove_dir_all(self.dir.join("cache"));
             installed?;
         }
         download(component.files(), &dir, "Baixando a voz", progress).await?;
+        if component == Component::Voicebox {
+            voicebox::unpack(&dir)?;
+        }
         fs::write(dir.join(MARKER), component.version())?;
         Ok(())
     }
 
     pub fn uninstall(&self, component: Component) -> Result<()> {
-        if component == Component::Qwen {
+        let other = match component {
+            Component::Qwen => Some(Component::Voicebox),
+            Component::Voicebox => {
+                self.close_voicebox();
+                Some(Component::Qwen)
+            }
+            _ => None,
+        };
+        // O criador de vozes precisa de um dos dois.
+        if other.is_some_and(|c| !self.ready(c)) {
             self.uninstall(Component::Designer)?;
         }
         let dir = self.dir.join(component.folder());
@@ -347,6 +438,9 @@ impl Narrator {
         progress: &Progress,
     ) -> Result<()> {
         let component = match voice.engine {
+            VoiceEngine::Voicebox => {
+                return self.speak_voicebox(&voice.model, lines, progress).await
+            }
             VoiceEngine::Voicestudio => {
                 return self.speak_voicestudio(&voice.model, lines, progress).await
             }
@@ -424,15 +518,33 @@ impl Narrator {
         let voices = self.dir.join("voices");
         fs::create_dir_all(&voices)?;
         let tmp = tempfile::TempDir::new_in(&self.dir)?;
+        let prompt = format!(
+            "{description}. Fala português do Brasil, com sotaque brasileiro e dicção clara."
+        );
+        let seed = id.bytes().map(u32::from).sum::<u32>();
+        let output = tmp.path().join("voz.wav");
         let job = json!({
             "action": "design",
             "folder": self.dir.join(Component::Designer.folder()),
             "text": SAMPLE_TEXT,
-            "description": format!("{description}. Fala português do Brasil, com sotaque brasileiro e dicção clara."),
-            "seed": id.bytes().map(u32::from).sum::<u32>(),
-            "output": tmp.path().join("voz.wav"),
+            "description": prompt,
+            "seed": seed,
+            "output": output,
         });
-        self.call(Component::Designer, job, 1, progress).await?;
+        if !self.ready(Component::Designer) {
+            return fail(
+                "voice",
+                "O criador de vozes não está instalado. Instale-o em Configurações.",
+            );
+        }
+        let engine = if self.ready(Component::Voicebox) {
+            self.design_voicebox(SAMPLE_TEXT, &prompt, seed, &output, progress)
+                .await?;
+            "voicebox"
+        } else {
+            self.call(Component::Designer, job, 1, progress).await?;
+            "qwen"
+        };
         let saved = CustomVoice {
             name: name.into(),
             description: description.into(),
@@ -443,7 +555,7 @@ impl Narrator {
         Ok(NarratorVoice {
             id,
             name: saved.name,
-            engine: "qwen",
+            engine,
             custom: true,
         })
     }
@@ -551,7 +663,7 @@ fn missing_voice<T>() -> Result<T> {
     )
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -597,7 +709,7 @@ pub(crate) fn client_builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder().user_agent(concat!("VortexStudio/", env!("CARGO_PKG_VERSION")))
 }
 
-fn client() -> Result<reqwest::Client> {
+pub(crate) fn client() -> Result<reqwest::Client> {
     client_builder()
         .connect_timeout(Duration::from_secs(20))
         .read_timeout(Duration::from_secs(60))
@@ -606,7 +718,12 @@ fn client() -> Result<reqwest::Client> {
 }
 
 /// Baixa os arquivos que faltam e confere cada um. Continua downloads parados.
-async fn download(files: &[Remote], dir: &Path, step: &str, progress: &Progress) -> Result<()> {
+pub(crate) async fn download(
+    files: &[Remote],
+    dir: &Path,
+    step: &str,
+    progress: &Progress,
+) -> Result<()> {
     let http = client()?;
     let total: u64 = files.iter().map(|f| f.size).sum();
     let mut before = 0;
@@ -763,7 +880,9 @@ mod tests {
         assert!(n.sample("../../segredo", tmp.path()).is_err());
         assert!(n.delete_voice("../x").is_err());
         assert!(n.sample("serena", tmp.path()).is_ok());
-        assert_eq!(n.status().voices.len(), 6);
+        // Sete vozes no Voicebox, as mesmas no Qwen e três do Kokoro.
+        assert_eq!(n.status().voices.len(), 17);
+        assert_eq!(n.status().voices[0].engine, "voicebox");
         let progress: Progress = Arc::new(|_, _| {});
         let line = |t: &str| Line {
             text: t.into(),

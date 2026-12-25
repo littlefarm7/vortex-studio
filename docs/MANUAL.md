@@ -4,14 +4,16 @@ O Vortex Studio organiza canais de conteúdo e produz vídeos com a ajuda de um 
 
 ## 1. Preparar o computador
 
-Faça uma vez só.
+Faça uma vez só. O Vortex instala o que falta.
 
-1. Instale o FFmpeg. No Linux: `sudo apt install ffmpeg`. No Windows: `winget install Gyan.FFmpeg`.
-2. Instale o Node.js 22 ou mais novo, em nodejs.org.
-3. Feche e abra o Vortex Studio.
-4. Abra **Ferramentas**. FFmpeg, FFprobe e Node.js precisam aparecer como encontrados.
+1. Abra **Visão geral**. Se faltar algo, aparece o quadro **Prepare o computador**. Ele também fica em **Ferramentas**.
+2. Leia e marque a licença do Remotion, o motor que desenha os vídeos.
+3. Desmarque o que não quiser. A voz natural é a maior parte: cerca de 5 GB.
+4. Clique em **Instalar tudo o que falta** e espere. Pode levar vários minutos, conforme a internet.
 
-Opcionais: yt-dlp, para baixar referências por link, e Whisper, para transcrever a fala delas.
+Tudo vai para a pasta do Vortex. Ele não pede senha nem muda o seu sistema. Se um item falhar, os outros continuam: clique de novo para tentar só o que faltou.
+
+O Whisper, para transcrever a fala das referências, continua opcional e é instalado à parte.
 
 ## 2. Conectar a IA
 
@@ -26,8 +28,14 @@ Opcionais: yt-dlp, para baixar referências por link, e Whisper, para transcreve
 ## 3. Escolher a voz
 
 1. Abra **Configurações** e vá até **Narração**.
-2. Instale um narrador. O Kokoro é rápido em qualquer computador. O Qwen3-TTS é mais expressivo, e lento sem placa de vídeo NVIDIA.
-3. Escolha a voz e clique em **Ouvir amostra**.
+2. O **Voicebox** é o narrador principal. Se não o instalou no passo 1, clique em **Instalar** ao lado dele.
+3. Escolha a voz e clique em **Ouvir amostra**. Narrador, Narradora, Mistério e Energia foram criadas para o português do Brasil.
+
+O Voicebox fala 23 línguas. Ele usa o **Idioma** escrito em **Identidade do canal**: em um canal com “Inglês”, a mesma voz narra em inglês.
+
+Sem placa de vídeo, cada segundo de fala leva de 3 a 6 segundos. Para rascunhos, o **Kokoro** é mais rápido. O **Qwen** continua disponível.
+
+Para criar uma voz sua, instale o **Criador de vozes** e descreva idade, timbre e ritmo.
 
 Cada canal pode ter a própria voz, em **Identidade do canal**.
 
@@ -159,6 +167,8 @@ Várias plataformas pedem que você avise que o vídeo tem cenas feitas com IA. 
 
 ## 12. Antes de publicar
 
+Todo vídeo aprovado já sai com uma thumbnail, no cartão da conversa e na página do vídeo. Para mudar, peça ao assistente ou edite em **Pacote de publicação**.
+
 1. Assista ao vídeo inteiro.
 2. Confira números, nomes e datas nas fontes. A IA erra.
 3. Leia os avisos do relatório.
@@ -191,8 +201,8 @@ O aplicativo Android abre este mesmo Vortex, com todas as telas e funções. O c
 
 ## 14. Problemas comuns
 
-- **“Instale o motor de vídeo”:** abra **Produção** e clique em **Instalar motor**.
-- **FFmpeg ou Node.js não encontrado:** instale, feche e abra o aplicativo.
+- **“Instale o motor de vídeo”, FFmpeg ou Node.js não encontrado:** abra **Ferramentas** e clique em **Instalar tudo o que falta**.
+- **O Voicebox não abriu ou parou:** costuma ser falta de memória. Feche outros programas ou use o Kokoro.
 - **O assistente diz que não viu as cenas:** escolha um modelo com visão em **Modelos de IA**.
 - **O assistente para e pede autorização:** clique em **Autorizar** ou marque **Fazer tudo sem perguntar**.
 - **“A cena não terminou de desenhar”:** peça ao assistente para simplificar o código dessa cena.

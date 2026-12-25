@@ -85,6 +85,7 @@ export function App() {
             projects={data.projects}
             onOpen={openChannel}
             onNew={() => setRoute({ view: "new" })}
+            onModels={() => setRoute({ view: "models" })}
           />
         );
       case "new":

@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teste: [production, narrator]
+        teste: [production, narrator, programs]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

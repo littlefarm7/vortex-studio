@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type ToolStatus } from "../api";
+import { SetupPanel } from "./SetupPanel";
 import { ErrorNote, Page, useAction } from "../ui";
 
 const TOOLS: Record<string, { name: string; use: string }> = {
@@ -25,9 +26,8 @@ export function ToolsView() {
       title="Ferramentas"
       actions={<button className="button" disabled={busy} onClick={check}>Verificar de novo</button>}
     >
-      <p className="muted">
-        Programas deste computador que as próximas fases vão usar. O Vortex Studio não instala nada sozinho.
-      </p>
+      <SetupPanel always onDone={() => void check()} />
+      <h2>Programas deste computador</h2>
       <ErrorNote message={error} />
       {!tools && busy && <p className="muted">Verificando programas…</p>}
       <ul className="rows">

@@ -1187,6 +1187,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4117,6 +4127,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
+ "xattr",
+]
+
+[[package]]
 name = "target-lexicon"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4888,7 +4909,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vortex-agent"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -4910,7 +4931,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-editorial"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4922,7 +4943,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-model-router"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -4941,7 +4962,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-native-tools"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "libc",
  "serde",
@@ -4951,14 +4972,16 @@ dependencies = [
 
 [[package]]
 name = "vortex-production"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
+ "flate2",
  "reqwest",
  "rustls",
  "serde",
  "serde_json",
  "sha2",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -4972,7 +4995,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-research"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "dom_smoothie",
  "encoding_rs",
@@ -4986,7 +5009,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-skill-factory"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5001,7 +5024,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-storage"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -5013,7 +5036,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-studio"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -5052,7 +5075,7 @@ dependencies = [
 
 [[package]]
 name = "vortex-video-analysis"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "futures-util",
  "serde",
@@ -5766,6 +5789,16 @@ dependencies = [
  "rusticata-macros",
  "thiserror 2.0.21",
  "time",
+]
+
+[[package]]
+name = "xattr"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "963d6fab92d5504b971dc8bd90ca743c2575e590bc8071ea5bc571598667ae08"
+dependencies = [
+ "libc",
+ "rustix",
 ]
 
 [[package]]

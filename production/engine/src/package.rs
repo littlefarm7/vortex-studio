@@ -133,7 +133,8 @@ fn chapters(doc: &ScriptDoc, render: &Render) -> Vec<Chapter> {
     }
 }
 
-/// Imagem ou mapa da primeira cena que tiver um, com o título por cima.
+/// Imagem, vídeo, mapa ou desenho em código da primeira cena que tiver um, com o título
+/// por cima.
 fn default_thumbnail(plan: &PlanDoc) -> Thumbnail {
     let still = |mut layer: Layer| {
         layer.enter = Enter::None;
@@ -147,11 +148,19 @@ fn default_thumbnail(plan: &PlanDoc) -> Thumbnail {
         angle: 0.0,
         glow: None,
     }))];
+    // Um desenho pequeno, no canto da cena, não serve de fundo.
+    let fills = |a: &Area| a.w * a.h >= 6_000.0;
     let picture = plan
         .scenes
         .iter()
         .flat_map(|s| &s.layers)
-        .find(|l| matches!(l.kind, LayerKind::Image { .. } | LayerKind::Map { .. }));
+        .find(|l| match &l.kind {
+            LayerKind::Map { .. } => true,
+            LayerKind::Image { area, .. }
+            | LayerKind::Video { area, .. }
+            | LayerKind::Code { area, .. } => fills(area),
+            _ => false,
+        });
     if let Some(picture) = picture.cloned() {
         layers.push(still(picture));
         // Escurece o que está atrás do título, para ele ser legível.
@@ -162,7 +171,7 @@ fn default_thumbnail(plan: &PlanDoc) -> Thumbnail {
             glow: None,
         }));
         layers.push(Layer {
-            opacity: 0.55,
+            opacity: 0.45,
             ..shade
         });
     }

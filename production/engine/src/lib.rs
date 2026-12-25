@@ -13,6 +13,7 @@ mod narrator;
 mod package;
 mod parts;
 mod plan;
+mod programs;
 mod render;
 
 pub use assets::{import as import_assets, list as list_assets, Asset, AssetKind};
@@ -31,6 +32,7 @@ pub use plan::{
     check, load_or_create, load_version, refresh, save, Layer, LayerKind, Music, PlanDoc,
     PlanScene, SoundEffect, Style, Transition,
 };
+pub use programs::{install_program, Program};
 pub use render::{narrate, narrate_all, preview, render, sample_frames, RenderOptions};
 
 use vortex_editorial::EditorialError;

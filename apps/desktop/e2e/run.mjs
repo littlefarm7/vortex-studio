@@ -220,6 +220,9 @@ async function stop() {
 try {
   await start();
   await sees("Crie seu primeiro canal");
+  await sees("Conecte uma IA.");
+  const setup = (await invoke("setup_status")).ok;
+  assert.equal(setup.model, false);
   await shot("01-inicio");
 
   await click(button("Novo canal", "//main"));
@@ -513,7 +516,7 @@ try {
     console.log("ok: tela Criar, e vídeo gerado pelo Muse com custo autorizado");
     // Voz do canal: a natural, se houver um narrador instalado.
     if (process.env.VORTEX_NARRATOR_DIR) {
-      const engine = process.env.E2E_VOICE ?? "kokoro";
+      const engine = process.env.E2E_VOICE ?? "voicebox";
       await click(area("Identidade do canal"));
       await click(`//section[@aria-label="Voz do canal"]//option[@value="${engine}"]`);
       await until("voz do canal gravada", async () => (await invoke("get_voice", { channelId: ch.id })).ok?.engine === engine);
@@ -524,7 +527,7 @@ try {
       await click('//button[@aria-label="Produzir A corrida pelo Ártico"]');
       await click('//button[@aria-label="Ouvir narração da cena 1"]');
       const heard = () => js("return document.querySelector('.scene audio')?.duration || 0");
-      await until("narração da cena", async () => (await heard()) > 1, 90_000);
+      await until("narração da cena", async () => (await heard()) > 1, 300_000);
       await shot("26-ouvir-narracao");
       console.log("ok: voz natural do canal, com amostra da cena");
     }
@@ -546,11 +549,14 @@ try {
     await shot("23-resultado");
     await js("document.querySelector('.player video').currentTime = 9");
     await until("busca no vídeo", () => js("const v = document.querySelector('.player video'); return !v.seeking && v.currentTime > 8"));
+    // A renderização já fez a thumbnail, antes de qualquer pacote ser salvo.
+    await until("thumbnail automática", () => js("return document.querySelector('.thumb')?.naturalWidth === 720"));
     await click(button("Salvar pacote"));
     await until("thumbnail", () => js("return document.querySelector('.thumb')?.naturalWidth === 720"), 60_000);
     await sees("Pacote salvo");
     await js("document.querySelector('.thumb').scrollIntoView({ block: 'center' })");
     await shot("24-publicacao");
+    await until("pacote terminado", () => js("return [...document.querySelectorAll('button')].some((b) => b.textContent === 'Exportar' && !b.disabled)"), 60_000);
     await click(button("Exportar"));
     await sees("Exports/Videos/003-A-corrida-pelo-Artico.mp4");
     assert.ok(existsSync(join(moved, "Exports/Thumbnails/003-A-corrida-pelo-Artico.png")));
@@ -572,6 +578,7 @@ try {
   await shot("32-manual");
   await click(button("Ferramentas"));
   await sees("Encontrado");
+  assert.ok(await js("return document.querySelector('[aria-label=\"Preparar o computador\"]') !== null"));
   await shot("09-ferramentas");
   await click(button("Configurações"));
   await sees("vortex.db");

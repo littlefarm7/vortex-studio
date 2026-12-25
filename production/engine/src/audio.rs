@@ -34,6 +34,8 @@ pub enum VoiceEngine {
     Kokoro,
     /// Qwen3-TTS: o mais expressivo; mais lento sem placa de vídeo.
     Qwen,
+    /// Voicebox, o narrador principal: vozes de referência, em 23 línguas.
+    Voicebox,
     /// VoiceStudio, um aplicativo à parte aberto neste computador.
     Voicestudio,
     /// Sem voz sintética: só gravações.
@@ -51,8 +53,8 @@ pub struct Voice {
 impl Voice {
     /// Gera todas as falas do vídeo de uma vez.
     fn natural(&self) -> bool {
-        use VoiceEngine::{Kokoro, Qwen, Voicestudio};
-        matches!(self.engine, Kokoro | Qwen | Voicestudio)
+        use VoiceEngine::{Kokoro, Qwen, Voicebox, Voicestudio};
+        matches!(self.engine, Kokoro | Qwen | Voicebox | Voicestudio)
     }
 }
 

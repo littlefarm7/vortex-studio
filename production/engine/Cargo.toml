@@ -22,3 +22,5 @@ vortex-editorial = { path = "../../intelligence/editorial" }
 vortex-native-tools = { path = "../../core/native-tools" }
 vortex-storage = { path = "../../storage" }
 vortex-video-analysis = { path = "../../intelligence/video-analysis" }
+tar = "0.4"
+flate2 = "1"

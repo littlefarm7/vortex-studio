@@ -328,6 +328,14 @@ input[type="range"] { padding: 0; accent-color: var(--red); }
   .fact, .events li { grid-template-columns: 1fr; gap: 0; }
 }
 
+section[aria-label="Preparar o computador"].problem { margin-inline: 0; }
+.setup { display: grid; gap: 4px; }
+.setup .check { align-items: flex-start; }
+.setup li { padding: 6px 0; }
+.setup-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 14px; }
+.cover { margin: 14px 0 0; display: grid; gap: 7px; justify-items: start; }
+.cover img { width: min(100%, 260px); border-radius: 8px; border: 1px solid var(--line); }
+
 /* Escolha de arquivos e pareamento */
 .picker { width: min(560px, 100vw - 24px); max-height: min(720px, 100dvh - 40px); padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--graphite); color: var(--light); }
 .picker[open] { display: flex; flex-direction: column; gap: 14px; }

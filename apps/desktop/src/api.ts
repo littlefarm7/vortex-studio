@@ -418,20 +418,33 @@ export interface PackageDoc {
 export type EngineStatus = "ready" | "not_installed" | "missing_node";
 
 export interface Voice {
-  engine: "qwen" | "kokoro" | "voicestudio" | "system" | "piper" | "none";
+  engine: "voicebox" | "qwen" | "kokoro" | "voicestudio" | "system" | "piper" | "none";
   model: string;
 }
 
-export type NarratorComponent = "kokoro" | "qwen" | "designer";
+export type NarratorComponent = "voicebox" | "kokoro" | "qwen" | "designer";
 
 export interface NarratorVoice {
   id: string;
   name: string;
-  engine: "kokoro" | "qwen";
+  engine: "voicebox" | "kokoro" | "qwen";
   custom: boolean;
 }
 
+export interface SetupStatus {
+  ffmpeg: boolean;
+  node: boolean;
+  yt_dlp: boolean;
+  engine: boolean;
+  voice: boolean;
+  voicebox: boolean;
+  model: boolean;
+}
+
+export type Program = "ffmpeg" | "node" | "yt-dlp";
+
 export interface NarratorStatus {
+  voicebox: boolean;
   kokoro: boolean;
   qwen: boolean;
   designer: boolean;
@@ -611,6 +624,8 @@ export const api = {
   voicestudioStatus: () => invoke<VoiceStudioStatus>("voicestudio_status"),
   openVoicestudio: (onStep: (s: Step) => void) => invoke<void>("open_voicestudio", { onStep: steps(onStep) }),
   narratorStatus: () => invoke<NarratorStatus>("narrator_status"),
+  setupStatus: () => invoke<SetupStatus>("setup_status"),
+  installProgram: (program: Program, onStep: (s: Step) => void) => invoke<void>("install_program", { program, onStep: steps(onStep) }),
   installNarrator: (component: NarratorComponent, onStep: (s: Step) => void) =>
     invoke<void>("install_narrator", { component, onStep: steps(onStep) }),
   uninstallNarrator: (component: NarratorComponent) => invoke<void>("uninstall_narrator", { component }),

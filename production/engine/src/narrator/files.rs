@@ -2,12 +2,23 @@
 //!
 //! Um arquivo trocado na origem é recusado.
 
-pub(super) struct Remote {
+pub(crate) struct Remote {
     pub path: &'static str,
     pub url: &'static str,
     pub size: u64,
     pub sha256: &'static str,
 }
+
+/// O servidor do Voicebox 0.7.3 e o modelo Chatterbox, na pasta em que ele os procura.
+pub(super) const VOICEBOX: &[Remote] = &[
+    Remote { path: "codigo.zip", url: "https://github.com/jamiepine/voicebox/archive/refs/tags/v0.7.3.zip", size: 36745291, sha256: "b88785f7c588852da9a8dd8fe1e44e470ebb59d07a1282a66d95d7df7da73971" },
+    Remote { path: "modelos/models--ResembleAI--chatterbox/snapshots/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/Cangjie5_TC.json", url: "https://huggingface.co/ResembleAI/chatterbox/resolve/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/Cangjie5_TC.json", size: 1920163, sha256: "7073fd9de919443ae88e0bd2449917a65fe54898a4413ed1edcc4b67f28bce8c" },
+    Remote { path: "modelos/models--ResembleAI--chatterbox/snapshots/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/conds.pt", url: "https://huggingface.co/ResembleAI/chatterbox/resolve/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/conds.pt", size: 107374, sha256: "6552d70568833628ba019c6b03459e77fe71ca197d5c560cef9411bee9d87f4e" },
+    Remote { path: "modelos/models--ResembleAI--chatterbox/snapshots/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/grapheme_mtl_merged_expanded_v1.json", url: "https://huggingface.co/ResembleAI/chatterbox/resolve/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/grapheme_mtl_merged_expanded_v1.json", size: 69989, sha256: "69632f47220a788a52ce2661d096453c5655e9bf25289d89a8d832c46ee07dbf" },
+    Remote { path: "modelos/models--ResembleAI--chatterbox/snapshots/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/s3gen.pt", url: "https://huggingface.co/ResembleAI/chatterbox/resolve/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/s3gen.pt", size: 1057165844, sha256: "9b9ff07e60b20c136e2b1b3d7563a24604e8d2c4c267888d1ee929dd0151d2a3" },
+    Remote { path: "modelos/models--ResembleAI--chatterbox/snapshots/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/t3_mtl23ls_v2.safetensors", url: "https://huggingface.co/ResembleAI/chatterbox/resolve/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/t3_mtl23ls_v2.safetensors", size: 2143989752, sha256: "b1237586127ce98e7800a68e49938eb5092846862aabcb6e17b2fda7889a6c75" },
+    Remote { path: "modelos/models--ResembleAI--chatterbox/snapshots/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/ve.pt", url: "https://huggingface.co/ResembleAI/chatterbox/resolve/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/ve.pt", size: 5698626, sha256: "4b16d836bc598509860f6fa068165a8bb5e9ac84f05582dfcf278a5a372879f1" },
+];
 
 pub(super) const KOKORO: &[Remote] = &[
     Remote { path: "model.onnx", url: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx", size: 325532387, sha256: "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5" },

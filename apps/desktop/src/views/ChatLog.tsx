@@ -131,6 +131,7 @@ function VideoCard({ channel, project, onOpen }: { channel: Channel; project: Pr
   const [render, setRender] = useState<Render | null>(null);
   const [src, setSrc] = useState<string | null>(null);
   const [poster, setPoster] = useState<string | null>(null);
+  const [cover, setCover] = useState<string | null>(null);
   useEffect(() => {
     let gone = false;
     void (async () => {
@@ -139,6 +140,7 @@ function VideoCard({ channel, project, onOpen }: { channel: Channel; project: Pr
       setRender(found);
       setPoster(await mediaUrl("poster", channel.id, String(found.id)));
       setSrc(await mediaUrl("render", channel.id, String(found.id)));
+      setCover(await mediaUrl("thumbnail", channel.id, project.id));
     })().catch(() => {});
     return () => {
       gone = true;
@@ -156,6 +158,13 @@ function VideoCard({ channel, project, onOpen }: { channel: Channel; project: Pr
           <FileActions url={src} name={fileName(project.title, ".mp4")} />
           <button className="button" onClick={onOpen}>Abrir vídeo</button>
         </div>
+        {cover && (
+          <figure className="cover">
+            <img src={cover} alt={`Thumbnail de ${project.title}`} onError={() => setCover(null)} />
+            <figcaption className="muted">Thumbnail</figcaption>
+            <FileActions url={cover} name={fileName(project.title, "-thumbnail.png")} />
+          </figure>
+        )}
       </div>
     </section>
   );

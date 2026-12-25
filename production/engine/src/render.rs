@@ -296,6 +296,25 @@ pub async fn render(
         fs::copy(&mixed, last.join(".novo.mp4"))?;
         fs::rename(last.join(".novo.mp4"), last.join(target))?;
     }
+    // Todo vídeo pronto sai com thumbnail. A que o usuário ou o agente fizeram fica como está.
+    if approved && !ctx.dir.join("final/thumbnail.png").is_file() {
+        progress("Desenhando a thumbnail", None);
+        let doc = crate::load_package(&mut lock(store), channel_id, project_id);
+        let drawn = match doc {
+            Ok((_, doc)) => {
+                crate::render_thumbnail(store, engine, channel_id, project_id, &doc, true).await
+            }
+            Err(e) => Err(e),
+        };
+        // O vídeo está pronto: a falta da thumbnail não o reprova.
+        if let Err(e) = drawn {
+            findings.push(Finding {
+                level: Level::Warning,
+                scene: None,
+                message: format!("A thumbnail não foi desenhada: {e}"),
+            });
+        }
+    }
     let scenes: Vec<Value> = scenes
         .iter()
         .map(|(number, start, end)| json!({ "number": number, "start": start, "end": end }))

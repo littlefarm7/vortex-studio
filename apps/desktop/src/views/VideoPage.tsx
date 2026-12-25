@@ -297,7 +297,7 @@ function Scenes({ channel, project, plan, unsaved, assets, canDraw, readOnly, on
   useEffect(() => {
     void (async () => {
       const voice = (await api.getVoice(channel.id)) ?? (await api.getVoice(null));
-      setVaries(voice?.engine === "qwen" || voice?.engine === "voicestudio");
+      setVaries(voice?.engine === "voicebox" || voice?.engine === "qwen" || voice?.engine === "voicestudio");
     })().catch(() => setVaries(false));
   }, [channel.id]);
   const { busy, error, run } = useAction();
@@ -579,7 +579,7 @@ function Package({ channel, project, canDraw, renders, onAsk }: {
       setTags(view.doc.tags.join(", "));
       setSaved(view.version !== null);
       // O número no fim evita a imagem antiga guardada pelo navegador.
-      if (view.version !== null) setImage(`${await mediaUrl("thumbnail", channel.id, project.id)}?${Date.now()}`);
+      setImage(`${await mediaUrl("thumbnail", channel.id, project.id)}?${Date.now()}`);
     });
   }, [channel, renders]);
   if (!doc) return <ErrorNote message={error} />;

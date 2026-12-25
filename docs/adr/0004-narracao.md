@@ -1,7 +1,7 @@
 # 0004. Narração natural no computador do usuário
 
 **Decisão:** o aplicativo instala, a pedido do usuário, dois narradores de código aberto: Kokoro e Qwen3-TTS. As vozes do sistema, o Piper e as gravações continuam disponíveis.
-**Data:** 22/12/2026. **Estado:** aceita.
+**Data:** 22/12/2026. **Estado:** aceita; o narrador principal passou a ser o Voicebox (ADR 0011).
 
 ## Opções comparadas
 

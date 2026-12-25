@@ -1,16 +1,19 @@
 import type { Channel, Project } from "../api";
+import { SetupPanel } from "./SetupPanel";
 import { FOLDER_STATUS, Page, videoNumber } from "../ui";
 
 /** Cada canal é uma trilha; cada vídeo, um clipe na proporção real (16:9 ou 9:16). */
-export function OverviewView({ channels, projects, onOpen, onNew }: {
+export function OverviewView({ channels, projects, onOpen, onNew, onModels }: {
   channels: Channel[];
   projects: Project[];
   onOpen: (id: string, area?: string) => void;
   onNew: () => void;
+  onModels: () => void;
 }) {
   if (channels.length === 0) {
     return (
       <Page title="Crie seu primeiro canal">
+        <SetupPanel onModels={onModels} />
         <div className="empty">
           <p>Cada canal tem identidade, arquivos e histórico próprios. Nada se mistura com os outros.</p>
           <button className="button primary" onClick={onNew}>Novo canal</button>
@@ -20,6 +23,7 @@ export function OverviewView({ channels, projects, onOpen, onNew }: {
   }
   return (
     <Page title="Visão geral" actions={<button className="button primary" onClick={onNew}>Novo canal</button>}>
+      <SetupPanel onModels={onModels} />
       <ul className="tracks">
         {channels.map((c) => {
           const clips = projects.filter((p) => p.channel_id === c.id);

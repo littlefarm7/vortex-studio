@@ -28,6 +28,7 @@ function backend(channels: Channel[], handlers: Record<string, (args: any) => un
     if (cmd === "list_projects") return [...projects];
     if (cmd === "get_settings") return { storage_root: "/docs/VortexStudio", database: "", logs: null, version: "0.1.0" };
     if (cmd === "engine_status") return "ready";
+    if (cmd === "setup_status") return { ffmpeg: true, node: true, yt_dlp: true, engine: true, voice: true, voicebox: true, model: true };
     if (cmd === "get_autonomy") return false;
     if (cmd === "run_state") return { active: null, queued: 0 };
     if (cmd === "get_generator") return { source: "off", limit: 5, has_key: false, installed: false };
@@ -580,7 +581,7 @@ test("vozes do VoiceStudio: instalar, escolher e ver o aviso de licença", async
     { id: "supertonic3|M1", name: "M1", engine_name: "Supertonic-3", non_commercial: false },
   ];
   backend([], {
-    narrator_status: () => ({ kokoro: false, qwen: false, designer: false, voices: [] }),
+    narrator_status: () => ({ voicebox: false, kokoro: false, qwen: false, designer: false, voices: [] }),
     get_settings: () => ({ storage_root: "/d", database: "/d/db", logs: null, version: "0.2.0" }),
     get_voice: () => voice,
     set_voice: (args) => void (voice = args.voice as typeof voice),
@@ -631,7 +632,7 @@ test("tela Criar: cada tema vira um vídeo, com as escolhas do usuário", async 
     set_autonomy: (args) => void (autonomous = args.on as boolean),
     get_generator: () => ({ source: "muse-code", limit: 5, has_key: false, installed: true }),
     list_blueprints: () => [{ id: 4, title: "Mapas sóbrios", is_mold: true }],
-    narrator_status: () => ({ kokoro: true, qwen: false, designer: false, voices: [] }),
+    narrator_status: () => ({ voicebox: false, kokoro: true, qwen: false, designer: false, voices: [] }),
     get_voice: () => null,
     queue_messages: (args) => {
       queue = args.requests;
@@ -758,7 +759,7 @@ test("resposta pedida no celular aparece no computador, desde o começo", async 
 test("celular: ligar, parear e remover", async () => {
   const status = { enabled: false, addresses: ["192.168.0.5:47810"], devices: [] as object[] };
   backend([], {
-    narrator_status: () => ({ kokoro: false, qwen: false, designer: false, voices: [] }),
+    narrator_status: () => ({ voicebox: false, kokoro: false, qwen: false, designer: false, voices: [] }),
     get_voice: () => ({ engine: "system", model: "" }),
     get_search_key: () => false,
     celular_status: () => ({ ...status }),
@@ -795,4 +796,38 @@ test("um link com defeito não impede as outras referências de entrarem no mold
   await vi.waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0]).toMatch(/^Una todas as referências/);
   expect(await screen.findByText(/Uma referência não foi baixada.*Vídeo privado/)).toBeInTheDocument();
+});
+
+test("prepara o computador com um clique, e um erro não para os outros", async () => {
+  const status = { ffmpeg: false, node: false, yt_dlp: true, engine: false, voice: false, voicebox: false, model: false };
+  const installed: string[] = [];
+  backend([channel()], {
+    setup_status: () => ({ ...status }),
+    install_program: ({ program }) => {
+      installed.push(program);
+      if (program === "ffmpeg") return Promise.reject({ code: "network", message: "Sem conexão." });
+      status.node = true;
+    },
+    install_engine: ({ license }) => {
+      expect(license).toBe(true);
+      installed.push("motor");
+      status.engine = true;
+    },
+    install_narrator: ({ component }) => void installed.push(component),
+    list_providers: () => [],
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  const panel = within(await screen.findByRole("region", { name: "Preparar o computador" }));
+  const all = panel.getByRole("button", { name: "Instalar tudo o que falta" });
+  // A licença do motor é uma decisão do usuário.
+  expect(all).toBeDisabled();
+  await user.click(panel.getByLabelText(/Sou pessoa física/));
+  await user.click(panel.getByLabelText(/Voicebox/));
+  await user.click(all);
+  expect(await panel.findByText(/FFmpeg: Sem conexão/)).toBeInTheDocument();
+  expect(installed).toEqual(["ffmpeg", "node", "motor"]);
+  expect(panel.getByRole("button", { name: "Instalar FFmpeg" })).toBeEnabled();
+  await user.click(panel.getByRole("button", { name: "Conectar IA" }));
+  expect(await screen.findByRole("heading", { name: "Modelos de IA" })).toBeInTheDocument();
 });

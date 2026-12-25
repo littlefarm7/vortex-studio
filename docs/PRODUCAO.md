@@ -52,6 +52,7 @@ As opções:
 
 - **Qwen3-TTS:** mais expressivo. Sem placa de vídeo NVIDIA, leva de 3 a 4 minutos por minuto de fala. O **Criador de vozes**, opcional, cria vozes a partir de uma descrição.
 - **Kokoro:** natural e rápido em qualquer computador.
+- **Voicebox:** o narrador principal. Vozes naturais, iguais em todas as cenas, em 23 línguas. Sem placa de vídeo, de 3 a 6 segundos por segundo de fala.
 - **VoiceStudio:** usa as vozes do aplicativo VoiceStudio, instalado à parte. Confira a licença do motor escolhido: o OmniVoice, padrão dele, não permite uso comercial.
 - **Voz do sistema:** robótica. No Linux, exige o pacote `espeak-ng`.
 - **Piper:** para quem já tem uma voz `.onnx`. Instale com `pip install piper-tts`, baixe uma voz `.onnx` em português com o arquivo `.json` ao lado e escolha-a em Configurações. Confira a licença da voz.

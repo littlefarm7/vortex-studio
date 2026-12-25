@@ -18,7 +18,7 @@ async fn natural_voices_speak() {
             println!("{step} {percent:?}");
         }
     });
-    let mut components = vec![Component::Kokoro, Component::Qwen];
+    let mut components = vec![Component::Voicebox, Component::Kokoro, Component::Qwen];
     if std::env::var_os("VORTEX_DESIGNER").is_some() {
         components.push(Component::Designer);
     }
@@ -30,7 +30,7 @@ async fn natural_voices_speak() {
         }
     }
     let status = narrator.status();
-    assert!(status.kokoro && status.qwen);
+    assert!(status.voicebox && status.kokoro && status.qwen);
 
     let mut voices = vec![];
     if status.designer {
@@ -42,8 +42,10 @@ async fn natural_voices_speak() {
             )
             .await
             .unwrap();
-        voices.push((VoiceEngine::Qwen, created.id));
+        voices.push((VoiceEngine::Voicebox, created.id));
     }
+    voices.push((VoiceEngine::Voicebox, "narrador".to_string()));
+    voices.push((VoiceEngine::Voicebox, "narradora".to_string()));
     voices.push((VoiceEngine::Kokoro, "pm_alex".to_string()));
     voices.push((VoiceEngine::Qwen, "documentario".to_string()));
     for (engine, model) in voices {

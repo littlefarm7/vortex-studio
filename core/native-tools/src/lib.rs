@@ -9,9 +9,9 @@ mod process;
 mod workspace;
 
 pub use detect::{detect_tools, find_program, first_working, is_installed, ToolStatus};
-pub use environment::include_common_programs;
 #[cfg(target_os = "linux")]
 pub use environment::open_external;
+pub use environment::{include_common_programs, own_programs};
 pub use process::{
     kill_all, open_session, run, run_with, CommandOutput, CommandSpec, LineSink, Session,
 };
