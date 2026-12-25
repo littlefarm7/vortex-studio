@@ -1,10 +1,12 @@
 // Cenas do filme: início em segundos, tecnologia e o que ela desenha.
 const SCENES = [
-  { from: 0, to: 5.8, tech: "D3", text: "D3: os dados viram desenho, na proporção exata." },
-  { from: 5.8, to: 12.9, tech: "Canvas", text: "Canvas e shader: 150 placas de gelo derretem sobre a água." },
-  { from: 12.9, to: 18.9, tech: "Mapa", text: "Mapa do Vortex: a rota é traçada por coordenadas reais." },
-  { from: 18.9, to: 26, tech: "anime.js", text: "anime.js: as barras crescem em sequência, na mesma escala." },
-  { from: 26, to: 32, tech: "Canvas e D3", text: "Canvas e D3: o polo visto de cima, com os cinco países em destaque." },
+  { from: 0, to: 6.5, tech: "Shader", text: "Shader: a luz de cada pixel é curvada pela gravidade, como na física." },
+  { from: 6.5, to: 16, tech: "Three.js", text: "Three.js: a Terra racha, encolhe e vira uma bolinha ao lado de uma moeda." },
+  { from: 16, to: 24.5, tech: "Three.js", text: "Three.js: a malha do espaço afunda, e raios de luz desviam ou somem." },
+  { from: 24.5, to: 33, tech: "Canvas", text: "Canvas: um relógio é puxado e quase para; o outro dispara." },
+  { from: 33, to: 43, tech: "Canvas", text: "Canvas: o astronauta se desfaz em milhares de grãos e se estica até o buraco." },
+  { from: 43, to: 50.5, tech: "Three.js", text: "Three.js: 90 mil estrelas, em um voo até o centro da galáxia." },
+  { from: 50.5, to: 59.5, tech: "Shader", text: "Shader: a mesma física, agora com a câmera indo embora." },
 ];
 const film = document.getElementById("film");
 const track = document.getElementById("track");
@@ -86,7 +88,7 @@ tabs.forEach((tab, i) => {
 
 // Downloads: os arquivos vêm da última versão publicada no GitHub.
 const agent = navigator.userAgent;
-const system = /iPhone|iPad/.test(agent) ? null : /Android/.test(agent) ? "android" : /Windows/.test(agent) ? "windows" : /Linux/.test(agent) ? "linux" : null;
+const system = /iPhone|iPad/.test(agent) ? null : /Android/.test(agent) ? "android" : /Windows/.test(agent) ? "windows" : /Mac/.test(agent) ? "macos" : /Linux/.test(agent) ? "linux" : null;
 const mains = document.querySelectorAll("[data-main]");
 const mine = document.querySelector(`[data-os="${system}"]`);
 mine?.classList.add("yours-os");
