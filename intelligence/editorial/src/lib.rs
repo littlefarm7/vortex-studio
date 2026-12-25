@@ -120,7 +120,11 @@ pub fn save(
     for (i, scene) in doc.scenes.iter_mut().enumerate() {
         scene.number = i as u32 + 1;
     }
-    let mut issues = check(&doc, &store.list_sources(channel_id)?);
+    let mut issues = check(
+        &doc,
+        &store.list_sources(channel_id)?,
+        store.mold_pace(channel_id)?,
+    );
     if issues.iter().any(|i| i.severity == Severity::Error) {
         issues.retain(|i| i.severity == Severity::Error);
         return Err(EditorialError::Problems(issues));

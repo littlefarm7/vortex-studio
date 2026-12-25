@@ -12,7 +12,7 @@ const ENGINES: Record<Voice["engine"], string> = {
   kokoro: "Kokoro, rápida",
   voicestudio: "VoiceStudio, com as suas vozes",
   system: "Voz do sistema, robótica",
-  piper: "Piper, com arquivo próprio",
+  piper: "Piper, a mais leve",
   none: "Nenhuma, vou gravar",
 };
 
@@ -36,6 +36,18 @@ const COMPONENTS: { id: NarratorComponent; name: string; about: string; size: st
     size: "Baixa cerca de 3 GB; com placa NVIDIA, até 6 GB. Use um computador com 8 GB de memória ou mais.",
   },
   {
+    id: "piper",
+    name: "Piper",
+    about: "A voz mais leve: quase instantânea, mesmo em computador simples. Vem com três vozes brasileiras e aceita um arquivo de voz seu.",
+    size: "Baixa cerca de 270 MB.",
+  },
+  {
+    id: "listener",
+    name: "Ouvir as referências",
+    about: "Transcreve a fala dos vídeos de referência e mede o ritmo dela. Se a narração copiada for acelerada, a do seu vídeo também será.",
+    size: "Baixa cerca de 270 MB.",
+  },
+  {
     id: "designer",
     name: "Criador de vozes",
     about: "Cria vozes novas a partir de uma descrição, para o Voicebox e o Qwen.",
@@ -43,7 +55,7 @@ const COMPONENTS: { id: NarratorComponent; name: string; about: string; size: st
   },
 ];
 
-const natural = (engine: Voice["engine"]) => engine === "voicebox" || engine === "qwen" || engine === "kokoro";
+const natural = (engine: Voice["engine"]) => engine === "voicebox" || engine === "qwen" || engine === "kokoro" || engine === "piper";
 
 /** Estado dos narradores; recarrega quando uma instalação termina. */
 function useNarrator() {
@@ -105,7 +117,9 @@ export function VoicePicker({ status, channelId }: { status: NarratorStatus; cha
       setVoice(next);
     });
   const voices = status.voices.filter((v) => v.engine === voice?.engine);
-  const missing = voice !== null && natural(voice.engine) && !status[voice.engine as "voicebox" | "qwen" | "kokoro"];
+  // Um arquivo do usuário também funciona com um Piper instalado por ele.
+  const own = voice?.engine === "piper" && voice.model.endsWith(".onnx");
+  const missing = voice !== null && !own && natural(voice.engine) && !status[voice.engine as "voicebox" | "qwen" | "kokoro" | "piper"];
   const known = voices.some((v) => v.id === voice?.model);
   return (
     <>
@@ -128,7 +142,7 @@ export function VoicePicker({ status, channelId }: { status: NarratorStatus; cha
           <label className="field">
             Voz
             <select value={known ? voice.model : ""} disabled={busy} onChange={(e) => change({ ...voice, model: e.target.value })}>
-              {!known && <option value="" disabled>Escolha uma voz</option>}
+              {!known && <option value="" disabled>{own ? "Arquivo próprio" : "Escolha uma voz"}</option>}
               {voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>
           </label>
@@ -161,7 +175,7 @@ export function VoicePicker({ status, channelId }: { status: NarratorStatus; cha
               })
             }
           >
-            Escolher arquivo da voz
+            Usar um arquivo meu
           </button>
         )}
         {voice && voice.engine !== "none" && (
@@ -182,7 +196,7 @@ export function VoicePicker({ status, channelId }: { status: NarratorStatus; cha
       </div>
       {missing && <p className="muted">Este narrador não está instalado. {channelId ? "Instale-o em Configurações." : "Instale-o abaixo."}</p>}
       {uses && <VoiceStudioHelp {...studio} model={voice.model} />}
-      {voice?.engine === "piper" && voice.model && <p className="path">{voice.model}</p>}
+      {own && <p className="path">{voice.model}</p>}
       {busy && step && <p className="muted" role="status">{step}…</p>}
       {sample && <audio controls autoPlay src={sample} />}
       <ErrorNote message={error} />
@@ -259,7 +273,7 @@ function Components({ status, onChanged }: { status: NarratorStatus; onChanged: 
   const { busy, error, run } = useAction();
   return (
     <>
-      <h3>Narradores naturais</h3>
+      <h3>Vozes e audição</h3>
       <ul className="rows">
         {COMPONENTS.map((c) => (
           <li key={c.id}>

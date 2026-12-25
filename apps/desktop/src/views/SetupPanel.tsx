@@ -3,19 +3,21 @@ import { api, errorMessage, type SetupStatus, type Step } from "../api";
 import { startJob, useJobs } from "../jobs";
 import { ErrorNote, useAction } from "../ui";
 
-type Item = keyof Pick<SetupStatus, "ffmpeg" | "node" | "engine" | "voicebox" | "yt_dlp">;
+type Item = keyof Pick<SetupStatus, "ffmpeg" | "node" | "engine" | "voicebox" | "piper" | "listener" | "yt_dlp">;
 
 const ITEMS: { id: Item; name: string; about: string; size: string; optional?: boolean }[] = [
   { id: "ffmpeg", name: "FFmpeg", about: "Corta, junta e mede vídeo e som.", size: "60 MB" },
   { id: "node", name: "Node.js", about: "Faz o motor de vídeo funcionar.", size: "57 MB" },
   { id: "engine", name: "Motor de vídeo", about: "Desenha as cenas. Precisa do Node.js.", size: "400 MB" },
   { id: "voicebox", name: "Voz natural, Voicebox", about: "Narra os vídeos em português e em outras 22 línguas.", size: "5 GB; com placa NVIDIA, até 9 GB" },
+  { id: "piper", name: "Voz leve, Piper", about: "Narra quase na hora, mesmo em computador simples.", size: "270 MB", optional: true },
+  { id: "listener", name: "Ouvir as referências", about: "Mede o ritmo da fala dos vídeos que você copia, para a sua narração seguir igual.", size: "270 MB", optional: true },
   { id: "yt_dlp", name: "yt-dlp", about: "Baixa vídeos de referência por link, quando permitido.", size: "35 MB", optional: true },
 ];
 
 const install = (id: Item, step: (s: Step) => void) => {
   if (id === "engine") return api.installEngine(true, step);
-  if (id === "voicebox") return api.installNarrator("voicebox", step);
+  if (id === "voicebox" || id === "piper" || id === "listener") return api.installNarrator(id, step);
   return api.installProgram(id === "yt_dlp" ? "yt-dlp" : id, step);
 };
 

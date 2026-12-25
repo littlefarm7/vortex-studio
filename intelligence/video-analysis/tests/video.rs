@@ -116,7 +116,8 @@ async fn measures_known_video() {
         "{}",
         m.silence_share
     );
-    assert!(m.loudness.unwrap() < -10.0 && m.loudness_curve.len() >= 7);
+    assert!(m.loudness.unwrap() < -10.0, "{:?}", m.loudness);
+    assert!(m.loudness_curve.len() >= 7, "{:?}", m.loudness_curve);
     assert!(
         // A conversão de cor varia um pouco entre versões do FFmpeg.
         m.palette.iter().any(|s| {
@@ -320,6 +321,6 @@ async fn external_programs_are_used_correctly() {
     assert!(r.file.is_some() && r.transcript.unwrap().to_string().contains("oi"));
     let err = download(&f.store, ch, bad).await.unwrap_err();
     assert!(err.to_string().contains("indisponível"), "{err}");
-    let t = transcribe(&f.store, ch, good).await.unwrap();
+    let t = transcribe(&f.store, ch, good, None).await.unwrap();
     assert_eq!(t.segments[0].text, "fala nova");
 }

@@ -62,6 +62,9 @@ fn video_ref(r: &Row) -> rusqlite::Result<VideoRef> {
     })
 }
 
+/// Ritmo comum de narração, em palavras por minuto. Acima disto, a fala é acelerada.
+pub const COMMON_PACE: f64 = 175.0;
+
 const BLUEPRINT: &str = "id, title, dir_name, is_mold, skill_id, \
     (SELECT MAX(number) FROM blueprint_versions WHERE blueprint_id = blueprints.id), \
     created_at, updated_at";
@@ -256,6 +259,21 @@ impl Store {
         ))?;
         let rows = stmt.query_map([channel_id], blueprint)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Ritmo da fala nas referências do molde, em palavras por minuto, se for acelerado.
+    pub fn mold_pace(&self, channel_id: &str) -> Result<Option<f64>> {
+        let Some(mold) = self
+            .list_blueprints(channel_id)?
+            .into_iter()
+            .find(|b| b.is_mold)
+        else {
+            return Ok(None);
+        };
+        let doc = self.blueprint_content(channel_id, mold.id, mold.version)?;
+        Ok(doc["measured"]["words_per_minute"]
+            .as_f64()
+            .filter(|pace| *pace > COMMON_PACE))
     }
 
     pub fn blueprint_content(&self, channel_id: &str, id: i64, version: u32) -> Result<Value> {

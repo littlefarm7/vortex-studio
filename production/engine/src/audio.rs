@@ -28,7 +28,7 @@ pub enum VoiceEngine {
     /// A voz do sistema: SAPI, `say` ou eSpeak NG.
     #[default]
     System,
-    /// Piper, com um modelo de voz escolhido pelo usuário.
+    /// Piper: a voz mais leve. Aceita também um arquivo do usuário.
     Piper,
     /// Kokoro: natural e rápido.
     Kokoro,
@@ -52,9 +52,17 @@ pub struct Voice {
 
 impl Voice {
     /// Gera todas as falas do vídeo de uma vez.
-    fn natural(&self) -> bool {
-        use VoiceEngine::{Kokoro, Qwen, Voicebox, Voicestudio};
-        matches!(self.engine, Kokoro | Qwen | Voicebox | Voicestudio)
+    fn natural(&self, narrator: Option<&Narrator>) -> bool {
+        use VoiceEngine::{Kokoro, Piper, Qwen, Voicebox, Voicestudio};
+        match self.engine {
+            Kokoro | Qwen | Voicebox | Voicestudio => true,
+            // Um arquivo do usuário também funciona com um Piper instalado por ele.
+            Piper => {
+                Path::new(&self.model).extension().is_none()
+                    || narrator.is_some_and(Narrator::speaks_piper)
+            }
+            _ => false,
+        }
     }
 }
 
@@ -76,6 +84,7 @@ pub(crate) async fn speeches(
     progress: &Progress,
 ) -> Result<Vec<Option<Speech>>> {
     fs::create_dir_all(audio_dir)?;
+    let natural = voice.natural(narrator);
     let mut files = Vec::with_capacity(plan.scenes.len());
     // Falas novas das vozes naturais, geradas juntas.
     let mut lines: Vec<Line> = vec![];
@@ -108,7 +117,7 @@ pub(crate) async fn speeches(
                 continue;
             }
             let raw = file.with_extension("bruto.wav");
-            if recorded.is_none() && voice.natural() && !raw.is_file() {
+            if recorded.is_none() && natural && !raw.is_file() {
                 lines.push(Line {
                     text: text.into(),
                     output: raw.clone(),
@@ -130,7 +139,7 @@ pub(crate) async fn speeches(
         let Some(file) = &files[index] else { continue };
         if let Some(path) = recorded {
             clean(&path, file).await?;
-        } else if voice.natural() {
+        } else if natural {
             let cleaned = clean(&raw, file).await;
             // Também em caso de erro: uma fala ruim não pode ser reaproveitada.
             let _ = fs::remove_file(&raw);
@@ -152,7 +161,66 @@ pub(crate) async fn speeches(
             None => None,
         });
     }
+    if let Some(pace) = plan.pace {
+        quicken(plan, &mut out, pace).await?;
+    }
     Ok(out)
+}
+
+/// Palavras por minuto das vozes no ritmo natural, para textos curtos demais para medir.
+const NATURAL_PACE: f64 = 200.0;
+/// Acima disto, a fala perde a clareza.
+const FASTEST: f64 = 1.6;
+
+/// Quanto acelerar para chegar ao ritmo pedido, em passos de 0,05. Nunca desacelera.
+fn speed(words: f64, seconds: f64, pace: f64) -> f64 {
+    // Quarenta palavras de peso: uma frase solta não decide a velocidade.
+    let natural = (words + 40.0) / (seconds / 60.0 + 40.0 / NATURAL_PACE);
+    ((pace / natural).clamp(1.0, FASTEST) * 20.0).round() / 20.0
+}
+
+/// Acelera as falas geradas, sem mudar o tom. A mesma velocidade vale para o vídeo todo,
+/// e as gravações do usuário ficam como estão.
+async fn quicken(plan: &PlanDoc, speeches: &mut [Option<Speech>], pace: f64) -> Result<()> {
+    let spoken = |i: usize| plan.scenes[i].narration_file.is_none();
+    let (mut words, mut seconds) = (0, 0.0);
+    for (i, speech) in speeches.iter().enumerate() {
+        if let Some(speech) = speech.as_ref().filter(|_| spoken(i)) {
+            words += plan.scenes[i].narration.split_whitespace().count();
+            seconds += speech.seconds;
+        }
+    }
+    let speed = speed(words as f64, seconds, pace);
+    if speed < 1.05 {
+        return Ok(());
+    }
+    for (i, speech) in speeches.iter_mut().enumerate() {
+        let Some(speech) = speech.as_mut().filter(|_| spoken(i)) else {
+            continue;
+        };
+        // A fala natural fica guardada: mudar o ritmo não gera a voz de novo.
+        let file = speech
+            .file
+            .with_extension(format!("x{:.0}.wav", speed * 100.0));
+        if !file.is_file() {
+            let partial = file.with_extension("parcial.wav");
+            let args = [
+                "-i",
+                &speech.file.display().to_string(),
+                "-af",
+                &format!("atempo={speed}"),
+                &partial.display().to_string(),
+            ];
+            let done = ffmpeg(args.map(String::from).to_vec()).await?;
+            if done.exit_code != Some(0) {
+                return fail("voice", "Não foi possível acelerar a narração.");
+            }
+            fs::rename(partial, &file)?;
+        }
+        speech.seconds = duration(&file).await?;
+        speech.file = file;
+    }
+    Ok(())
 }
 
 /// Duração da cena: a do plano, ou a da fala com respiro, se for maior.
@@ -171,7 +239,7 @@ pub async fn speak_sample(
     }
     let tmp = tempfile::TempDir::new()?;
     let text = "Esta é a voz que vai narrar os seus vídeos.";
-    let raw = match voice.natural() {
+    let raw = match voice.natural(Some(narrator)) {
         true => {
             let line = Line {
                 text: text.into(),
@@ -541,6 +609,16 @@ pub(crate) fn captions(text: &str, seconds: f64, max_chars: usize) -> Vec<(f64, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn narration_follows_the_reference_pace() {
+        // 100 palavras em 30 s são 200 por minuto.
+        assert_eq!(speed(100.0, 30.0, 260.0), 1.3);
+        assert_eq!(speed(100.0, 30.0, 150.0), 1.0);
+        assert_eq!(speed(100.0, 30.0, 900.0), FASTEST);
+        // Uma frase curta e rápida não muda muito a conta.
+        assert!((speed(5.0, 1.0, 260.0) - 1.25).abs() < 0.06);
+    }
 
     #[test]
     fn captions_cover_the_speech_in_order() {

@@ -358,7 +358,14 @@ mod tests {
     }
 
     fn alive(pid: &str) -> bool {
-        std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| !s.contains(") Z"))
+        // O macOS não tem /proc. "Z" é um programa que já terminou.
+        let out = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", pid])
+            .output();
+        out.is_ok_and(|o| {
+            let state = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            !state.is_empty() && !state.starts_with('Z')
+        })
     }
 
     #[tokio::test]

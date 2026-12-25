@@ -507,6 +507,8 @@ function SceneEditor({ scene, assets, onChange }: { scene: PlanScene; assets: As
   );
 }
 
+const PACES: [number, string][] = [[230, "Rápido"], [260, "Acelerado"], [300, "Muito acelerado"]];
+
 function StyleForm({ plan, assets, onChange }: { plan: PlanDoc; assets: Asset[]; onChange: (p: PlanDoc) => void }) {
   const audio = assets.filter((a) => a.kind === "audio");
   const color = (key: keyof PlanDoc["style"], label: string) => (
@@ -527,6 +529,16 @@ function StyleForm({ plan, assets, onChange }: { plan: PlanDoc; assets: Asset[];
         <label className="check">
           <input type="checkbox" checked={plan.captions} onChange={(e) => onChange({ ...plan, captions: e.target.checked })} />
           Mostrar legendas da narração
+        </label>
+        <label className="field">
+          Ritmo da narração
+          <select value={plan.pace ?? ""} onChange={(e) => onChange({ ...plan, pace: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">Natural da voz</option>
+            {plan.pace && !PACES.some(([pace]) => pace === plan.pace) && (
+              <option value={plan.pace}>Como no molde, {Math.round(plan.pace)} palavras por minuto</option>
+            )}
+            {PACES.map(([pace, name]) => <option key={pace} value={pace}>{name}, {pace} palavras por minuto</option>)}
+          </select>
         </label>
         <label className="field">
           Trilha

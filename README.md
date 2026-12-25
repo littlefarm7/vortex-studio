@@ -4,7 +4,7 @@ Knowledge into Motion.
 
 Aplicativo desktop para gerenciar canais de conteúdo, estudar referências, escrever roteiros e produzir vídeos por código.
 
-**Estado: versão 0.4.0.** Testada no Linux e no Windows. No macOS, só a abertura e os testes internos.
+**Estado: versão 0.4.1.** Testada no Linux e no Windows. No macOS, só a abertura e os testes internos.
 
 **[Baixar para Windows, macOS, Linux ou Android](https://github.com/littlefarm7/vortex-studio/releases/latest)**
 
@@ -31,7 +31,8 @@ Página e downloads: https://littlefarm7.github.io/vortex-studio/. O código del
 - Estudar vídeos de referência: cortes, ritmo, cores, movimento e som, medidos com FFmpeg.
 - Video Blueprint com versões, molde do canal e geração de uma Skill de produção.
 - Produzir o vídeo do roteiro: mapas, gráficos, textos, imagens, narração, legendas, trilha e efeitos, em 16:9 e 9:16, até 4K.
-- Narração com voz natural gerada no computador (Voicebox, Qwen3-TTS ou Kokoro), com uma voz por canal, em 23 línguas.
+- Narração com voz natural gerada no computador (Voicebox, Qwen3-TTS, Kokoro ou Piper), com uma voz por canal, em 23 línguas.
+- Narração no ritmo das referências: se a fala delas é acelerada, a sua também sai acelerada, no mesmo tom.
 - Instalação do que falta com um clique: FFmpeg, Node.js, motor de vídeo, voz e yt-dlp.
 - Inspeção automática do resultado, player no aplicativo e exportação.
 - Título, descrição, tags, capítulos e thumbnail.
@@ -119,5 +120,6 @@ O aplicativo não distribui o Remotion: ele é baixado pelo usuário. O uso é g
 - [Decisão: IA generativa com o Muse](docs/adr/0009-ia-generativa.md)
 - [Decisão: VoiceStudio como narrador](docs/adr/0008-voicestudio.md)
 - [Decisão: Voicebox como narrador principal](docs/adr/0011-voicebox.md)
+- [Decisão: ritmo da narração e Piper](docs/adr/0012-ritmo-e-piper.md)
 - [Decisão: cenas em código](docs/adr/0007-cenas-em-codigo.md)
 - [Decisão: assistente sem interrupções](docs/adr/0006-autonomia.md)

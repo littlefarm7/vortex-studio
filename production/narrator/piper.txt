@@ -1,0 +1,12 @@
+# Piper 1.9.2. Licença GPL: roda como programa separado, em um ambiente só dele.
+cffi==2.1.1
+flatbuffers==26.12.11
+numpy==2.5.5
+onnxruntime==1.32.0
+packaging==26.4
+pathvalidate==3.3.1
+piper-tts==1.9.2
+protobuf==7.37.1
+pycparser==3.12 ; implementation_name != 'PyPy'
+soundfile==0.14.0
+typing-extensions==4.16.0

@@ -217,10 +217,106 @@ pub fn import_transcript(
     Ok(transcript)
 }
 
-/// Transcreve com o programa `whisper` (openai-whisper), se instalado. Na
-/// primeira vez, ele baixa o modelo da internet.
-pub async fn transcribe(store: &SharedStore, channel_id: &str, id: i64) -> Result<Transcript> {
+/// Programa que ouve, instalado pelo aplicativo. Recebe depois o áudio, a saída e o
+/// limite em segundos.
+#[derive(Debug, Clone)]
+pub struct Listener {
+    pub program: PathBuf,
+    pub args: Vec<PathBuf>,
+}
+
+/// Quanto se ouve de uma referência longa durante o estudo: basta para medir o ritmo.
+const ENOUGH: u32 = 600;
+
+/// Ouve a referência durante o estudo, se ainda não há transcrição. Um vídeo sem fala
+/// fica marcado, para não ser ouvido de novo.
+pub async fn listen(store: &SharedStore, channel_id: &str, id: i64, listener: &Listener) {
+    // Usa o processador todo: uma de cada vez.
+    static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _one = ONE.lock().await;
+    let Ok((dir, video)) = paths(store, channel_id, id) else {
+        return;
+    };
+    let known = lock(store)
+        .get_video_ref(channel_id, id)
+        .is_ok_and(|r| r.transcript.is_some());
+    let mark = dir.join("sem-fala");
+    let newer = |path: &Path| fs::metadata(path).and_then(|m| m.modified()).ok();
+    if known || newer(&mark).is_some_and(|m| Some(m) >= newer(&video)) {
+        return;
+    }
+    // Um extra: sem ele, o estudo continua.
+    if let Err(e) = hear(store, channel_id, id, &video, listener, ENOUGH).await {
+        if e.code() == "invalid_transcript" {
+            let _ = fs::write(mark, "");
+        }
+    }
+}
+
+async fn hear(
+    store: &SharedStore,
+    channel_id: &str,
+    id: i64,
+    video: &Path,
+    listener: &Listener,
+    limit: u32,
+) -> Result<Transcript> {
+    let tmp = tempfile::TempDir::new()?;
+    let args = [
+        "-v",
+        "error",
+        "-nostdin",
+        "-i",
+        &video.display().to_string(),
+        "-t",
+        &limit.to_string(),
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-c:a",
+        "pcm_s16le",
+        "fala.wav",
+    ];
+    let hour = Duration::from_secs(3600);
+    execute("ffmpeg", args.map(String::from).to_vec(), tmp.path(), hour).await?;
+    if !tmp.path().join("fala.wav").is_file() {
+        return fail("invalid_transcript", "Este vídeo não tem som.");
+    }
+    let mut args: Vec<String> = listener
+        .args
+        .iter()
+        .map(|a| a.display().to_string())
+        .collect();
+    args.extend(["fala.wav".into(), "video.json".into(), limit.to_string()]);
+    let program = listener.program.display().to_string();
+    let out = execute(&program, args, tmp.path(), hour).await?;
+    let Ok(text) = fs::read_to_string(tmp.path().join("video.json")) else {
+        let reason = out.stderr.lines().last().unwrap_or_default().to_string();
+        return fail(
+            "transcription",
+            format!("A fala não foi transcrita. {reason}"),
+        );
+    };
+    if !text.contains("\"text\"") {
+        return fail("invalid_transcript", "Não há fala neste vídeo.");
+    }
+    import_transcript(store, channel_id, id, &text)
+}
+
+/// Transcreve com o ouvinte do aplicativo ou, sem ele, com o programa `whisper`
+/// (openai-whisper), que baixa o modelo da internet na primeira vez.
+pub async fn transcribe(
+    store: &SharedStore,
+    channel_id: &str,
+    id: i64,
+    listener: Option<&Listener>,
+) -> Result<Transcript> {
     let (_, video) = paths(store, channel_id, id)?;
+    if let Some(listener) = listener {
+        return hear(store, channel_id, id, &video, listener, 4 * 3600).await;
+    }
     let tmp = tempfile::TempDir::new()?;
     let mut args = vec![video.display().to_string()];
     args.extend(

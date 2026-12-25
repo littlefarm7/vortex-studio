@@ -13,8 +13,6 @@ Faça uma vez só. O Vortex instala o que falta.
 
 Tudo vai para a pasta do Vortex. Ele não pede senha nem muda o seu sistema. Se um item falhar, os outros continuam: clique de novo para tentar só o que faltou.
 
-O Whisper, para transcrever a fala das referências, continua opcional e é instalado à parte.
-
 ## 2. Conectar a IA
 
 1. Abra **Modelos de IA**.
@@ -33,7 +31,17 @@ O Whisper, para transcrever a fala das referências, continua opcional e é inst
 
 O Voicebox fala 23 línguas. Ele usa o **Idioma** escrito em **Identidade do canal**: em um canal com “Inglês”, a mesma voz narra em inglês.
 
-Sem placa de vídeo, cada segundo de fala leva de 3 a 6 segundos. Para rascunhos, o **Kokoro** é mais rápido. O **Qwen** continua disponível.
+Sem placa de vídeo, cada segundo de fala leva de 3 a 6 segundos. Para rascunhos, o **Kokoro** é mais rápido. O **Piper** é o mais leve: narra quase na hora, mesmo em computador simples, com três vozes brasileiras ou um arquivo de voz seu. O **Qwen** continua disponível.
+
+### Narração no ritmo das referências
+
+Alguns vídeos têm a fala acelerada. O Vortex copia isso:
+
+1. Em **Ferramentas**, instale **Ouvir as referências**.
+2. Adicione os vídeos em **Referências** e peça o molde ao assistente. Ele ouve cada um e mede as palavras por minuto.
+3. Crie o vídeo. Se as referências falam rápido, o roteiro vem com mais texto por cena, e a voz acelera sem ficar mais fina.
+
+Um molde feito antes desta versão não tem essa medida: peça ao assistente para refazê-lo. Para mudar em um vídeo só, use **Ritmo da narração**, em **Estilo e som**. As suas gravações não são aceleradas.
 
 Para criar uma voz sua, instale o **Criador de vozes** e descreva idade, timbre e ritmo.
 

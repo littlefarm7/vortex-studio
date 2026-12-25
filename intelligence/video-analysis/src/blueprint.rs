@@ -415,6 +415,12 @@ impl Measured {
         }
         if let Some(wpm) = self.words_per_minute {
             lines.push(format!("Fala: {wpm:.0} palavras por minuto."));
+            if wpm > vortex_storage::COMMON_PACE {
+                lines.push(format!(
+                    "Narração acelerada: escreva cerca de {:.1} palavras por segundo de cena. O aplicativo acelera a voz sozinho, sem mudar o tom.",
+                    wpm / 60.0
+                ));
+            }
         }
         lines
     }

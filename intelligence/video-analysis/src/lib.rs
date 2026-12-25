@@ -17,7 +17,8 @@ pub use blueprint::{
     Narrative, RefSummary, Sound, Technique, Visual,
 };
 pub use library::{
-    add_file, add_link, analyze, attach_file, download, frame, import_transcript, transcribe,
+    add_file, add_link, analyze, attach_file, download, frame, import_transcript, listen,
+    transcribe, Listener,
 };
 pub use measure::{Measurements, Shot, Swatch};
 pub use sheet::{columns, frames_at, moments, motion, overview, sheet};

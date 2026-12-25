@@ -43,7 +43,7 @@ fn engine(app: &AppHandle) -> CmdResult<Engine> {
     Ok(Engine::new(dir.join("engine"), None))
 }
 
-fn narrator(app: &AppHandle) -> CmdResult<Narrator> {
+pub(crate) fn narrator(app: &AppHandle) -> CmdResult<Narrator> {
     #[cfg(debug_assertions)]
     if let Some(dir) = std::env::var_os("VORTEX_NARRATOR_DIR") {
         let narrator = Narrator::new(dir.into());
@@ -389,6 +389,8 @@ pub struct SetupStatus {
     /// Há uma voz natural instalada, qualquer que seja.
     voice: bool,
     voicebox: bool,
+    piper: bool,
+    listener: bool,
     /// Um modelo de IA foi escolhido.
     model: bool,
 }
@@ -415,8 +417,10 @@ pub fn setup_status(app: AppHandle, state: State<AppState>) -> CmdResult<SetupSt
         node,
         yt_dlp: version("yt-dlp").is_some(),
         engine: engine(&app)?.status() == production::EngineStatus::Ready,
-        voice: voices.voicebox || voices.kokoro || voices.qwen,
+        voice: voices.voicebox || voices.kokoro || voices.qwen || voices.piper,
         voicebox: voices.voicebox,
+        piper: voices.piper,
+        listener: voices.listener,
         model: with_store(&state, "setup_status", |s| {
             models::chosen_model(s, models::Role::Agent)
         })?

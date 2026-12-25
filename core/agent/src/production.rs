@@ -49,6 +49,8 @@ struct SaveProduction {
     video: u32,
     style: Option<Value>,
     captions: Option<bool>,
+    /// Zero volta ao ritmo natural da voz.
+    narration_pace: Option<f64>,
     music: Option<Music>,
     #[serde(default)]
     scenes: Vec<SceneChange>,
@@ -138,6 +140,7 @@ pub(crate) fn specs() -> Vec<ToolSpec> {
                         &[]
                     ),
                     "captions": { "type": "boolean" },
+                    "narration_pace": { "type": "number", "description": "Ritmo da fala, em palavras por minuto. Já vem do molde quando as referências falam rápido. Mude só a pedido; 0 volta ao natural." },
                     "music": object(
                         json!({ "file": { "type": "string" }, "volume": { "type": "number" } }),
                         &["file", "volume"]
@@ -406,6 +409,9 @@ impl Agent {
             plan.style = serde_json::from_value(style).map_err(text)?;
         }
         plan.captions = args.captions.unwrap_or(plan.captions);
+        if let Some(pace) = args.narration_pace {
+            plan.pace = (pace > 0.0).then_some(pace);
+        }
         plan.music = args.music.or(plan.music);
         for change in args.scenes {
             let total = plan.scenes.len();

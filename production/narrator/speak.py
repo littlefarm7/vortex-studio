@@ -1,4 +1,4 @@
-"""Gera fala com o Kokoro ou o Qwen3-TTS.
+"""Gera fala com o Kokoro, o Qwen3-TTS ou o Piper.
 
 Lê um pedido em JSON e escreve uma linha JSON por item pronto. Não acessa a
 internet: os modelos já foram baixados pelo aplicativo.
@@ -88,6 +88,19 @@ def kokoro(job):
         say(item=item["id"])
 
 
+def piper(job):
+    from piper_tts import PiperVoice
+
+    model = PiperVoice.load(job["model"])
+    for item in job["items"]:
+        parts = []
+        for text in item["parts"]:
+            sound = [chunk.audio_float_array for chunk in model.synthesize(text)]
+            parts.append(np.concatenate(sound))
+        write(item["output"], parts, model.config.sample_rate)
+        say(item=item["id"])
+
+
 def qwen(job):
     torch, model = load_qwen(job["folder"])
     voice = model.create_voice_clone_prompt(ref_audio=job["sample"], ref_text=job["sample_text"])
@@ -124,5 +137,5 @@ def design(job):
 if __name__ == "__main__":
     with open(sys.argv[1], encoding="utf-8") as request:
         job = json.load(request)
-    {"kokoro": kokoro, "qwen": qwen, "design": design}[job["action"]](job)
+    {"kokoro": kokoro, "piper": piper, "qwen": qwen, "design": design}[job["action"]](job)
     say(done=True)

@@ -20,6 +20,24 @@ pub(super) const VOICEBOX: &[Remote] = &[
     Remote { path: "modelos/models--ResembleAI--chatterbox/snapshots/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/ve.pt", url: "https://huggingface.co/ResembleAI/chatterbox/resolve/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/ve.pt", size: 5698626, sha256: "4b16d836bc598509860f6fa068165a8bb5e9ac84f05582dfcf278a5a372879f1" },
 ];
 
+/// Vozes brasileiras do Piper, gravadas por voluntários em domínio público (CC0).
+pub(super) const PIPER: &[Remote] = &[
+    Remote { path: "faber.onnx", url: "https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx", size: 63221984, sha256: "75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc" },
+    Remote { path: "faber.onnx.json", url: "https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json", size: 6257, sha256: "6b6801319e5a70aa4d75c63343515f55d1cd671ecd1ac511586bc16216812261" },
+    Remote { path: "cadu.onnx", url: "https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/pt/pt_BR/cadu/medium/pt_BR-cadu-medium.onnx", size: 63221984, sha256: "d5a662e3f606d5a49dd29ba9ce90c304ae45dd9543f8b0c773bcb0de282499de" },
+    Remote { path: "cadu.onnx.json", url: "https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/pt/pt_BR/cadu/medium/pt_BR-cadu-medium.onnx.json", size: 6256, sha256: "28c27ae86debf5e304176c5be533bbb3a483e456f42272eeb7dbfede48dae741" },
+    Remote { path: "jeff.onnx", url: "https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/pt/pt_BR/jeff/medium/pt_BR-jeff-medium.onnx", size: 63221984, sha256: "82ddcdb01a0342f078bd89ce2815eda27185818d15e15f06fb9a72ac3bce94e1" },
+    Remote { path: "jeff.onnx.json", url: "https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/pt/pt_BR/jeff/medium/pt_BR-jeff-medium.onnx.json", size: 6256, sha256: "8dc6e33760a02bc217ae83f8a8ede973c08b0e46c240f48f7f9fb9f0dbe45e0b" },
+];
+
+/// Whisper base, para ouvir as referências (MIT).
+pub(super) const LISTENER: &[Remote] = &[
+    Remote { path: "config.json", url: "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/config.json", size: 2309, sha256: "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a" },
+    Remote { path: "model.bin", url: "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/model.bin", size: 145217532, sha256: "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9" },
+    Remote { path: "tokenizer.json", url: "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/tokenizer.json", size: 2203239, sha256: "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab" },
+    Remote { path: "vocabulary.txt", url: "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/vocabulary.txt", size: 459861, sha256: "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913" },
+];
+
 pub(super) const KOKORO: &[Remote] = &[
     Remote { path: "model.onnx", url: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx", size: 325532387, sha256: "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5" },
     Remote { path: "voices.bin", url: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin", size: 28214398, sha256: "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d" },

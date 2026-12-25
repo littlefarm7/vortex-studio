@@ -29,7 +29,7 @@ pub use memories::Memory;
 pub use production::{DocKind, DocVersion, NewRender, Render};
 pub use projects::{Format, Project};
 pub use skills::{Author, Skill, SkillEvent, SkillVersion, VersionStatus};
-pub use video::{Blueprint, BlueprintVersion, VideoRef};
+pub use video::{Blueprint, BlueprintVersion, VideoRef, COMMON_PACE};
 
 use rusqlite::Connection;
 use std::{

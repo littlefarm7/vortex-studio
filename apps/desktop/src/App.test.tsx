@@ -28,7 +28,8 @@ function backend(channels: Channel[], handlers: Record<string, (args: any) => un
     if (cmd === "list_projects") return [...projects];
     if (cmd === "get_settings") return { storage_root: "/docs/VortexStudio", database: "", logs: null, version: "0.1.0" };
     if (cmd === "engine_status") return "ready";
-    if (cmd === "setup_status") return { ffmpeg: true, node: true, yt_dlp: true, engine: true, voice: true, voicebox: true, model: true };
+    if (cmd === "setup_status") return { ffmpeg: true, node: true, yt_dlp: true, engine: true, voice: true, voicebox: true, piper: true, listener: true, model: true };
+    if (cmd === "narrator_status") return { voicebox: false, kokoro: false, qwen: false, piper: false, listener: true, designer: false, voices: [] };
     if (cmd === "get_autonomy") return false;
     if (cmd === "run_state") return { active: null, queued: 0 };
     if (cmd === "get_generator") return { source: "off", limit: 5, has_key: false, installed: false };
@@ -36,6 +37,7 @@ function backend(channels: Channel[], handlers: Record<string, (args: any) => un
     if (cmd === "detect_tools") return [];
     if (cmd === "media_base") return "http://127.0.0.1:1/t";
     if (cmd === "get_model") return { provider: "ollama", model: "modelo-local" };
+    if (cmd === "list_scripts") return [];
     if (cmd === "list_conversations" || cmd === "list_memories" || cmd === "list_skills" || cmd === "list_sources" || cmd === "list_blueprints" || cmd === "list_references" || cmd === "list_events" || cmd === "list_assets") return [];
     throw new Error(`comando inesperado: ${cmd}`);
   });
@@ -326,9 +328,11 @@ const reference = (over: Partial<VideoRef> = {}): VideoRef => ({
 test("baixar pelo link exige confirmar a permissão", async () => {
   const ref = reference();
   let downloaded: unknown = null;
+  let listener = false;
   backend([channel()], {
     list_references: () => [{ ...ref }],
     detect_tools: () => [{ id: "yt-dlp", version: "1" }, { id: "whisper", version: null }],
+    narrator_status: () => ({ voicebox: false, kokoro: false, qwen: false, piper: false, listener, designer: false, voices: [] }),
     download_reference: (args) => {
       downloaded = args.rights;
       ref.file = "video.mp4";
@@ -346,6 +350,13 @@ test("baixar pelo link exige confirmar a permissão", async () => {
   expect(downloaded).toBe(true);
   expect(await screen.findByText("Pronta para analisar")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Transcrever" })).not.toBeInTheDocument();
+  expect(screen.getByText(/instale “Ouvir as referências”/)).toBeInTheDocument();
+  // Com o ouvinte do aplicativo, dá para transcrever sem instalar nada à parte.
+  listener = true;
+  await user.click(areaNav(/^Roteiros/));
+  await user.click(areaNav(/^Referências/));
+  expect(await screen.findByRole("button", { name: "Transcrever" })).toBeEnabled();
+  expect(screen.queryByText(/instale “Ouvir as referências”/)).not.toBeInTheDocument();
 });
 
 test("análise mostra medidas, um item por plano e pede o Blueprint", async () => {
@@ -581,7 +592,7 @@ test("vozes do VoiceStudio: instalar, escolher e ver o aviso de licença", async
     { id: "supertonic3|M1", name: "M1", engine_name: "Supertonic-3", non_commercial: false },
   ];
   backend([], {
-    narrator_status: () => ({ voicebox: false, kokoro: false, qwen: false, designer: false, voices: [] }),
+    narrator_status: () => ({ voicebox: false, piper: false, listener: false, kokoro: false, qwen: false, designer: false, voices: [] }),
     get_settings: () => ({ storage_root: "/d", database: "/d/db", logs: null, version: "0.2.0" }),
     get_voice: () => voice,
     set_voice: (args) => void (voice = args.voice as typeof voice),
@@ -632,7 +643,7 @@ test("tela Criar: cada tema vira um vídeo, com as escolhas do usuário", async 
     set_autonomy: (args) => void (autonomous = args.on as boolean),
     get_generator: () => ({ source: "muse-code", limit: 5, has_key: false, installed: true }),
     list_blueprints: () => [{ id: 4, title: "Mapas sóbrios", is_mold: true }],
-    narrator_status: () => ({ voicebox: false, kokoro: true, qwen: false, designer: false, voices: [] }),
+    narrator_status: () => ({ voicebox: false, piper: false, listener: false, kokoro: true, qwen: false, designer: false, voices: [] }),
     get_voice: () => null,
     queue_messages: (args) => {
       queue = args.requests;
@@ -759,7 +770,7 @@ test("resposta pedida no celular aparece no computador, desde o começo", async 
 test("celular: ligar, parear e remover", async () => {
   const status = { enabled: false, addresses: ["192.168.0.5:47810"], devices: [] as object[] };
   backend([], {
-    narrator_status: () => ({ voicebox: false, kokoro: false, qwen: false, designer: false, voices: [] }),
+    narrator_status: () => ({ voicebox: false, piper: false, listener: false, kokoro: false, qwen: false, designer: false, voices: [] }),
     get_voice: () => ({ engine: "system", model: "" }),
     get_search_key: () => false,
     celular_status: () => ({ ...status }),
@@ -799,7 +810,7 @@ test("um link com defeito não impede as outras referências de entrarem no mold
 });
 
 test("prepara o computador com um clique, e um erro não para os outros", async () => {
-  const status = { ffmpeg: false, node: false, yt_dlp: true, engine: false, voice: false, voicebox: false, model: false };
+  const status = { ffmpeg: false, node: false, yt_dlp: true, engine: false, voice: false, voicebox: false, piper: true, listener: true, model: false };
   const installed: string[] = [];
   backend([channel()], {
     setup_status: () => ({ ...status }),

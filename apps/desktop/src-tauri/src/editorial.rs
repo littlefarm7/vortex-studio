@@ -195,7 +195,11 @@ pub fn get_script(
         let version = version.unwrap_or(script.version);
         let doc = vortex_editorial::load_version(s, &channel_id, id, version)?;
         Ok(ScriptView {
-            issues: vortex_editorial::check(&doc, &s.list_sources(&channel_id)?),
+            issues: vortex_editorial::check(
+                &doc,
+                &s.list_sources(&channel_id)?,
+                s.mold_pace(&channel_id)?,
+            ),
             versions: s.list_script_versions(&channel_id, id)?,
             script,
             version,

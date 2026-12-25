@@ -27,6 +27,9 @@ pub struct PlanDoc {
     pub script_version: u32,
     pub style: Style,
     pub captions: bool,
+    /// Ritmo da narração, em palavras por minuto. Vazio: o natural da voz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace: Option<f64>,
     pub music: Option<Music>,
     pub scenes: Vec<PlanScene>,
 }
@@ -660,7 +663,8 @@ pub fn load_or_create(
     let (version, doc) = script(store, channel_id, project_id)?;
     let style = mold_style(store, channel_id)?;
     let images = assets::list(&store.channel_dir(channel_id)?)?;
-    let plan = from_script(&doc, version, style, &images);
+    let mut plan = from_script(&doc, version, style, &images);
+    plan.pace = store.mold_pace(channel_id)?;
     let number = store_plan(
         store,
         channel_id,
@@ -857,6 +861,7 @@ fn from_script(
         script_version,
         style,
         captions: true,
+        pace: None,
         music: None,
         scenes,
     }

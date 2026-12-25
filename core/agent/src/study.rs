@@ -78,7 +78,11 @@ impl Agent {
             good.push((id, r.title));
         }
         let seen: Vec<_> = stream::iter(good)
-            .map(|(id, title)| async move { (id, title, self.study(channel_id, id).await) })
+            .map(|(id, title)| async move {
+                let (seen, ()) =
+                    tokio::join!(self.study(channel_id, id), self.listen(channel_id, id));
+                (id, title, seen)
+            })
             .buffered(TOGETHER)
             .collect()
             .await;
@@ -139,6 +143,13 @@ impl Agent {
             ));
         }
         Ok(out)
+    }
+
+    /// Mede o ritmo da fala. Sem o ouvinte instalado, só não há esse dado.
+    async fn listen(&self, channel_id: &str, id: i64) {
+        if let Some(listener) = self.studio.as_ref().and_then(|s| s.narrator.listener()) {
+            video::listen(&self.store, channel_id, id, &listener).await;
+        }
     }
 
     /// Ficha curta de um estudo, guardada junto dele. Sem resposta, vale o estudo cortado.

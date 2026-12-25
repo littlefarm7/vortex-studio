@@ -22,6 +22,7 @@ use std::{
     time::Duration,
 };
 use vortex_native_tools::{run, run_with, CommandSpec};
+use vortex_video_analysis::Listener;
 
 const SCRIPT: &str = include_str!("../../../narrator/speak.py");
 const OVERRIDES: &str = include_str!("../../../narrator/overrides.txt");
@@ -87,6 +88,12 @@ const QWEN_VOICES: &[(&str, &str, &str, &[u8])] = &[
         include_bytes!("../../../narrator/voices/jornalistica.flac"),
     ),
 ];
+const PIPER_VOICES: &[(&str, &str)] = &[
+    ("faber", "Faber, masculina"),
+    ("cadu", "Cadu, masculina e pausada"),
+    ("jeff", "Jeff, masculina e firme"),
+];
+const LISTEN: &str = include_str!("../../../narrator/listen.py");
 const KOKORO_VOICES: &[(&str, &str)] = &[
     ("pm_alex", "Alex, masculina"),
     ("pm_santa", "Santa, masculina"),
@@ -100,6 +107,10 @@ pub enum Component {
     Voicebox,
     Kokoro,
     Qwen,
+    /// Piper: a voz mais leve, para computadores simples.
+    Piper,
+    /// Não fala: ouve as referências, para medir o ritmo da narração delas.
+    Listener,
     /// Cria vozes por descrição, para o Voicebox e o Qwen. Opcional.
     Designer,
 }
@@ -109,6 +120,8 @@ impl Component {
         match self {
             Self::Voicebox => voicebox::FOLDER,
             Self::Kokoro => "kokoro",
+            Self::Piper => "piper",
+            Self::Listener => "listener",
             Self::Qwen => "qwen",
             Self::Designer => "designer",
         }
@@ -118,6 +131,8 @@ impl Component {
         match self {
             Self::Voicebox => files::VOICEBOX,
             Self::Kokoro => files::KOKORO,
+            Self::Piper => files::PIPER,
+            Self::Listener => files::LISTENER,
             Self::Qwen => files::QWEN,
             Self::Designer => files::DESIGNER,
         }
@@ -129,6 +144,8 @@ impl Component {
             Self::Voicebox => Some(include_str!("../../../narrator/voicebox.txt")),
             Self::Kokoro => Some(include_str!("../../../narrator/kokoro.txt")),
             Self::Qwen => Some(include_str!("../../../narrator/qwen.txt")),
+            Self::Piper => Some(include_str!("../../../narrator/piper.txt")),
+            Self::Listener => Some(include_str!("../../../narrator/listener.txt")),
             Self::Designer => None,
         }
     }
@@ -157,6 +174,8 @@ pub struct NarratorStatus {
     pub voicebox: bool,
     pub kokoro: bool,
     pub qwen: bool,
+    pub piper: bool,
+    pub listener: bool,
     pub designer: bool,
     pub voices: Vec<NarratorVoice>,
 }
@@ -203,6 +222,8 @@ impl Narrator {
             voicebox: self.ready(Component::Voicebox),
             kokoro: self.ready(Component::Kokoro),
             qwen: self.ready(Component::Qwen),
+            piper: self.ready(Component::Piper),
+            listener: self.ready(Component::Listener),
             designer: self.ready(Component::Designer),
             voices: self.voices(),
         }
@@ -212,6 +233,25 @@ impl Narrator {
         let marker = self.dir.join(component.folder()).join(MARKER);
         fs::read_to_string(marker).is_ok_and(|v| v == component.version())
             && (component != Component::Designer || self.speaks_samples())
+    }
+
+    /// O Piper do Vortex fala: uma voz que o acompanha ou um arquivo do usuário.
+    pub(crate) fn speaks_piper(&self) -> bool {
+        self.ready(Component::Piper)
+    }
+
+    /// Quem ouve as referências, se estiver instalado.
+    pub fn listener(&self) -> Option<Listener> {
+        if !self.ready(Component::Listener) {
+            return None;
+        }
+        let dir = self.dir.join(Component::Listener.folder());
+        let script = dir.join("listen.py");
+        fs::write(&script, LISTEN).ok()?;
+        Some(Listener {
+            program: self.python(Component::Listener),
+            args: vec!["-I".into(), script, dir],
+        })
     }
 
     /// Há um narrador que repete uma voz de referência.
@@ -258,6 +298,11 @@ impl Narrator {
             KOKORO_VOICES
                 .iter()
                 .map(|(id, name)| voice("kokoro", id, name, false)),
+        );
+        out.extend(
+            PIPER_VOICES
+                .iter()
+                .map(|(id, name)| voice("piper", id, name, false)),
         );
         out
     }
@@ -446,6 +491,7 @@ impl Narrator {
             }
             VoiceEngine::Kokoro => Component::Kokoro,
             VoiceEngine::Qwen => Component::Qwen,
+            VoiceEngine::Piper => Component::Piper,
             _ => return Ok(()),
         };
         self.speak(component, &voice.model, lines, progress).await
@@ -476,6 +522,17 @@ impl Narrator {
                 return missing_voice();
             }
             json!({ "action": "kokoro", "folder": folder, "voice": voice, "items": items })
+        } else if component == Component::Piper {
+            let model = if PIPER_VOICES.iter().any(|(id, _)| *id == voice) {
+                folder.join(format!("{voice}.onnx"))
+            } else {
+                PathBuf::from(voice)
+            };
+            // Sem a instalação, o aviso é outro, logo adiante.
+            if self.ready(component) && !model.is_file() {
+                return missing_voice();
+            }
+            json!({ "action": "piper", "model": model, "items": items })
         } else {
             let (sample, text) = self.sample(voice, tmp.path())?;
             json!({ "action": "qwen", "folder": folder, "sample": sample, "sample_text": text, "items": items })
@@ -880,8 +937,8 @@ mod tests {
         assert!(n.sample("../../segredo", tmp.path()).is_err());
         assert!(n.delete_voice("../x").is_err());
         assert!(n.sample("serena", tmp.path()).is_ok());
-        // Sete vozes no Voicebox, as mesmas no Qwen e três do Kokoro.
-        assert_eq!(n.status().voices.len(), 17);
+        // Sete vozes no Voicebox, as mesmas no Qwen três do Kokoro e três do Piper.
+        assert_eq!(n.status().voices.len(), 20);
         assert_eq!(n.status().voices[0].engine, "voicebox");
         let progress: Progress = Arc::new(|_, _| {});
         let line = |t: &str| Line {

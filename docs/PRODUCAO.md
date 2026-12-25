@@ -55,7 +55,8 @@ As opções:
 - **Voicebox:** o narrador principal. Vozes naturais, iguais em todas as cenas, em 23 línguas. Sem placa de vídeo, de 3 a 6 segundos por segundo de fala.
 - **VoiceStudio:** usa as vozes do aplicativo VoiceStudio, instalado à parte. Confira a licença do motor escolhido: o OmniVoice, padrão dele, não permite uso comercial.
 - **Voz do sistema:** robótica. No Linux, exige o pacote `espeak-ng`.
-- **Piper:** para quem já tem uma voz `.onnx`. Instale com `pip install piper-tts`, baixe uma voz `.onnx` em português com o arquivo `.json` ao lado e escolha-a em Configurações. Confira a licença da voz.
+- **Piper:** o mais leve. O Vortex o instala com três vozes brasileiras em domínio público. Aceita também um arquivo `.onnx` seu, com o `.json` ao lado; confira a licença dele.
+- **Ritmo:** o campo `pace` do plano, em palavras por minuto, vem do molde quando a fala das referências passa de 175. A voz acelera até 1,6 vez, sem mudar o tom.
 - **Gravação:** adicione o áudio em **Assets** e escolha-o ao editar a cena.
 
 Só as cenas que mudaram são narradas de novo.

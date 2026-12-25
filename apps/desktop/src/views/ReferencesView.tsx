@@ -9,6 +9,8 @@ export function ReferencesView({ channel, onAnalysis }: { channel: Channel; onAn
   const jobs = useJobs();
   const [refs, setRefs] = useState<VideoRef[] | null>(null);
   const [tools, setTools] = useState<ToolStatus[]>([]);
+  /** Nulo enquanto não se sabe. */
+  const [listens, setListens] = useState<boolean | null>(null);
   const [url, setUrl] = useState("");
   const { busy, error, run } = useAction();
   const available = channel.folder_status === "available";
@@ -17,6 +19,7 @@ export function ReferencesView({ channel, onAnalysis }: { channel: Channel; onAn
   const load = async () => setRefs(await api.listReferences(channel.id));
   const running = Object.values(jobs).filter((j) => j.running).length;
   useEffect(() => void run(load), [channel, running]);
+  useEffect(() => void api.narratorStatus().then((s) => setListens(s.listener), () => {}), []);
   useEffect(() => void api.detectTools().then(setTools, () => setTools([])), []);
 
   return (
@@ -60,6 +63,9 @@ export function ReferencesView({ channel, onAnalysis }: { channel: Channel; onAn
         <button className="button" disabled={busy || !url.trim()}>Adicionar link</button>
       </form>
       <ErrorNote message={error} />
+      {listens === false && refs?.some((r) => !r.transcript) && (
+        <p className="muted">Para a sua narração seguir o ritmo da fala delas, instale “Ouvir as referências” em Ferramentas.</p>
+      )}
       {refs?.length === 0 && <p>Nenhuma referência.</p>}
       <ul className="rows">
         {refs?.map((r) => (
@@ -68,7 +74,7 @@ export function ReferencesView({ channel, onAnalysis }: { channel: Channel; onAn
             channel={channel}
             reference={r}
             canDownload={has("yt-dlp")}
-            canTranscribe={has("whisper")}
+            canTranscribe={listens === true || has("whisper")}
             onChanged={load}
             onAnalysis={onAnalysis}
           />

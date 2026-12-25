@@ -374,6 +374,8 @@ export interface PlanDoc {
   script_version: number;
   style: { background: string; text: string; accent: string };
   captions: boolean;
+  /** Palavras por minuto. Ausente: o ritmo natural da voz. */
+  pace?: number | null;
   music: { file: string; volume: number } | null;
   scenes: PlanScene[];
 }
@@ -422,12 +424,12 @@ export interface Voice {
   model: string;
 }
 
-export type NarratorComponent = "voicebox" | "kokoro" | "qwen" | "designer";
+export type NarratorComponent = "voicebox" | "kokoro" | "qwen" | "piper" | "listener" | "designer";
 
 export interface NarratorVoice {
   id: string;
   name: string;
-  engine: "voicebox" | "kokoro" | "qwen";
+  engine: "voicebox" | "piper" | "kokoro" | "qwen";
   custom: boolean;
 }
 
@@ -438,12 +440,16 @@ export interface SetupStatus {
   engine: boolean;
   voice: boolean;
   voicebox: boolean;
+  piper: boolean;
+  listener: boolean;
   model: boolean;
 }
 
 export type Program = "ffmpeg" | "node" | "yt-dlp";
 
 export interface NarratorStatus {
+  piper: boolean;
+  listener: boolean;
   voicebox: boolean;
   kokoro: boolean;
   qwen: boolean;

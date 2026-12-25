@@ -194,9 +194,13 @@ pub async fn transcribe_reference(
     id: i64,
 ) -> CmdResult<()> {
     let store = own_store(&app)?;
+    let listener = crate::production::narrator(&app)?.listener();
     state
         .jobs
-        .run(&job_id(id), video::transcribe(&store, &channel_id, id))
+        .run(
+            &job_id(id),
+            video::transcribe(&store, &channel_id, id, listener.as_ref()),
+        )
         .await?;
     Ok(())
 }

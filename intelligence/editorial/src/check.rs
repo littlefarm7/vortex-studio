@@ -30,7 +30,8 @@ impl std::fmt::Display for Issue {
 }
 
 /// Erros impedem gravar. Avisos orientam a revisão.
-pub fn check(doc: &ScriptDoc, sources: &[Source]) -> Vec<Issue> {
+/// `pace` é o ritmo da fala no molde, em palavras por minuto, quando acelerado.
+pub fn check(doc: &ScriptDoc, sources: &[Source], pace: Option<f64>) -> Vec<Issue> {
     let mut issues = Vec::new();
     let mut add = |severity, scene, message: String| {
         issues.push(Issue {
@@ -60,7 +61,7 @@ pub fn check(doc: &ScriptDoc, sources: &[Source]) -> Vec<Issue> {
     }
     let kinds: HashMap<i64, SourceKind> = sources.iter().map(|s| (s.id, s.kind)).collect();
     for scene in &doc.scenes {
-        for (severity, message) in check_scene(scene, &kinds) {
+        for (severity, message) in check_scene(scene, &kinds, pace) {
             add(severity, Some(scene.number), message);
         }
     }
@@ -84,7 +85,11 @@ pub fn check(doc: &ScriptDoc, sources: &[Source]) -> Vec<Issue> {
     issues
 }
 
-fn check_scene(scene: &Scene, kinds: &HashMap<i64, SourceKind>) -> Vec<(Severity, String)> {
+fn check_scene(
+    scene: &Scene,
+    kinds: &HashMap<i64, SourceKind>,
+    pace: Option<f64>,
+) -> Vec<(Severity, String)> {
     let mut out = Vec::new();
     let narration = scene.narration.trim();
     if narration.is_empty()
@@ -103,7 +108,17 @@ fn check_scene(scene: &Scene, kinds: &HashMap<i64, SourceKind>) -> Vec<(Severity
         ));
     }
     let words = narration.split_whitespace().count() as f64;
-    let needed = words / WORDS_PER_SECOND;
+    let speed = pace.map_or(WORDS_PER_SECOND, |p| p / 60.0);
+    let needed = words / speed;
+    if pace.is_some() && words > 0.0 && needed < scene.duration_seconds * 0.6 {
+        out.push((
+            Severity::Warning,
+            format!(
+                "A narração das referências é rápida: nesta cena cabem cerca de {:.0} palavras, e há {words:.0}. Escreva mais ou encurte a cena, para não sobrar silêncio.",
+                scene.duration_seconds * speed
+            ),
+        ));
+    }
     if needed > scene.duration_seconds * 1.2 {
         out.push((
             Severity::Warning,
