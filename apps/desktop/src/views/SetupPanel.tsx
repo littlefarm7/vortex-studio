@@ -11,7 +11,7 @@ const ITEMS: { id: Item; name: string; about: string; size: string; optional?: b
   { id: "engine", name: "Motor de vídeo", about: "Desenha as cenas. Precisa do Node.js.", size: "400 MB" },
   { id: "voicebox", name: "Voz natural, Voicebox", about: "Narra os vídeos em português e em outras 22 línguas.", size: "5 GB; com placa NVIDIA, até 9 GB" },
   { id: "piper", name: "Voz leve, Piper", about: "Narra quase na hora, mesmo em computador simples.", size: "270 MB", optional: true },
-  { id: "listener", name: "Ouvir as referências", about: "Mede o ritmo da fala dos vídeos que você copia, para a sua narração seguir igual.", size: "270 MB", optional: true },
+  { id: "listener", name: "Ouvir as referências", about: "Ouve os vídeos de referência com o Hex (Parakeet v3) e mede o ritmo da fala, para a sua narração seguir igual.", size: "900 MB", optional: true },
   { id: "yt_dlp", name: "yt-dlp", about: "Baixa vídeos de referência por link, quando permitido.", size: "35 MB", optional: true },
 ];
 

@@ -127,5 +127,6 @@ O aplicativo não distribui o Remotion: ele é baixado pelo usuário. O uso é g
 - [Decisão: Voicebox como narrador principal](docs/adr/0011-voicebox.md)
 - [Decisão: ritmo da narração e Piper](docs/adr/0012-ritmo-e-piper.md)
 - [Decisão: IA local com um clique](docs/adr/0013-ia-local.md)
+- [Decisão: Hex como ouvinte das referências](docs/adr/0014-hex.md)
 - [Decisão: cenas em código](docs/adr/0007-cenas-em-codigo.md)
 - [Decisão: assistente sem interrupções](docs/adr/0006-autonomia.md)

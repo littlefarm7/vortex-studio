@@ -127,15 +127,23 @@ impl Component {
         }
     }
 
-    fn files(self) -> &'static [Remote] {
-        match self {
+    fn files(self) -> Vec<&'static Remote> {
+        let list: &'static [Remote] = match self {
             Self::Voicebox => files::VOICEBOX,
             Self::Kokoro => files::KOKORO,
             Self::Piper => files::PIPER,
-            Self::Listener => files::LISTENER,
+            Self::Listener => {
+                // O Hex vem por sistema e processador; o modelo é o mesmo para todos.
+                let mut out: Vec<&'static Remote> = files::hex()
+                    .map(|hex| hex.files.iter().collect())
+                    .unwrap_or_default();
+                out.extend(files::LISTENER.iter());
+                return out;
+            }
             Self::Qwen => files::QWEN,
             Self::Designer => files::DESIGNER,
-        }
+        };
+        list.iter().collect()
     }
 
     /// Bibliotecas próprias. O criador de vozes usa as do Voicebox ou as do Qwen.
@@ -153,7 +161,7 @@ impl Component {
     fn version(self) -> String {
         let mut hasher = Sha256::new();
         hasher.update(self.requirements().unwrap_or_default());
-        for file in self.files() {
+        for file in &self.files() {
             hasher.update(file.sha256);
         }
         hex(&hasher.finalize()[..8])
@@ -318,6 +326,12 @@ impl Narrator {
         if component == Component::Voicebox {
             self.close_voicebox();
         }
+        if component == Component::Listener && files::hex().is_none() {
+            return fail(
+                "unsupported",
+                "Este sistema ainda não tem suporte ao ouvinte Hex. No macOS, é preciso um Mac com chip Apple.",
+            );
+        }
         let dir = self.dir.join(component.folder());
         fs::create_dir_all(&dir)?;
         let _ = fs::remove_file(dir.join(MARKER));
@@ -366,9 +380,18 @@ impl Narrator {
             let _ = fs::remove_dir_all(self.dir.join("cache"));
             installed?;
         }
-        download(component.files(), &dir, "Baixando a voz", progress).await?;
+        let files: Vec<Remote> = component.files().into_iter().cloned().collect();
+        let step = if component == Component::Listener {
+            "Baixando o ouvinte"
+        } else {
+            "Baixando a voz"
+        };
+        download(&files, &dir, step, progress).await?;
         if component == Component::Voicebox {
             voicebox::unpack(&dir)?;
+        }
+        if component == Component::Listener {
+            unpack_listener(&dir)?;
         }
         fs::write(dir.join(MARKER), component.version())?;
         Ok(())
@@ -720,6 +743,39 @@ fn missing_voice<T>() -> Result<T> {
     )
 }
 
+/// No macOS o Hex vem dentro de um zip; nos outros sistemas já chega pronto.
+fn unpack_listener(dir: &Path) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        let archive = dir.join("hex.zip");
+        let broken = |e: zip::result::ZipError| std::io::Error::other(e.to_string());
+        let mut zip = zip::ZipArchive::new(fs::File::open(&archive)?).map_err(broken)?;
+        let mut bytes = Vec::new();
+        zip.by_name("Hex.app/Contents/MacOS/hex")
+            .map_err(broken)?
+            .read_to_end(&mut bytes)?;
+        let partial = dir.join("hex.parcial");
+        fs::write(&partial, bytes)?;
+        make_executable(&partial)?;
+        fs::rename(partial, dir.join("hex"))?;
+        let _ = fs::remove_file(archive);
+    }
+    #[cfg(unix)]
+    if !cfg!(target_os = "macos") {
+        make_executable(&dir.join("hex"))?;
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn make_executable(path: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755))?;
+    Ok(())
+}
+
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -922,6 +978,28 @@ mod tests {
         assert_eq!(
             why_it_stopped(Some(1), &python),
             (false, "ValueError: texto vazio".into())
+        );
+    }
+
+    #[test]
+    fn the_listener_brings_hex_and_the_parakeet_model() {
+        let files = Component::Listener.files();
+        assert!(files.iter().any(|file| file.path
+            == "support/models/parakeet-tdt-0.6b-v3-Q8_0.gguf"
+            && file.size == 739_508_576));
+        let expected = if cfg!(target_os = "windows") { 3 } else { 2 };
+        if files::hex().is_some() {
+            assert_eq!(files.len(), expected);
+            assert!(files
+                .iter()
+                .any(|file| matches!(file.path, "hex" | "hex.zip" | "hex.com")));
+        } else {
+            assert_eq!(files.len(), 1);
+        }
+        assert_ne!(
+            Component::Listener.version(),
+            Component::Kokoro.version(),
+            "cada componente tem a sua versão"
         );
     }
 

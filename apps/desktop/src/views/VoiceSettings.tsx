@@ -44,8 +44,8 @@ const COMPONENTS: { id: NarratorComponent; name: string; about: string; size: st
   {
     id: "listener",
     name: "Ouvir as referências",
-    about: "Transcreve a fala dos vídeos de referência e mede o ritmo dela. Se a narração copiada for acelerada, a do seu vídeo também será.",
-    size: "Baixa cerca de 270 MB.",
+    about: "Transcreve a fala dos vídeos de referência com o Hex (Parakeet v3) e mede o ritmo dela. Se a narração copiada for acelerada, a do seu vídeo também será.",
+    size: "Baixa cerca de 900 MB. No macOS, exige chip Apple.",
   },
   {
     id: "designer",

@@ -75,6 +75,7 @@ export function ReferencesView({ channel, onAnalysis }: { channel: Channel; onAn
             reference={r}
             canDownload={has("yt-dlp")}
             canTranscribe={listens === true || has("whisper")}
+            listening={listens === true}
             onChanged={load}
             onAnalysis={onAnalysis}
           />
@@ -84,11 +85,12 @@ export function ReferencesView({ channel, onAnalysis }: { channel: Channel; onAn
   );
 }
 
-function Reference({ channel, reference: r, canDownload, canTranscribe, onChanged, onAnalysis }: {
+function Reference({ channel, reference: r, canDownload, canTranscribe, listening, onChanged, onAnalysis }: {
   channel: Channel;
   reference: VideoRef;
   canDownload: boolean;
   canTranscribe: boolean;
+  listening: boolean;
   onChanged: () => Promise<void>;
   onAnalysis: () => void;
 }) {
@@ -182,7 +184,7 @@ function Reference({ channel, reference: r, canDownload, canTranscribe, onChange
                   className="button"
                   disabled={working}
                   onClick={() =>
-                    startJob(r.id, "Transcrevendo. Na primeira vez, o Whisper baixa o modelo dele", () =>
+                    startJob(r.id, listening ? "Transcrevendo com o Hex" : "Transcrevendo. Na primeira vez, o Whisper baixa o modelo dele", () =>
                       api.transcribeReference(channel.id, r.id),
                     )
                   }

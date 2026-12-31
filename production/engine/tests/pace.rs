@@ -1,4 +1,4 @@
-//! Uma referência com fala acelerada gera uma narração acelerada. Baixa cerca de 600 MB.
+//! Uma referência com fala acelerada gera uma narração acelerada. Baixa cerca de 1,3 GB.
 //!
 //! `VORTEX_NARRATOR_DIR` guarda a instalação entre execuções.
 
@@ -146,7 +146,8 @@ async fn a_fast_reference_makes_a_fast_narration() {
         seconds(&natural),
         seconds(&fast)
     );
-    assert!((1.2..=1.6).contains(&gain), "{gain}");
+    // O ganho máximo é 1,6; a duração arredondada dos wav pode passar um pouco disso.
+    assert!((1.2..=1.62).contains(&gain), "{gain}");
     if let Some(dir) = std::env::var_os("VORTEX_KEEP") {
         let dir = std::path::PathBuf::from(dir);
         fs::write(dir.join("ritmo-natural.wav"), natural).unwrap();

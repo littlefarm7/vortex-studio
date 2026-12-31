@@ -39,7 +39,7 @@ Sem placa de vídeo, cada segundo de fala leva de 3 a 6 segundos. Para rascunhos
 
 Alguns vídeos têm a fala acelerada. O Vortex copia isso:
 
-1. Em **Ferramentas**, instale **Ouvir as referências**.
+1. Em **Ferramentas**, instale **Ouvir as referências**. Ele usa o Hex com o modelo Parakeet v3, que rodam no seu computador sem internet.
 2. Adicione os vídeos em **Referências** e peça o molde ao assistente. Ele ouve cada um e mede as palavras por minuto.
 3. Crie o vídeo. Se as referências falam rápido, o roteiro vem com mais texto por cena, e a voz acelera sem ficar mais fina.
 

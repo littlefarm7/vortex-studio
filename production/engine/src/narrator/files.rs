@@ -2,6 +2,7 @@
 //!
 //! Um arquivo trocado na origem é recusado.
 
+#[derive(Clone)]
 pub struct Remote {
     pub path: &'static str,
     pub url: &'static str,
@@ -30,12 +31,56 @@ pub(super) const PIPER: &[Remote] = &[
     Remote { path: "jeff.onnx.json", url: "https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/pt/pt_BR/jeff/medium/pt_BR-jeff-medium.onnx.json", size: 6256, sha256: "8dc6e33760a02bc217ae83f8a8ede973c08b0e46c240f48f7f9fb9f0dbe45e0b" },
 ];
 
-/// Whisper base, para ouvir as referências (MIT).
+/// Parakeet v3, o modelo que o Hex usa para ouvir as referências (CC-BY-4.0).
 pub(super) const LISTENER: &[Remote] = &[
-    Remote { path: "config.json", url: "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/config.json", size: 2309, sha256: "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a" },
-    Remote { path: "model.bin", url: "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/model.bin", size: 145217532, sha256: "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9" },
-    Remote { path: "tokenizer.json", url: "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/tokenizer.json", size: 2203239, sha256: "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab" },
-    Remote { path: "vocabulary.txt", url: "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/vocabulary.txt", size: 459861, sha256: "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913" },
+    Remote { path: "support/models/parakeet-tdt-0.6b-v3-Q8_0.gguf", url: "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v3-gguf/resolve/85ac09ea12fc4b1112fa76810059364bc6adc9de/parakeet-tdt-0.6b-v3-Q8_0.gguf", size: 739508576, sha256: "5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7" },
+];
+
+/// Uma versão do Hex (MIT) por sistema e processador. No macOS, o binário vem dentro do zip.
+pub(super) struct Hex {
+    pub os: &'static str,
+    pub arch: &'static str,
+    pub files: &'static [Remote],
+}
+
+/// O Hex deste sistema e processador, se houver.
+pub(super) fn hex() -> Option<&'static Hex> {
+    let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
+    HEX.iter().find(|hex| hex.os == os && hex.arch == arch)
+}
+
+pub(super) const HEX: &[Hex] = &[
+    Hex {
+        os: "linux",
+        arch: "x86_64",
+        files: &[Remote { path: "hex", url: "https://github.com/anomalyco/hex/releases/download/v3.9.1/hex-3.9.1-linux-x64", size: 151335264, sha256: "c954afdfa9cc596fe56c4b8cd4f7c48a72544ff62c453c1ab85669a2d8a5889e" }],
+    },
+    Hex {
+        os: "linux",
+        arch: "aarch64",
+        files: &[Remote { path: "hex", url: "https://github.com/anomalyco/hex/releases/download/v3.9.1/hex-3.9.1-linux-arm64", size: 132674376, sha256: "9fafffd0b1da47dcc01deed822cfe00ee8a965f15560e1e282091ac8fbdb6ff1" }],
+    },
+    Hex {
+        os: "windows",
+        arch: "x86_64",
+        files: &[
+            Remote { path: "hex.com", url: "https://github.com/anomalyco/hex/releases/download/v3.9.1/hex-3.9.1-windows-x64.com", size: 358328, sha256: "95aba60a3acaedb0f4a2f64a52c854c828ea87e5f99b22ca2061b4fb9089f3d9" },
+            Remote { path: "hex.exe", url: "https://github.com/anomalyco/hex/releases/download/v3.9.1/hex-3.9.1-windows-x64.exe", size: 136034232, sha256: "846e22792cda7a24328d1e1812030f818f871e695b0f9fac3b6c66f8ed85d1e7" },
+        ],
+    },
+    Hex {
+        os: "windows",
+        arch: "aarch64",
+        files: &[
+            Remote { path: "hex.com", url: "https://github.com/anomalyco/hex/releases/download/v3.9.1/hex-3.9.1-windows-arm64.com", size: 343992, sha256: "35f54b0f920a9fec3eb086a6afa102bb4df3933dd13d4601a925020f651da7c9" },
+            Remote { path: "hex.exe", url: "https://github.com/anomalyco/hex/releases/download/v3.9.1/hex-3.9.1-windows-arm64.exe", size: 107231160, sha256: "bcd3c809bb4dfc0bad86998b7408ac88396d41c9ddba682c8e2f373051e26fda" },
+        ],
+    },
+    Hex {
+        os: "macos",
+        arch: "aarch64",
+        files: &[Remote { path: "hex.zip", url: "https://github.com/anomalyco/hex/releases/download/v3.9.1/hex-3.9.1-macos-arm64.zip", size: 48921132, sha256: "5ff121c1438710d85830904ccf0c7100b607acbdca07272166e6235ff250e277" }],
+    },
 ];
 
 pub(super) const KOKORO: &[Remote] = &[

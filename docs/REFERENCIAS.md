@@ -7,7 +7,7 @@ O objetivo é aprender a técnica de um estilo, sem copiar o conteúdo. O usuár
 1. **Referências:** adicione um arquivo de vídeo ou um link. Com o link, o aplicativo busca título e autor no YouTube, Vimeo ou TikTok.
 2. Se só houver o link, escolha o arquivo ou baixe com o yt-dlp, se estiver instalado. É preciso confirmar a permissão.
 3. Clique em **Analisar**.
-4. Opcional: importe uma legenda `.srt` ou `.vtt`, ou transcreva com o Whisper. Isso permite estudar a narrativa.
+4. Opcional: importe uma legenda `.srt` ou `.vtt`, ou transcreva com o ouvinte (Hex com Parakeet v3). Isso permite estudar a narrativa.
 5. **Engenharia reversa:** clique em **Criar o molde com as referências**. Entram todas as do canal. Para usar só algumas, abra **Fazer um Blueprint só com algumas**.
 6. Confira o Blueprint e edite, se precisar. Ele já é uma Skill do canal, e cada mudança atualiza a Skill.
 7. O primeiro Blueprint vira o molde do canal. Para trocar, abra outro e clique em **Usar como molde do canal**.
@@ -37,7 +37,8 @@ Um vídeo de 10 minutos em Full HD levou 46 segundos em um computador de 4 núcl
 ## Programas opcionais
 
 - **yt-dlp:** baixa vídeos por link. Os termos de alguns sites, como o YouTube, limitam downloads.
-- **Whisper:** pacote Python `openai-whisper`. Na primeira vez, ele baixa um modelo da internet.
+- **Ouvir as referências:** usa o [Hex](https://github.com/anomalyco/hex) 3.9.1 (MIT) com o modelo Parakeet v3 em GGUF (CC-BY-4.0). O aplicativo baixa o Hex e o modelo uma vez, na pasta dele; a transcrição roda sem internet. No macOS, exige chip Apple.
+- **Whisper:** pacote Python `openai-whisper`, usado só como alternativa quando o ouvinte não está instalado. Na primeira vez, ele baixa um modelo da internet.
 
 ## Modelo com visão
 
