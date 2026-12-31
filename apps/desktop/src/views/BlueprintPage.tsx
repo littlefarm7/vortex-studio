@@ -163,6 +163,31 @@ export function BlueprintPage({ channel, id, backLabel, onBack, onAsk }: {
           </ul>
         </section>
       )}
+      {(i.shots ?? []).length > 0 && (
+        <section>
+          <h2>Planos que definem o estilo</h2>
+          <ul className="rows">
+            {(i.shots ?? []).map((s, n) => (
+              <li key={n}>
+                <div className="row-main">
+                  <strong>{s.time}</strong>
+                  <span>{s.description}</span>
+                  <span className="muted">
+                    {[
+                      `Base: ${s.base}${s.confidence ? ` (${s.confidence})` : ""}`,
+                      s.evidence && `Evidência: ${s.evidence}`,
+                      s.overlay && `Pacote: ${s.overlay}`,
+                      s.material && `Material: ${s.material}`,
+                      s.remake && `Refazer: ${s.remake}`,
+                    ].filter(Boolean).join(" · ")}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <Bullets title="Materiais reais para fornecer" items={i.materials ?? []} />
       <Fields title="Visual" labels={VISUAL} values={i.visual} />
       <Fields title="Ritmo" labels={[["rhythm", "Ritmo"]]} values={{ rhythm: i.rhythm }} />
       <Fields title="Narrativa" labels={NARRATIVE} values={i.narrative} />
@@ -242,6 +267,7 @@ function BlueprintForm({ title: initialTitle, initial, busy, error, onSave, onCa
   const [value, setValue] = useState(initial);
   const [signature, setSignature] = useState(initial.signature.join("\n"));
   const [doNotCopy, setDoNotCopy] = useState(initial.do_not_copy.join("\n"));
+  const [materials, setMaterials] = useState((initial.materials ?? []).join("\n"));
   const [unknowns, setUnknowns] = useState(initial.unknowns.join("\n"));
   const [notes, setNotes] = useState("");
   const group = (key: "visual" | "narrative" | "sound", legend: string, labels: [string, string][]) => (
@@ -270,7 +296,7 @@ function BlueprintForm({ title: initialTitle, initial, busy, error, onSave, onCa
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          onSave(title, { ...value, signature: lines(signature), do_not_copy: lines(doNotCopy), unknowns: lines(unknowns) }, notes);
+          onSave(title, { ...value, signature: lines(signature), materials: lines(materials), do_not_copy: lines(doNotCopy), unknowns: lines(unknowns) }, notes);
         }}
       >
         <label className="field">
@@ -344,6 +370,10 @@ function BlueprintForm({ title: initialTitle, initial, busy, error, onSave, onCa
             Adicionar técnica
           </button>
         </fieldset>
+        <label className="field">
+          Materiais reais para fornecer
+          <textarea rows={2} value={materials} onChange={(e) => setMaterials(e.target.value)} placeholder="Um item por linha" />
+        </label>
         <label className="field">
           Não copiar
           <textarea rows={3} value={doNotCopy} onChange={(e) => setDoNotCopy(e.target.value)} placeholder="Um item por linha" />

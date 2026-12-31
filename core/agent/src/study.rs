@@ -21,13 +21,17 @@ const SHORT: usize = 1_800;
 /// Quadros extras que o agente pode pedir de cada referência, por pedido do usuário.
 const EXTRA: u32 = 2;
 
-const WHOLE: &str = "Descreva o estilo de edição deste vídeo: 1) a base da imagem em cada quadro (filmagem, foto, animação 2D, 3D, gráfico, captura de tela, possível IA); \
-2) o que a edição pôs por cima: legendas, títulos, selos, setas, molduras; 3) o que se repete, e em que posição; 4) os tipos de tela que existem e em que ordem; \
-5) a função de cada trecho: prender, situar, explicar, provar, virar, concluir ou chamar para ação. Seja direto.";
-const MOTION: &str = "Para cada tira, diga: o que se move, de onde para onde e em quanto tempo; como os textos entram e saem; se a câmera se move; \
-e qual é a transição, se houver troca de cena. O que não mudar, diga que está parado.";
+const WHOLE: &str = "Descreva o estilo de edição deste vídeo com evidências: 1) para cada trecho ou plano, a base da imagem \
+(filmagem, vídeo por IA, avatar, 3D, animação 2D, código/template, captura de tela, foto com movimento, estático ou filme), o sinal visto que sustenta isso e a confiança (alta, média, baixa ou a confirmar); \
+2) o que a edição pôs por cima: legendas, títulos, selos, setas, molduras, stickers e PiP; 3) o que se repete, em que posição e tamanho aproximado; \
+4) os tipos de tela que existem e em que ordem; 5) a função de cada trecho: prender, situar, explicar, provar, virar, concluir ou chamar para ação; \
+6) materiais reais do usuário (capturas, fotos, gravações) e referências visuais. Seja direto; descreva só o que está visível e não elogie.";
+const MOTION: &str = "Para cada tira, diga com tempos aproximados: o que se move, de onde para onde e em quanto tempo; como textos, selos e outros elementos do pacote entram e saem; \
+se a câmera se move; e qual é a transição, se houver troca de cena (corte seco, fusão, fade, wipe, deslize, zoom, glitch). O que não mudar, diga que está parado. \
+Se houver fala na transcrição, diga se o corte parece cair no começo ou no fim da frase.";
 const DETAIL: &str = "Meça, sem elogiar. Para cada elemento de texto ou gráfico: posição e tamanho em % do quadro (x, y, largura, altura), \
-tipo de fonte, peso, altura da letra em % do menor lado, cor em hexadecimal, contorno, sombra e fundo. Depois, descreva a iluminação, a composição e a textura da imagem.";
+tipo de fonte, peso, altura da letra em % do menor lado, cor em hexadecimal, contorno, sombra e fundo. Diga quais elementos são base e quais são pacote de edição. \
+Depois, descreva a iluminação, a composição, a textura da imagem e se há material real do usuário (print, foto, gravação) incorporado ou referência visual.";
 
 #[derive(Deserialize)]
 struct Study {
@@ -158,7 +162,8 @@ impl Agent {
             return short;
         }
         let what = format!("Resuma as notas abaixo, sobre o estilo de edição de um vídeo, em até {SHORT} caracteres. \
-Mantenha os valores exatos: posições em %, tamanhos, cores, fontes e tempos. Ordem: base da imagem, elementos fixos, movimento e transições, ritmo e função dos trechos, técnicas que só este vídeo usa. Corte elogios e repetições.");
+Mantenha os valores exatos: posições em %, tamanhos, cores, fontes, tempos, evidências e confiança de cada base. \
+Ordem: base da imagem por plano (filmagem, IA, 3D, código, captura de tela, estático...), pacote de edição e elementos fixos, movimento e transições, ritmo e função dos trechos, materiais reais, técnicas que só este vídeo usa. Corte elogios e repetições.");
         match self.look_at(&what, &seen, vec![]).await {
             Ok(short) => {
                 let _ = video::save_short_study(&self.store, channel_id, id, &short);

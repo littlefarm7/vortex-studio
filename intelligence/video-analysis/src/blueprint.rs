@@ -59,6 +59,30 @@ pub struct Measured {
     pub first_change: Option<f64>,
 }
 
+/// Um plano que define o estilo: como a imagem foi feita, o que é pacote de
+/// edição, o que é material real e como refazer (método rea-video).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShotNote {
+    /// Faixa de tempo aproximada, ex.: "0:00–0:02,5"; com várias referências, diga de qual veio.
+    pub time: String,
+    /// Só o que o quadro mostra: composição, assunto, ação e câmera.
+    pub description: String,
+    /// Uma das bases: filmagem, vídeo por IA, avatar, 3D, animação 2D, código,
+    /// captura de tela, foto com movimento, estático ou filme.
+    pub base: String,
+    /// alta, média, baixa ou a confirmar.
+    pub confidence: String,
+    /// O sinal visto ou medido que sustenta a classificação.
+    pub evidence: String,
+    /// O que a edição pôs por cima neste plano (legenda, título, selo, sticker...).
+    pub overlay: String,
+    /// Material real necessário, referência visual, banco/filme ou nenhum.
+    pub material: String,
+    /// Rota curta para refazer no Vortex.
+    pub remake: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Interpretation {
@@ -73,6 +97,10 @@ pub struct Interpretation {
     pub narrative: Narrative,
     pub sound: Sound,
     pub techniques: Vec<Technique>,
+    /// Planos que definem o estilo, com base, pacote, material e rota de refazer.
+    pub shots: Vec<ShotNote>,
+    /// Materiais reais que o usuário precisa fornecer (capturas, fotos, gravações próprias).
+    pub materials: Vec<String>,
     /// O que pertence à obra original e não deve ser reproduzido.
     pub do_not_copy: Vec<String>,
     pub unknowns: Vec<String>,
@@ -230,6 +258,20 @@ pub fn save(
             "Descreva ao menos uma técnica e como reproduzi-la.",
         );
     }
+    if let Some(shot) = interpretation.shots.iter().find(|s| {
+        s.time.trim().is_empty()
+            || s.description.trim().is_empty()
+            || s.base.trim().is_empty()
+            || s.remake.trim().is_empty()
+    }) {
+        return fail(
+            "invalid",
+            format!(
+                "Cada plano em shots precisa de time, description, base e remake (falta em \"{}\").",
+                shot.time.trim()
+            ),
+        );
+    }
     let doc = BlueprintDoc {
         schema: SCHEMA.into(),
         title: title.into(),
@@ -258,9 +300,12 @@ fn check_evidence(refs: &[(VideoRef, Measurements)], i: &Interpretation) -> Resu
     let viewed = refs.iter().any(|(r, _)| r.frames_viewed);
     let transcribed = refs.iter().any(|(r, _)| r.transcript.is_some());
     let mut problems = Vec::new();
-    let described = any(&i.visual.fields()) || !i.signature.is_empty() || !i.elements.is_empty();
+    let described = any(&i.visual.fields())
+        || !i.signature.is_empty()
+        || !i.elements.is_empty()
+        || !i.shots.is_empty();
     if described && !viewed {
-        problems.push("Nenhum quadro foi visto. Use view_frames antes de descrever a parte visual, ou deixe visual, signature e elements vazios.");
+        problems.push("Nenhum quadro foi visto. Use view_frames antes de descrever a parte visual, ou deixe visual, signature, elements e shots vazios.");
     }
     if any(&i.narrative.fields()) && !viewed && !transcribed {
         problems.push("Sem transcrição nem quadros vistos, deixe narrative vazio.");
@@ -473,6 +518,36 @@ impl BlueprintDoc {
             }
             out.push('\n');
         }
+        if !i.shots.is_empty() {
+            out.push_str("## Planos\n\n");
+            for s in &i.shots {
+                let mut parts = Vec::new();
+                if !s.description.trim().is_empty() {
+                    parts.push(s.description.trim().to_string());
+                }
+                if !s.base.trim().is_empty() {
+                    let confidence = s.confidence.trim();
+                    parts.push(if confidence.is_empty() {
+                        format!("Base: {}", s.base.trim())
+                    } else {
+                        format!("Base: {} ({confidence})", s.base.trim())
+                    });
+                }
+                for (label, value) in [
+                    ("Evidência", &s.evidence),
+                    ("Pacote", &s.overlay),
+                    ("Material", &s.material),
+                    ("Refazer", &s.remake),
+                ] {
+                    if !value.trim().is_empty() {
+                        parts.push(format!("{label}: {}", value.trim()));
+                    }
+                }
+                let _ = writeln!(out, "- **{}**: {}", s.time.trim(), parts.join("; "));
+            }
+            out.push('\n');
+        }
+        list(&mut out, "Materiais reais para fornecer", &i.materials);
         section(&mut out, "Visual", i.visual.fields());
         section(&mut out, "Ritmo", vec![("Ritmo", &i.rhythm)]);
         section(&mut out, "Narrativa", i.narrative.fields());
@@ -510,42 +585,100 @@ impl BlueprintDoc {
         out
     }
 
-    /// Skill de produção que reproduz o estilo, sem o conteúdo das referências.
+    /// Manual de produção que reproduz o estilo, sem o conteúdo das referências.
     fn package(&self) -> Result<Package> {
         let m = &self.measured;
+        let i = &self.interpretation;
         let formats: Vec<&str> = [("16:9", true), ("9:16", false)]
             .iter()
             .filter(|(_, wide)| m.references.iter().any(|r| (r.width >= r.height) == *wide))
             .map(|(f, _)| *f)
             .collect();
-        let instructions = format!(
-            "# Produção no estilo {}\n\n\
-Use este estilo ao planejar e produzir as cenas de um roteiro do canal. Proporção das referências: {}.\n\n\
-## Como aplicar\n\n\
-1. Leia o roteiro com get_script.\n\
-2. Ajuste a duração dos planos às medidas abaixo. Uma cena longa pode ter vários planos.\n\
-3. Garanta os traços de \"Reconhecível em um segundo\" e use os elementos fixos com os valores deles.\n\
-4. Para cada cena, escolha a técnica que serve ao momento da narrativa.\n\
-5. Use as cores dominantes como base e a identidade do canal como prioridade, se houver conflito.\n\
-6. Reproduza a técnica, nunca o conteúdo: textos, personagens, marcas, música e imagens das referências ficam de fora.\n\
-7. Desenhe as cenas e use compare_style para corrigir as diferenças mais visíveis.\n\n{}\
-Os valores exatos estão em blueprint.json.\n",
-            self.title,
-            formats.join(" e "),
-            self.body()
-        );
-        let mut quality = vec![
+        let materials = if i.materials.is_empty() {
+            String::new()
+        } else {
+            let items: Vec<String> = i
+                .materials
+                .iter()
+                .map(|material| format!("- {}", material.trim()))
+                .collect();
             format!(
-                "Planos com duração típica perto de {} s, entre {} e {} s.",
-                m.shot_median_seconds, m.shot_shortest_seconds, m.shot_longest_seconds
-            ),
-            "Cores coerentes com a paleta do estilo.".into(),
-            "Nenhum texto cortado ou ilegível.".into(),
-            "Nada copiado do conteúdo das referências.".into(),
-        ];
+                "\n## Materiais reais que o usuário precisa fornecer\n\n{}\n",
+                items.join("\n")
+            )
+        };
+        let mut quality = vec![format!(
+            "Planos com duração típica perto de {} s, entre {} e {} s.",
+            m.shot_median_seconds, m.shot_shortest_seconds, m.shot_longest_seconds
+        )];
+        if m.cuts_per_minute > 0.0 {
+            quality.push(format!(
+                "Ritmo de cortes próximo de {:.0} cortes por minuto.",
+                m.cuts_per_minute
+            ));
+        }
+        if let Some(swatch) = m.palette.first() {
+            quality.push(format!(
+                "Cores coerentes com a paleta do estilo (dominante {}).",
+                swatch.hex
+            ));
+        } else {
+            quality.push("Cores coerentes com a paleta do estilo.".into());
+        }
+        if !i.signature.is_empty() {
+            quality
+                .push("Cada cena traz ao menos um traço de \"Reconhecível em um segundo\".".into());
+        }
+        if !i.elements.is_empty() {
+            quality.push(
+                "Elementos fixos usam as posições, tamanhos e cores definidos no molde.".into(),
+            );
+        }
+        if !i.materials.is_empty() {
+            quality.push(
+                "Os materiais reais foram usados ou pedidos ao usuário; nenhum foi inventado ou gerado por IA."
+                    .into(),
+            );
+        }
+        quality.push("Legendas legíveis, sem cobrir o elemento principal.".into());
+        quality.push("Nenhum texto cortado ou ilegível.".into());
+        quality.push("Nada copiado do conteúdo das referências.".into());
         if let Some(loudness) = m.loudness {
             quality.push(format!("Volume final perto de {loudness} LUFS."));
         }
+        let checklist: Vec<String> = quality.iter().map(|q| format!("- {q}")).collect();
+        let instructions = format!(
+            "# Produção no estilo {}\n\n\
+Este é o manual de produção do molde \"{}\". Use ao planejar, montar e revisar as cenas de um roteiro do canal; \
+a identidade do canal tem prioridade se houver conflito. Os valores exatos também estão em blueprint.json.\n\n\
+Proporção das referências: {}.\n{}\n\
+## Regras obrigatórias\n\n\
+- Leia o roteiro com get_script antes de planejar.\n\
+- Toda cena precisa de ao menos um traço de \"Reconhecível em um segundo\" e deve usar os elementos fixos nas posições, cores e tempos do molde.\n\
+- Separe base e pacote: a base (imagem ou fundo, vídeo, código) vem primeiro; legendas, títulos, selos, formas e textos são o pacote por cima e seguem os valores do molde.\n\
+- Respeite o ritmo medido e a paleta do estilo; os números das Medidas valem mais que impressão geral.\n\
+- Reproduza a técnica, nunca o conteúdo: textos, personagens, marcas, falas, músicas e imagens das referências ficam de fora.\n\
+- Não invente dados: o que não está aqui nem no roteiro fica de fora ou vai para o usuário. Música, efeitos e ambiência não foram ouvidos; não os descreva como fato.\n\
+- Se faltar material real listado acima, peça ao usuário; nunca diga que a IA gera um print, uma captura ou uma foto verdadeira.\n\
+- Carregue code-scenes antes de escrever cenas em código; generated-media só quando o usuário autorizou geração por IA (Muse ligado e custo).\n\n\
+## Como montar cada cena\n\n\
+1. Identifique a função da cena no roteiro (prender, situar, explicar, provar, virar, concluir, chamar para ação) e escolha a técnica do molde que serve a esse momento.\n\
+2. Escolha a base adequada: camadas prontas para texto, forma, mapa, gráfico, contador e imagem; code-scenes para 3D, partículas, shader, D3 e coreografia; vídeo ou imagem do usuário quando o estilo pede material real.\n\
+3. Monte a base primeiro (fundo, elemento principal, câmera e movimento) e depois o pacote (texto, selo, legenda, moldura) na ordem e nos tempos medidos.\n\
+4. Ajuste a duração dos planos ao ritmo medido (uma cena longa pode ter vários planos). Faça uma mudança visual a cada 3 ou 4 segundos quando o ritmo for acelerado; preserve a área da legenda.\n\
+5. Grave com save_production, veja as cenas com preview_scenes e renderize com render_video.\n\
+6. Se o canal tiver vídeo pronto, use compare_style uma vez e aplique só as correções que fizerem sentido; pare depois de duas rodadas.\n\n\
+## Manual do estilo\n\n\
+{}\n\
+## Critérios de aceitação\n\n\
+{}\n",
+            self.title,
+            self.title,
+            formats.join(" e "),
+            materials,
+            self.body(),
+            checklist.join("\n")
+        );
         let content = json!(self);
         let content = serde_json::to_vec_pretty(&content).map_err(StorageError::from)?;
         Ok(Package {
@@ -553,7 +686,7 @@ Os valores exatos estão em blueprint.json.\n",
                 id: format!("producao-{}", folder_name(&self.title).to_lowercase()),
                 name: format!("Produção: {}", self.title).chars().take(80).collect(),
                 description: format!(
-                    "Estilo de produção \"{}\": ritmo, imagem, som e técnicas. Use ao planejar ou produzir um vídeo do canal neste estilo.",
+                    "Estilo de produção \"{}\": manual com ritmo, imagem, pacote, planos, materiais e técnicas. Use ao planejar ou produzir um vídeo do canal neste estilo.",
                     self.title
                 ),
                 quality,

@@ -214,6 +214,21 @@ async fn agent_cannot_describe_what_was_not_observed() {
     seen.sound.narration = "Grave".into();
     let err = attempt(seen.clone(), Author::Agent).unwrap_err();
     assert!(err.code() == "no_evidence" && err.to_string().contains("view_frames"));
+    let mut shot = interpretation();
+    shot.shots = vec![ShotNote {
+        time: "0:00–0:02".into(),
+        description: "Fundo vermelho chapado".into(),
+        base: "código".into(),
+        confidence: "alta".into(),
+        evidence: "fundo liso sem textura".into(),
+        remake: "fill #ff0000".into(),
+        ..Default::default()
+    }];
+    let err = attempt(shot.clone(), Author::Agent).unwrap_err();
+    assert!(
+        err.code() == "no_evidence" && err.to_string().contains("shots"),
+        "{err}"
+    );
     let srt = "1\n00:00:00,000 --> 00:00:02,000\num dois três quatro cinco\n";
     import_transcript(&f.store, &ch, r.id, srt).unwrap();
     f.store
@@ -222,6 +237,14 @@ async fn agent_cannot_describe_what_was_not_observed() {
         .mark_frames_viewed(&ch, r.id)
         .unwrap();
     attempt(seen.clone(), Author::Agent).unwrap();
+    attempt(shot.clone(), Author::Agent).unwrap();
+    let mut incomplete = shot;
+    incomplete.shots[0].base.clear();
+    let err = attempt(incomplete, Author::User).unwrap_err();
+    assert!(
+        err.code() == "invalid" && err.to_string().contains("shots"),
+        "{err}"
+    );
     seen.sound.music = "Orquestral".into();
     assert!(
         attempt(seen.clone(), Author::Agent).is_err(),
@@ -260,6 +283,18 @@ async fn blueprint_becomes_a_versioned_production_skill() {
     assert_eq!(first.status, VersionStatus::Valid, "{:?}", first.report);
     let loaded = skills.load(&ch, "producao-cores-fortes").unwrap();
     assert!(loaded.package.instructions.contains("Fundo de cor única"));
+    assert!(loaded
+        .package
+        .instructions
+        .contains("manual de produção do molde"));
+    assert!(loaded
+        .package
+        .instructions
+        .contains("Como montar cada cena"));
+    assert!(loaded
+        .package
+        .instructions
+        .contains("Critérios de aceitação"));
     assert!(loaded.package.files.contains_key("blueprint.json"));
     assert!(
         create_skill(&f.store, &skills, &ch, b.id, Author::User)
@@ -270,6 +305,16 @@ async fn blueprint_becomes_a_versioned_production_skill() {
 
     let mut next = interpretation();
     next.rhythm = "Cortes no tempo da fala.".into();
+    next.shots = vec![ShotNote {
+        time: "0:00–0:02".into(),
+        description: "Fundo vermelho chapado".into(),
+        base: "código".into(),
+        confidence: "alta".into(),
+        evidence: "fundo liso, sem textura".into(),
+        remake: "fill #ff0000".into(),
+        ..Default::default()
+    }];
+    next.materials = vec!["Foto do produto com fundo limpo".into()];
     save(Some(b.id), next);
     let second = create_skill(&f.store, &skills, &ch, b.id, Author::User)
         .await
@@ -284,9 +329,24 @@ async fn blueprint_becomes_a_versioned_production_skill() {
         .join("Blueprints")
         .join(&b.dir_name)
         .join("blueprint.md");
-    assert!(fs::read_to_string(md)
-        .unwrap()
-        .contains("Cortes no tempo da fala"));
+    let markdown = fs::read_to_string(md).unwrap();
+    assert!(markdown.contains("Cortes no tempo da fala"));
+    assert!(markdown.contains("## Planos") && markdown.contains("Fundo vermelho chapado"));
+    assert!(markdown.contains("## Materiais reais para fornecer"));
+    let second_skill = skills.load(&ch, "producao-cores-fortes").unwrap();
+    assert_eq!(second_skill.version, 2);
+    assert!(second_skill
+        .package
+        .instructions
+        .contains("Fundo vermelho chapado"));
+    assert!(second_skill
+        .package
+        .instructions
+        .contains("Foto do produto com fundo limpo"));
+    assert!(second_skill
+        .package
+        .instructions
+        .contains("Materiais reais que o usuário precisa fornecer"));
 }
 
 /// Programas falsos no lugar do yt-dlp e do Whisper: verifica como o aplicativo os usa.

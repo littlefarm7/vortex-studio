@@ -106,7 +106,7 @@ Com motion_at, mostra 8 instantes seguidos, para ver animação e transição. C
         ToolSpec {
             name: "save_blueprint",
             description: "Cria o molde (Video Blueprint) ou, com id, uma nova versão, e grava junto a Skill dele no canal. As medidas são preenchidas pelo aplicativo. \
-Em uma nova versão, campos ausentes de interpretation mantêm o valor.",
+Em uma nova versão, campos ausentes de interpretation mantêm o valor. Preencha shots (planos que definem o estilo, com base x pacote, evidência e rota de refazer) e materials (só o que o usuário precisa fornecer).",
             schema: object(
                 json!({
                     "id": id,
@@ -145,6 +145,23 @@ Em uma nova versão, campos ausentes de interpretation mantêm o valor.",
                                     &["name", "how"]
                                 )
                             },
+                            "shots": {
+                                "type": "array",
+                                "items": object(
+                                    json!({
+                                        "time": { "type": "string", "description": "Faixa de tempo aproximada, ex.: 0:00–0:02,5; com várias referências, diga de qual veio." },
+                                        "description": { "type": "string", "description": "Só o que o quadro mostra: composição, assunto, ação e câmera." },
+                                        "base": { "type": "string", "description": "Como a imagem base foi feita: filmagem, vídeo por IA, avatar, 3D, animação 2D, código, captura de tela, foto com movimento, estático ou filme." },
+                                        "confidence": { "type": "string", "description": "alta, média, baixa ou a confirmar." },
+                                        "evidence": { "type": "string", "description": "Sinal visto ou medido que sustenta a classificação." },
+                                        "overlay": { "type": "string", "description": "O que a edição pôs por cima neste plano: legenda, título, selo, sticker..." },
+                                        "material": { "type": "string", "description": "Material real necessário, referência visual, banco/filme ou nenhum." },
+                                        "remake": { "type": "string", "description": "Rota curta para refazer no Vortex." }
+                                    }),
+                                    &["time", "description", "base", "remake"]
+                                )
+                            },
+                            "materials": list,
                             "do_not_copy": list,
                             "unknowns": list
                         }),

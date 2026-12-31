@@ -317,12 +317,17 @@ async fn builtin_skills_are_installed_once_and_respect_the_user() {
             "channel-research",
             "code-scenes",
             "content-packaging",
+            "rea-video",
             "generated-media",
             "scriptwriting",
             "video-blueprint",
             "video-production"
         ]
     );
+    let rea = f.skills.load(&f.a, "rea-video").unwrap();
+    assert!(rea.package.files.contains_key("references/taxonomia.md"));
+    assert!(rea.package.files.contains_key("references/saida.md"));
+    assert!(rea.package.files.contains_key("LICENSE"));
     let id = &skills
         .iter()
         .find(|s| s.slug == "scriptwriting")

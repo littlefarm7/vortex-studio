@@ -1,0 +1,14 @@
+{
+  "id": "rea-video",
+  "name": "Engenharia reversa (rea-video)",
+  "description": "Desmonta um vídeo plano a plano para descobrir como ele foi feito: separa a base da imagem (filmagem, IA, avatar, 3D, animação 2D, código, captura de tela, foto com movimento, estática ou filme) do pacote de edição (legendas, títulos, selos, stickers, PiP), distingue material real do usuário de referência visual, lê o ritmo e a narrativa e propõe como refazer no Vortex com evidência e confiança. Use quando perguntarem como um vídeo foi feito, se é IA, que técnica, material ou ferramenta usa, ou como recriar; use junto com video-blueprint ao elaborar um molde.",
+  "quality": [
+    "Cada plano tem uma classificação de base com evidência e confiança; o que não foi visto está marcado como a confirmar.",
+    "A base da imagem e o pacote de edição estão separados em todos os planos.",
+    "Materiais reais que o usuário precisa fornecer estão separados das referências visuais que a IA ou o 3D pode gerar.",
+    "Nenhuma afirmação sobre música, efeitos ou ambiência é feita como fato sem o áudio ter sido ouvido; isso fica em incertezas.",
+    "O ritmo vem das medidas e das tiras de movimento, não de impressão geral.",
+    "A rota de refazer de cada plano usa as capacidades reais do Vortex e avisa quando depende de material do usuário ou de geração paga.",
+    "Nada do conteúdo da obra (personagens, texto, marca, música, imagens) é indicado para cópia."
+  ]
+}

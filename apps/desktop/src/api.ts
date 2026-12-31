@@ -307,6 +307,17 @@ export interface StyleElement {
   motion: string;
 }
 
+export interface ShotNote {
+  time: string;
+  description: string;
+  base: string;
+  confidence: string;
+  evidence: string;
+  overlay: string;
+  material: string;
+  remake: string;
+}
+
 export interface Interpretation {
   summary: string;
   signature: string[];
@@ -317,6 +328,8 @@ export interface Interpretation {
   narrative: Record<string, string>;
   sound: Record<string, string>;
   techniques: Technique[];
+  shots: ShotNote[];
+  materials: string[];
   do_not_copy: string[];
   unknowns: string[];
 }

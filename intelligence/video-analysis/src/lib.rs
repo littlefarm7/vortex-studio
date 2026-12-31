@@ -14,7 +14,7 @@ mod transcript;
 
 pub use blueprint::{
     create_skill, load, load_version, save, BlueprintDoc, Element, Interpretation, Measured,
-    Narrative, RefSummary, Sound, Technique, Visual,
+    Narrative, RefSummary, ShotNote, Sound, Technique, Visual,
 };
 pub use library::{
     add_file, add_link, analyze, attach_file, download, frame, import_transcript, listen,
