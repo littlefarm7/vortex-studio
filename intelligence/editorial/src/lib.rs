@@ -4,9 +4,11 @@
 //! (`script.md`) e outra para a produção (`storyboard.json`) vão para
 //! `Scripts/` e, se houver, para a pasta do vídeo ligado a ele.
 
+mod boards;
 mod check;
 mod export;
 
+pub use boards::render_for as render_storyboard;
 pub use check::{check, Issue, Severity};
 pub use export::{markdown, storyboard};
 

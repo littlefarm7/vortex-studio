@@ -31,8 +31,9 @@ Objetivo: um roteiro que prenda a atenção e que o módulo de produção consig
 
 - narration: o texto exato a ser lido.
 - on_screen_text: no máximo oito palavras. Vazio se não ajudar.
-- visual: o que aparece, com elementos concretos: mapa, objeto, gráfico, enquadramento.
-- direction: movimento, ritmo e transição.
+- visual: o que aparece, com elementos concretos: mapa, objeto, gráfico, enquadramento. Essa descrição também gera o desenho do quadro no storyboard visual.
+- direction: movimento de câmera, ritmo e transição. Use termos claros como "plano geral", "plano médio", "close-up", "zoom in", "panorâmica" ou "fade", porque eles viram as indicações do storyboard.
+- Cada cena salva gera um quadro do storyboard em `storyboard.html` e em `storyboard.json`, com tempo, narração e prompt de imagem. Se o usuário pedir um storyboard de uma história, divida a história em cenas e grave com save_script.
 - duration_seconds: compatível com a narração. Cenas de 4 a 12 segundos em 16:9; de 2 a 5 em 9:16.
 - sound_effects, music e assets: só o que a cena precisa.
 - claims: uma para cada fato verificável.

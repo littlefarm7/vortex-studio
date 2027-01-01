@@ -7,7 +7,10 @@
 3. **Banco de pautas:** aprove, edite ou descarte as ideias.
 4. Em uma pauta aprovada, clique em **Pedir roteiro ao assistente**. Também é possível escrever à mão em **Roteiros**.
 5. Confira os pontos de atenção, edite as cenas e salve.
-6. Clique em **Criar vídeo**. O roteiro vai para a pasta do vídeo.
+6. Clique em **Ver storyboard** para revisar os quadros visuais de cada cena. A página também pode ser aberta no navegador e impressa.
+7. Clique em **Criar vídeo**. O roteiro e o storyboard vão para a pasta do vídeo.
+
+Para partir de uma história pronta, escolha **Novo roteiro**, preencha o título e cole a história no campo **História pronta**. O assistente a transforma em cenas e o Vortex gera o storyboard visual automaticamente.
 
 ## Serviços de busca
 
@@ -38,6 +41,9 @@ O aplicativo confere se a fonte existe e foi lida. Ele não confere se o texto d
 `Scripts/<número>-<título>/` e, depois de criar o vídeo, `Projects/Video-NNN/` recebem:
 
 - `script.md`: para ler e revisar.
-- `storyboard.json`: para a produção. O campo `schema` identifica o formato, hoje `vortex.storyboard/1`.
+- `storyboard.json`: dados das cenas e o bloco `storyboard`, com um painel visual por cena (quadro SVG, enquadramento, câmera, transição, tempo e prompt de imagem). O campo `schema` continua `vortex.storyboard/1`.
+- `storyboard.html`: página autocontida com os quadros desenhados, narração, direção e materiais, pronta para revisar, compartilhar ou imprimir.
+
+O storyboard visual é desenhado no próprio computador, sem gastar IA: mapas, gráficos, personagens, prédios, paisagens, objetos ou composições abstratas são escolhidos pelos termos concretos da descrição visual e da direção. Ajuste `visual` e `direction` na cena e salve para redesenhar os quadros.
 
 As Skills **Channel Research** e **Scriptwriting** vêm com o aplicativo, na biblioteca global. Edite-as ou copie-as para um canal para mudar o método.

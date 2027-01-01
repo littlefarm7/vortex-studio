@@ -208,6 +208,60 @@ pub fn get_script(
     })
 }
 
+#[derive(Serialize)]
+pub struct StoryboardView {
+    script: Script,
+    version: u32,
+    doc: ScriptDoc,
+    board: serde_json::Value,
+    html: String,
+}
+
+/// Storyboard visual da versão atual ou da versão pedida do roteiro.
+#[tauri::command(async)]
+pub fn get_storyboard(
+    state: State<AppState>,
+    channel_id: String,
+    id: i64,
+    version: Option<u32>,
+) -> CmdResult<StoryboardView> {
+    with_store(&state, "get_storyboard", |s| {
+        let script = s.get_script(&channel_id, id)?;
+        let version = version.unwrap_or(script.version);
+        let doc = vortex_editorial::load_version(s, &channel_id, id, version)?;
+        let (board, html) =
+            vortex_editorial::render_storyboard(s, &channel_id, &script, &doc, version)?;
+        Ok(StoryboardView {
+            script,
+            version,
+            doc,
+            board,
+            html,
+        })
+    })
+}
+
+/// Abre a página standalone do storyboard atual no navegador padrão.
+#[tauri::command(async)]
+pub fn open_script_storyboard(
+    app: tauri::AppHandle,
+    state: State<AppState>,
+    channel_id: String,
+    id: i64,
+) -> CmdResult<()> {
+    let path = with_store(&state, "open_script_storyboard", |s| {
+        let script = s.get_script(&channel_id, id)?;
+        Ok(s.channel_dir(&channel_id)?
+            .join("Scripts")
+            .join(script.dir_name)
+            .join("storyboard.html"))
+    })?;
+    crate::commands::open_target(&app, &path.to_string_lossy()).map_err(|e| CommandError {
+        code: "io",
+        message: e,
+    })
+}
+
 #[derive(Deserialize)]
 pub struct ScriptInput {
     id: Option<i64>,

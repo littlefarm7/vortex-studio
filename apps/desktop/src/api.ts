@@ -258,6 +258,38 @@ export interface ScriptView {
   versions: { number: number; author: "user" | "agent"; notes: string; created_at: number }[];
 }
 
+export interface StoryboardPanel {
+  number: number;
+  scene_number: number;
+  script_id: number;
+  script_version: number;
+  section: Section;
+  section_label: string;
+  start_seconds: number;
+  end_seconds: number;
+  duration_seconds: number;
+  shot: string;
+  camera: string;
+  transition: string;
+  art: string;
+  visual: string;
+  direction: string;
+  narration: string;
+  on_screen_text: string;
+  sound_effects: string[];
+  music: string;
+  assets: string[];
+  sketch_svg: string;
+  image_prompt: string;
+}
+export interface StoryboardView {
+  script: Script;
+  version: number;
+  doc: ScriptDoc;
+  board: { title: string; total_seconds: number; storyboard: { panel_count: number; panels: StoryboardPanel[] } };
+  html: string;
+}
+
 export interface Shot {
   start: number;
   end: number;
@@ -728,6 +760,10 @@ export const api = {
   listScripts: (channelId: string) => invoke<Script[]>("list_scripts", { channelId }),
   getScript: (channelId: string, id: number, version: number | null) =>
     invoke<ScriptView>("get_script", { channelId, id, version }),
+  getStoryboard: (channelId: string, id: number, version: number | null) =>
+    invoke<StoryboardView>("get_storyboard", { channelId, id, version }),
+  openScriptStoryboard: (channelId: string, id: number) =>
+    invoke<void>("open_script_storyboard", { channelId, id }),
   saveScript: (channelId: string, input: { id: number | null; topic_id: number | null; doc: ScriptDoc; notes: string }) =>
     invoke<{ script: Script; issues: ScriptIssue[] }>("save_script", { channelId, input }),
   createScriptVideo: (channelId: string, id: number) => invoke<Project>("create_script_video", { channelId, id }),

@@ -209,6 +209,8 @@ pub fn run() {
             editorial::save_topic,
             editorial::list_scripts,
             editorial::get_script,
+            editorial::get_storyboard,
+            editorial::open_script_storyboard,
             editorial::save_script,
             editorial::create_script_video,
             editorial::get_search_key,

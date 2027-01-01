@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type Channel, type Claim, type Format, type Scene, type Script, type ScriptDoc, type ScriptView, type Section } from "../api";
+import { api, type Channel, type Claim, type Format, type Scene, type Script, type ScriptDoc, type ScriptView, type Section, type StoryboardView } from "../api";
 import { useChat } from "../assistant";
 import { ErrorNote, formatDate, Page, useAction } from "../ui";
 import { ActionMenu, MenuItem } from "./ActionMenu";
@@ -106,14 +106,20 @@ function NewScript({ running, onCancel, onManual, onAsk }: {
   const [title, setTitle] = useState("");
   const [format, setFormat] = useState<Format>("16:9");
   const [minutes, setMinutes] = useState("8");
+  const [story, setStory] = useState("");
   const seconds = Math.round(Number(minutes.replace(",", ".")) * 60);
   const valid = title.trim() !== "" && seconds >= 5 && seconds <= 14400;
+  const hasStory = story.trim().length > 0;
   return (
     <Page title="Novo roteiro">
       <form
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
+          if (hasStory) {
+            onAsk(`Transforme a história abaixo em um roteiro em cenas curtas para vídeo, em ${format}, com cerca de ${seconds} segundos, usando a Skill scriptwriting. Divida a história em gancho, introdução, desenvolvimento, clímax e encerramento. Em cada cena, escreva a narração, o texto na tela, uma descrição visual concreta (o que aparece no quadro), a direção de câmera e a duração. Grave com save_script para que o Vortex gere também o storyboard visual em storyboard.json e storyboard.html. No fim, diga o título, o número de cenas e que o storyboard está disponível no roteiro.\n\nHistória:\n${story.trim()}`);
+            return;
+          }
           onAsk(`Escreva um roteiro sobre "${title.trim()}", em ${format}, com ${seconds} segundos, com a Skill scriptwriting.`);
         }}
       >
@@ -134,13 +140,23 @@ function NewScript({ running, onCancel, onManual, onAsk }: {
             <input inputMode="decimal" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
           </label>
         </div>
+        <label className="field">
+          História pronta (opcional)
+          <textarea
+            rows={6}
+            value={story}
+            onChange={(e) => setStory(e.target.value)}
+            placeholder="Cole ou escreva a história que será transformada em cenas e em um storyboard visual."
+          />
+        </label>
+        <p className="muted">Com uma história pronta, o assistente a divide em cenas e o Vortex desenha o storyboard visual de cada uma.</p>
         <div className="actions">
-          <button className="button primary" disabled={!valid || running}>Pedir ao assistente</button>
+          <button className="button primary" disabled={!valid || running}>{hasStory ? "Fazer storyboard da história" : "Pedir ao assistente"}</button>
           <button
             type="button"
             className="button"
             disabled={!valid}
-            onClick={() => onManual({ title: title.trim(), format, target_seconds: seconds, summary: "", scenes: [newScene("hook")] })}
+            onClick={() => onManual({ title: title.trim(), format, target_seconds: seconds, summary: story.trim(), scenes: [newScene("hook")] })}
           >
             Escrever manualmente
           </button>
@@ -165,6 +181,7 @@ function ScriptPage({ channel, id, initial, onCreated, onChanged, onAsk, onBack 
   const [version, setVersion] = useState<number | null>(null);
   const [draft, setDraft] = useState<ScriptDoc | null>(initial);
   const [editing, setEditing] = useState<number | null>(initial ? 0 : null);
+  const [board, setBoard] = useState<StoryboardView | null>(null);
   const [message, setMessage] = useState("");
   const { busy, error, run } = useAction();
 
@@ -183,6 +200,9 @@ function ScriptPage({ channel, id, initial, onCreated, onChanged, onAsk, onBack 
     );
   }
   const script = view?.script;
+  if (board) {
+    return <StoryboardPage channel={channel} view={board} onBack={() => setBoard(null)} />;
+  }
   const old = view !== null && script !== undefined && view.version !== script.version;
   const total = doc.scenes.reduce((sum, s) => sum + s.duration_seconds, 0);
 
@@ -249,6 +269,15 @@ function ScriptPage({ channel, id, initial, onCreated, onChanged, onAsk, onBack 
         {old && !draft && (
           <button className="button primary" disabled={busy} onClick={() => save(view.doc, `Restaurada da versão ${view.version}`, `Versão ${view.version} restaurada`)}>
             Restaurar esta versão
+          </button>
+        )}
+        {script && !draft && (
+          <button
+            className="button primary"
+            disabled={busy || running}
+            onClick={() => run(async () => setBoard(await api.getStoryboard(channel.id, script.id, view!.version)))}
+          >
+            {busy ? "Montando storyboard…" : "Ver storyboard"}
           </button>
         )}
         {script && !draft && !old && (
@@ -356,6 +385,61 @@ function ScriptPage({ channel, id, initial, onCreated, onChanged, onAsk, onBack 
           </ul>
         </section>
       )}
+    </Page>
+  );
+}
+
+function StoryboardPage({ channel, view, onBack }: {
+  channel: Channel;
+  view: StoryboardView;
+  onBack: () => void;
+}) {
+  const { busy, error, run } = useAction();
+  const panels = view.board.storyboard.panels;
+  return (
+    <Page
+      title={`Storyboard — ${view.doc.title}`}
+      actions={
+        <>
+          <button className="button" onClick={onBack}>Voltar ao roteiro</button>
+          <button
+            className="button primary"
+            disabled={busy}
+            onClick={() => run(() => api.openScriptStoryboard(channel.id, view.script.id))}
+          >
+            Abrir página do storyboard
+          </button>
+        </>
+      }
+    >
+      <p>
+        {view.doc.format}, {panels.length} {panels.length === 1 ? "quadro" : "quadros"}, {clock(view.board.total_seconds)} · roteiro versão {view.version}.
+        Cada quadro é desenhado a partir da descrição visual e da direção da cena. A página HTML também permite imprimir.
+      </p>
+      <ErrorNote message={error} />
+      <div className="storyboard-grid">
+        {panels.map((panel) => (
+          <article key={panel.number} className="storyboard-panel" aria-label={`Quadro ${panel.number}`}>
+            <div className="storyboard-sketch" dangerouslySetInnerHTML={{ __html: panel.sketch_svg }} />
+            <div className="storyboard-info">
+              <h3>Quadro {panel.number} · {panel.section_label}</h3>
+              <div className="storyboard-badges">
+                <span>{panel.shot}</span><span>{panel.camera}</span><span>{panel.transition}</span>
+                <span>{clock(panel.start_seconds)} – {clock(panel.end_seconds)}</span>
+              </div>
+              {panel.narration && <p className="storyboard-narration">{panel.narration}</p>}
+              {panel.on_screen_text && <p><b>Texto na tela:</b> {panel.on_screen_text}</p>}
+              {panel.visual && <p><b>Visual:</b> {panel.visual}</p>}
+              {panel.direction && <p><b>Direção:</b> {panel.direction}</p>}
+              {panel.assets.length > 0 && <p><b>Materiais:</b> {panel.assets.join(", ")}</p>}
+              <details>
+                <summary>Prompt para gerar este quadro</summary>
+                <p className="muted">{panel.image_prompt}</p>
+              </details>
+            </div>
+          </article>
+        ))}
+      </div>
     </Page>
   );
 }

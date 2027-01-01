@@ -15,8 +15,9 @@ pub(crate) fn write(
     let root = store.require_available(channel_id)?;
     let workspace = Workspace::open(&root)?;
     let sources = used_sources(doc, store.list_sources(channel_id)?);
-    let board = serde_json::to_string_pretty(&storyboard(doc, &sources, script))
-        .map_err(StorageError::from)?;
+    let board_value = storyboard(doc, &sources, script);
+    let board = serde_json::to_string_pretty(&board_value).map_err(StorageError::from)?;
+    let page = crate::boards::html(doc, &board_value);
     let text = markdown(doc, &sources);
 
     let mut folders = vec![format!("Scripts/{}", script.dir_name)];
@@ -28,7 +29,11 @@ pub(crate) fn write(
         folders.extend(project.map(|p| format!("Projects/{}", p.dir_name)));
     }
     for folder in folders {
-        for (name, content) in [("script.md", &text), ("storyboard.json", &board)] {
+        for (name, content) in [
+            ("script.md", &text),
+            ("storyboard.json", &board),
+            ("storyboard.html", &page),
+        ] {
             workspace.sync(&format!("{folder}/{name}"), content)?;
         }
     }
@@ -73,6 +78,11 @@ pub fn storyboard(doc: &ScriptDoc, sources: &[Source], script: &Script) -> Value
         "summary": doc.summary,
         "scenes": scenes,
         "sources": sources,
+        "storyboard": {
+            "version": 1,
+            "panel_count": doc.scenes.len(),
+            "panels": crate::boards::panels(doc, script.id, script.version),
+        },
     })
 }
 

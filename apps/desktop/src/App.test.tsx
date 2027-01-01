@@ -302,6 +302,48 @@ test("edita uma cena e salva uma nova versão do roteiro", async () => {
   expect(sent.doc.scenes[1]).toMatchObject({ sound_effects: ["vento", "gelo"], claims: [{ sources: [1, 2] }] });
 });
 
+test("o storyboard desenha um quadro por cena e a história vira pedido de roteiro", async () => {
+  const script = { id: 9, topic_id: null, project_id: null, title: "A ponte", dir_name: "009-A-ponte", version: 2, created_at: 0, updated_at: 0 };
+  const view: ScriptView = {
+    script, version: 2, issues: [],
+    doc: { title: "A ponte", format: "16:9", target_seconds: 12, summary: "Atravessar o rio.", scenes: [scene({ narration: "A ponte estava vazia.", visual: "Mapa do rio", direction: "Plano geral, zoom in" })] },
+    versions: [{ number: 2, author: "user", notes: "", created_at: 0 }],
+  };
+  let asked = "";
+  backend([channel()], {
+    list_scripts: () => [script],
+    get_script: () => view,
+    get_storyboard: () => ({
+      script, version: 2, doc: view.doc, html: "<html></html>",
+      board: { title: "A ponte", total_seconds: 5, storyboard: { panel_count: 1, panels: [{
+        number: 1, scene_number: 1, script_id: 9, script_version: 2, section: "hook", section_label: "Gancho",
+        start_seconds: 0, end_seconds: 5, duration_seconds: 5, shot: "Plano geral", camera: "Zoom in", transition: "Fade",
+        art: "Mapa", visual: "Mapa do rio", direction: "Plano geral, zoom in", narration: "A ponte estava vazia.",
+        on_screen_text: "", sound_effects: [], music: "", assets: [], sketch_svg: '<svg viewBox="0 0 1600 900"><rect width="1600" height="900"/></svg>',
+        image_prompt: "Quadro de storyboard cinematográfico",
+      }] } },
+    }),
+    send_message: (args) => { asked = args.text; return true; },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Geopolítica Oculta" }));
+  await user.click(areaNav(/^Roteiros/));
+  await user.click(await screen.findByRole("button", { name: "Abrir A ponte" }));
+  await user.click(await screen.findByRole("button", { name: "Ver storyboard" }));
+  expect(await screen.findByRole("article", { name: "Quadro 1" })).toBeInTheDocument();
+  expect(screen.getByText(/Zoom in/)).toBeInTheDocument();
+  expect(document.querySelector(".storyboard-sketch svg")).not.toBeNull();
+  await user.click(screen.getByRole("button", { name: "Voltar ao roteiro" }));
+  await user.click(screen.getByRole("button", { name: "Voltar aos roteiros" }));
+  await user.click(await screen.findByRole("button", { name: "Novo roteiro" }));
+  await user.type(screen.getByLabelText("Tema ou título"), "A ponte");
+  await user.type(screen.getByLabelText(/História pronta/), "Era uma vez uma ponte sobre o rio.");
+  await user.click(screen.getByRole("button", { name: "Fazer storyboard da história" }));
+  expect(asked).toContain("Era uma vez uma ponte sobre o rio.");
+  expect(asked).toContain("storyboard");
+});
+
 test("pauta aprovada pode virar pedido de roteiro ao assistente", async () => {
   const topic: Topic = { id: 3, title: "Gelo", angle: "Rotas", summary: "", status: "idea", priority: 1, sources: [], created_at: 0, updated_at: 0 };
   let asked = "";
