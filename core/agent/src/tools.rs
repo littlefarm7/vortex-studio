@@ -267,6 +267,7 @@ A Skill é validada e testada, e só entra em uso se passar. Ao atualizar, envie
             ),
         },
     ];
+    specs.extend(crate::management::specs());
     specs.extend(crate::editorial::specs());
     specs.extend(crate::video::specs());
     specs.extend(crate::production::specs());
@@ -292,6 +293,13 @@ pub(crate) fn summary(call: &ToolCall) -> String {
         "read_skill_file" => format!("Ler {} da Skill {}", get("path"), get("skill")),
         "run_skill_script" => format!("Executar {} da Skill {}", get("script"), get("skill")),
         "save_skill" => format!("Salvar Skill {}", get("skill")),
+        "channel_manage" => format!("Canal: {}", get("action")),
+        "video_manage" => format!("Vídeos: {}", get("action")),
+        "template_manage" => format!("Moldes: {}", get("action")),
+        "skill_manage" => format!("Skills: {}", get("action")),
+        "asset_manage" => format!("Arquivos: {}", get("action")),
+        "storage_manage" => format!("Armazenamento: {}", get("action")),
+        "trash_manage" => format!("Lixeira: {}", get("action")),
         _ if crate::editorial::summary(call).is_some() => {
             crate::editorial::summary(call).unwrap_or_default()
         }
@@ -408,13 +416,16 @@ impl Agent {
                     .map_err(text)?;
                 Ok("Memória excluída.".into())
             }
-            other => match self.run_editorial_tool(channel_id, call, limit).await {
+            other => match self.run_management_tool(channel_id, call, limit).await {
                 Some(result) => result,
-                None => match self.run_video_tool(channel_id, call, limit).await {
+                None => match self.run_editorial_tool(channel_id, call, limit).await {
                     Some(result) => result,
-                    None => match self.run_production_tool(channel_id, call, limit).await {
+                    None => match self.run_video_tool(channel_id, call, limit).await {
                         Some(result) => result,
-                        None => Err(format!("A ferramenta {other} não existe.")),
+                        None => match self.run_production_tool(channel_id, call, limit).await {
+                            Some(result) => result,
+                            None => Err(format!("A ferramenta {other} não existe.")),
+                        },
                     },
                 },
             },

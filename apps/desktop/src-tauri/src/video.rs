@@ -37,6 +37,16 @@ impl Jobs {
         jobs.contains_key(id)
     }
 
+    pub(crate) fn running_any(&self) -> bool {
+        !self.0.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+    }
+
+    pub(crate) fn running_for_project(&self, id: &str) -> bool {
+        self.running(id)
+            || self.running(&format!("preview-{id}"))
+            || self.running(&format!("thumbnail-{id}"))
+    }
+
     /// Executa o trabalho e permite cancelar. Cancelar descarta o futuro, o que
     /// também encerra o programa externo.
     pub(crate) async fn run<T, E>(

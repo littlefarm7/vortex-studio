@@ -4,6 +4,7 @@ import { Logo } from "./Logo";
 import { isPhone } from "./phone";
 import { ErrorNote } from "./ui";
 import { ManualView } from "./views/ManualView";
+import { ManageView } from "./views/ManageView";
 import { ModelsView } from "./views/ModelsView";
 import { ChannelWorkspace } from "./views/ChannelWorkspace";
 import { ChannelsView } from "./views/ChannelsView";
@@ -15,7 +16,7 @@ import { SkillsView } from "./views/SkillsView";
 import { ToolsView } from "./views/ToolsView";
 
 export type Route =
-  | { view: "overview" | "new" | "channels" | "skills" | "models" | "tools" | "settings" | "manual" }
+  | { view: "overview" | "new" | "channels" | "skills" | "models" | "tools" | "manage" | "settings" | "manual" }
   | { view: "channel"; id: string; area: string };
 
 const NAV: { view: Exclude<Route["view"], "channel">; label: string }[] = [
@@ -25,6 +26,7 @@ const NAV: { view: Exclude<Route["view"], "channel">; label: string }[] = [
   { view: "skills", label: "Biblioteca de Skills" },
   { view: "models", label: "Modelos de IA" },
   { view: "tools", label: "Ferramentas" },
+  { view: "manage", label: "Gerenciamento" },
   { view: "settings", label: "Configurações" },
   { view: "manual", label: "Manual" },
 ];
@@ -105,6 +107,8 @@ export function App() {
         return <ModelsView />;
       case "tools":
         return <ToolsView />;
+      case "manage":
+        return <ManageView />;
       case "settings":
         return <SettingsView />;
       case "manual":

@@ -549,7 +549,129 @@ function steps(onStep: (s: Step) => void) {
   return channel;
 }
 
+export interface DeleteOptions {
+  final_file: boolean;
+  source: boolean;
+  editable: boolean;
+  scenes: boolean;
+  narration: boolean;
+  soundtrack: boolean;
+  sfx: boolean;
+  assets: boolean;
+  thumbnail: boolean;
+  script: boolean;
+  description: boolean;
+  metadata: boolean;
+  cache: boolean;
+  history: boolean;
+}
+export const allDeleteOptions = (): DeleteOptions => ({
+  final_file: true, source: true, editable: true, scenes: true, narration: true,
+  soundtrack: true, sfx: true, assets: true, thumbnail: true, script: true,
+  description: true, metadata: true, cache: true, history: true,
+});
+export interface ChannelSummary {
+  videos: number; projects: number; molds: number; channel_skills: number;
+  references: number; dna: boolean; memories: number; exclusive_assets: number;
+  scripts: number; thumbnails: number; renders: number; history: number;
+  checkpoints: number; bytes: number;
+}
+export type ChannelDeleteMode = "keep_only" | "full" | "archive" | "trash";
+export interface TrashItem {
+  id: number; kind: string; entity_id: string; channel_id: string | null;
+  label: string; origin: string; size: number; deleted_at: number;
+  expires_at: number | null; restorable: boolean;
+}
+export interface ManagedResource {
+  id: string; kind: string; channel_id: string; project_id: string | null;
+  title: string; content: unknown; file: string | null; version: number;
+  created_at: number; updated_at: number; archived_at: number | null;
+}
+export interface ResourceInput {
+  kind: string; channel_id: string; project_id: string | null;
+  title: string; content: unknown; file: string | null; notes?: string;
+}
+export interface StorageItem {
+  label: string; path: string; category: string; bytes: number;
+  orphan: boolean; duplicate: string | null;
+}
+export interface StorageBreakdown {
+  total: number; items: StorageItem[]; trash: number; managed_root: string;
+}
+export interface SkillCatalogItem {
+  id: string; slug: string; name: string; description: string;
+  version: number | null; category: string; origin: string;
+  dependencies: string[]; tools: string[]; channels: string[];
+  channel_id: string | null; enabled: boolean; updated_at: number;
+  protected: boolean; history: number; tests: unknown;
+}
+
 export const api = {
+  channelSummary: (channelId: string) => invoke<ChannelSummary>("manage_channel_summary", { channelId }),
+  deleteChannel: (channelId: string, mode: ChannelDeleteMode) =>
+    invoke<number | null>("manage_delete_channel", { channelId, mode }),
+  duplicateChannel: (channelId: string, parent: string | null) =>
+    invoke<Channel>("manage_duplicate_channel", { channelId, parent }),
+  deleteProjects: (ids: string[], options: DeleteOptions) =>
+    invoke<number[]>("manage_delete_projects", { ids, options }),
+  updateProject: (channelId: string, id: string, title: string, format: Format) =>
+    invoke<void>("manage_update_project", { channelId, id, title, format }),
+  duplicateProject: (channelId: string, id: string) =>
+    invoke<Project>("manage_duplicate_project", { channelId, id }),
+  deleteBlueprint: (channelId: string, id: number) =>
+    invoke<number>("manage_delete_blueprint", { channelId, id }),
+  blueprintDependencies: (channelId: string, id: number) =>
+    invoke<string[]>("manage_blueprint_dependencies", { channelId, id }),
+  duplicateBlueprint: (channelId: string, id: number, title: string | null) =>
+    invoke<Blueprint>("manage_duplicate_blueprint", { channelId, id, title }),
+  updateBlueprint: (channelId: string, id: number, title: string) =>
+    invoke<void>("manage_update_blueprint", { channelId, id, title }),
+  archiveBlueprint: (channelId: string, id: number, archived: boolean) =>
+    invoke<void>("manage_archive_blueprint", { channelId, id, archived }),
+  transferBlueprint: (fromChannel: string, id: number, toChannel: string) =>
+    invoke<void>("manage_transfer_blueprint", { fromChannel, id, toChannel }),
+  restoreBlueprintVersion: (channelId: string, id: number, version: number) =>
+    invoke<void>("manage_restore_blueprint_version", { channelId, id, version }),
+  exportBlueprint: (channelId: string, id: number, destination: string) =>
+    invoke<string>("manage_export_blueprint", { channelId, id, destination }),
+  importBlueprint: (channelId: string, path: string) =>
+    invoke<Blueprint>("manage_import_blueprint", { channelId, path }),
+  listResources: (channelId: string, kind: string | null) =>
+    invoke<ManagedResource[]>("manage_list_resources", { channelId, kind }),
+  saveResource: (id: string | null, input: ResourceInput) =>
+    invoke<ManagedResource>("manage_save_resource", { id, input }),
+  duplicateResource: (channelId: string, id: string) =>
+    invoke<ManagedResource>("manage_duplicate_resource", { channelId, id }),
+  archiveResource: (channelId: string, id: string, archived: boolean) =>
+    invoke<void>("manage_archive_resource", { channelId, id, archived }),
+  deleteResource: (channelId: string, id: string) =>
+    invoke<number>("manage_delete_resource", { channelId, id }),
+  deleteReference: (channelId: string, id: number) =>
+    invoke<number>("manage_delete_reference", { channelId, id }),
+  deleteScript: (channelId: string, id: number) =>
+    invoke<number>("manage_delete_script", { channelId, id }),
+  deleteMemory: (channelId: string, id: number) =>
+    invoke<number>("manage_delete_memory", { channelId, id }),
+  deleteRender: (channelId: string, id: number, projectId: string) =>
+    invoke<number>("manage_delete_render", { channelId, id, projectId }),
+  deleteFile: (channelId: string, relative: string, kind: string) =>
+    invoke<number>("manage_delete_file", { channelId, relative, kind }),
+  listTrash: () => invoke<TrashItem[]>("manage_list_trash"),
+  restoreTrash: (id: number) => invoke<{ item: TrashItem; message: string }>("manage_restore_trash", { id }),
+  purgeTrash: (id: number) => invoke<void>("manage_purge_trash", { id }),
+  emptyTrash: () => invoke<number>("manage_empty_trash"),
+  getRetention: () => invoke<{ days: number }>("manage_get_retention"),
+  setRetention: (days: number) => invoke<{ days: number }>("manage_set_retention", { days }),
+  purgeExpired: () => invoke<number>("manage_purge_expired"),
+  managementHistory: () => invoke<Record<string, unknown>[]>("manage_history"),
+  storage: () => invoke<StorageBreakdown>("manage_storage"),
+  managedFiles: (channelId: string) => invoke<StorageItem[]>("manage_managed_files", { channelId }),
+  cleanup: (category: string) => invoke<[number, number]>("manage_cleanup", { category }),
+  projectSummary: (channelId: string, id: string) => invoke<Record<string, unknown>>("manage_project_summary", { channelId, id }),
+  skillCatalog: () => invoke<SkillCatalogItem[]>("manage_skill_catalog"),
+  deleteSkill: (id: string) => invoke<number>("manage_delete_skill", { id }),
+  resetBuiltinSkill: (slug: string) => invoke<void>("manage_reset_builtin_skill", { slug }),
+  exportSkill: (id: string, destination: string) => invoke<string>("manage_export_skill", { id, destination }),
   listChannels: () => invoke<Channel[]>("list_channels"),
   createChannel: (identity: ChannelIdentity, parent: string | null) =>
     invoke<Channel>("create_channel", { identity, parent }),
@@ -708,7 +830,6 @@ export const api = {
   listMessages: (channelId: string, conversationId: string) =>
     invoke<{ id: number; content: ChatMessage; created_at: number }[]>("list_messages", { channelId, conversationId }),
   listMemories: (channelId: string) => invoke<Memory[]>("list_memories", { channelId }),
-  deleteMemory: (channelId: string, id: number) => invoke<void>("delete_memory", { channelId, id }),
   /** Resolve quando a resposta termina; `false` se foi cancelada. */
   sendMessage: (channelId: string, conversationId: string | null, text: string, generated: boolean | null, onEvent: (e: AgentEvent) => void) => {
     const channel = new IpcChannel<AgentEvent>();

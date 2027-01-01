@@ -176,6 +176,67 @@ impl Fixture {
 }
 
 #[tokio::test]
+async fn agente_exclui_videos_so_com_autorizacao_e_restaura_da_lixeira() {
+    let f = Fixture::new();
+    let project = f
+        .store()
+        .create_project(
+            &f.channel,
+            "Vídeo para excluir",
+            vortex_storage::Format::Landscape,
+        )
+        .unwrap();
+    // Sem autorização, a exclusão é recusada e nada muda.
+    f.run(
+        vec![
+            call(
+                "video_manage",
+                json!({"action": "delete", "ids": [project.id]}),
+            ),
+            say("Não autorizado"),
+        ],
+        false,
+    )
+    .await;
+    assert_eq!(f.store().list_projects().unwrap().len(), 1);
+    assert_eq!(f.asked(), 1);
+    assert_eq!(
+        f.last_result().content,
+        "O usuário não autorizou esta operação. Nada foi alterado."
+    );
+
+    // Com autorização, o vídeo vai para a lixeira e pode ser restaurado.
+    let f2 = Fixture::new();
+    let project2 = f2
+        .store()
+        .create_project(
+            &f2.channel,
+            "Outro vídeo",
+            vortex_storage::Format::Landscape,
+        )
+        .unwrap();
+    f2.run(
+        vec![
+            call(
+                "video_manage",
+                json!({"action": "delete", "ids": [project2.id]}),
+            ),
+            call("trash_manage", json!({"action": "list"})),
+            say("Excluído"),
+        ],
+        true,
+    )
+    .await;
+    assert!(f2.store().list_projects().unwrap().is_empty());
+    let items = f2.store().list_trash().unwrap();
+    assert_eq!(items.len(), 1);
+    assert!(f2.last_result().content.contains("Outro vídeo"));
+    let restored = f2.store().restore_trash(items[0].id).unwrap();
+    assert_eq!(restored.item.kind, "video");
+    assert_eq!(f2.store().list_projects().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn writes_new_file_without_asking_and_records_it() {
     let f = Fixture::new();
     let input = json!({"path": "Scripts/a.md", "content": "Olá"});

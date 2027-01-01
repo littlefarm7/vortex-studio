@@ -246,6 +246,58 @@ const MIGRATIONS: &[&str] = &[
     ) STRICT;
     CREATE INDEX renders_by_project ON renders (project_id, id DESC);
 ",
+    "
+    ALTER TABLE blueprints ADD COLUMN archived_at INTEGER;
+
+    CREATE TABLE trash (
+        id         INTEGER PRIMARY KEY,
+        kind       TEXT NOT NULL,
+        entity_id  TEXT NOT NULL,
+        channel_id TEXT,
+        label      TEXT NOT NULL,
+        origin     TEXT NOT NULL,
+        payload    TEXT NOT NULL,
+        size       INTEGER NOT NULL DEFAULT 0,
+        deleted_at INTEGER NOT NULL,
+        expires_at INTEGER
+    ) STRICT;
+    CREATE INDEX trash_by_date ON trash (deleted_at DESC);
+
+    CREATE TABLE management_log (
+        id          INTEGER PRIMARY KEY,
+        action      TEXT NOT NULL,
+        kind        TEXT NOT NULL,
+        entity_id   TEXT NOT NULL,
+        channel_id  TEXT,
+        detail      TEXT NOT NULL,
+        created_at  INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX management_log_by_date ON management_log (id DESC);
+
+    -- Recursos menores (estilos, DNA, storyboards e perfis) têm conteúdo JSON
+    -- próprio e pertencem a um canal. Arquivos opcionais ficam em Media.
+    CREATE TABLE resources (
+        id         TEXT PRIMARY KEY,
+        kind       TEXT NOT NULL,
+        channel_id TEXT NOT NULL REFERENCES channels(id),
+        project_id TEXT REFERENCES projects(id),
+        title      TEXT NOT NULL,
+        content    TEXT NOT NULL,
+        file       TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        archived_at INTEGER
+    ) STRICT;
+    CREATE INDEX resources_by_channel ON resources (channel_id, kind);
+    CREATE TABLE resource_versions (
+        resource_id TEXT NOT NULL REFERENCES resources(id),
+        number      INTEGER NOT NULL,
+        content     TEXT NOT NULL,
+        notes       TEXT NOT NULL,
+        created_at  INTEGER NOT NULL,
+        PRIMARY KEY (resource_id, number)
+    ) STRICT;
+",
 ];
 
 pub(crate) fn open(path: &Path) -> Result<Connection> {

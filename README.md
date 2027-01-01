@@ -4,7 +4,7 @@ Knowledge into Motion.
 
 Aplicativo desktop para gerenciar canais de conteúdo, estudar referências, escrever roteiros e produzir vídeos por código.
 
-**Estado: versão 0.8.0.** O login do ChatGPT foi testado com respostas simuladas. A validação com uma conta real está pendente.
+**Estado: versão 0.9.0.** Inclui gerenciamento de entidades, lixeira, limpeza de armazenamento e Skill Manager. O login do ChatGPT foi testado com respostas simuladas; a validação com uma conta real está pendente.
 
 **[Baixar para Windows, macOS, Linux ou Android](https://github.com/littlefarm7/vortex-studio/releases/latest)**
 
@@ -15,7 +15,9 @@ Página e downloads: https://littlefarm7.github.io/vortex-studio/. O código del
 
 ## O que funciona hoje
 
-- Criar, editar, arquivar e restaurar canais.
+- Administrar todo o ciclo de vida pela área **Gerenciamento**: conteúdo, lixeira com retenção, limpeza de armazenamento, histórico e Skill Manager.
+- Excluir canais com resumo de dependências, preservar os arquivos ou mover o conteúdo exclusivo para a lixeira; excluir vídeos em lote escolhendo as partes.
+- Criar, editar, arquivar, duplicar e restaurar canais, vídeos, moldes, Skills e recursos de estilo, DNA, storyboards e perfis.
 - Pasta própria para cada canal, no diretório principal ou em outro disco.
 - Detecção de pasta movida, sem permissão ou trocada, com opção de localizar de novo.
 - Criar vídeos (16:9 ou 9:16), cada um com sua pasta.

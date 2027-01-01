@@ -394,6 +394,39 @@ impl Skills {
         Ok(())
     }
 
+    /// Reinstala uma Skill distribuída com o aplicativo, criando uma versão nova
+    /// a partir dos arquivos originais, mesmo que a Skill tenha sido editada.
+    pub async fn reinstall_builtin(&self, slug: &str) -> Result<Saved> {
+        let package = crate::builtin::packages()?
+            .into_iter()
+            .find(|p| p.manifest.id == slug)
+            .ok_or_else(|| {
+                SkillError::Invalid(format!("A Skill \"{slug}\" não vem com o aplicativo."))
+            })?;
+        match self.find(None, slug)? {
+            Some(skill) => {
+                self.update(
+                    &skill.id,
+                    package,
+                    Author::App,
+                    "Restaurada dos arquivos originais",
+                    false,
+                )
+                .await
+            }
+            None => {
+                self.create(
+                    None,
+                    package,
+                    Author::App,
+                    "Restaurada dos arquivos originais",
+                    false,
+                )
+                .await
+            }
+        }
+    }
+
     pub fn find(&self, channel_id: Option<&str>, slug: &str) -> Result<Option<Skill>> {
         Ok(self.store().find_skill(channel_id, slug)?)
     }

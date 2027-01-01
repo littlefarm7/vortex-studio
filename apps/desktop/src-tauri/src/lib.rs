@@ -4,6 +4,7 @@ mod agent;
 mod celular;
 mod commands;
 mod editorial;
+mod management;
 mod media;
 mod models;
 mod production;
@@ -35,8 +36,11 @@ pub fn run() {
         .setup(|app| {
             let log_guard = app.path().app_log_dir().ok().and_then(|dir| init_log(&dir));
             tracing::info!(version = env!("CARGO_PKG_VERSION"), "aplicativo iniciado");
-            let store = commands::database_path(app.handle())
+            let mut store = commands::database_path(app.handle())
                 .and_then(|path| Store::open(&path).map_err(Into::into));
+            if let Ok(store) = &mut store {
+                management::prepare_store(app.handle(), store);
+            }
             if let Err(e) = &store {
                 tracing::error!(code = e.code, "banco indisponível: {}", e.message);
             }
@@ -79,6 +83,47 @@ pub fn run() {
             commands::get_settings,
             commands::set_storage_root,
             commands::detect_tools,
+            management::manage_channel_summary,
+            management::manage_delete_channel,
+            management::manage_duplicate_channel,
+            management::manage_delete_projects,
+            management::manage_update_project,
+            management::manage_duplicate_project,
+            management::manage_delete_blueprint,
+            management::manage_blueprint_dependencies,
+            management::manage_duplicate_blueprint,
+            management::manage_update_blueprint,
+            management::manage_archive_blueprint,
+            management::manage_transfer_blueprint,
+            management::manage_restore_blueprint_version,
+            management::manage_export_blueprint,
+            management::manage_import_blueprint,
+            management::manage_list_resources,
+            management::manage_save_resource,
+            management::manage_duplicate_resource,
+            management::manage_archive_resource,
+            management::manage_delete_resource,
+            management::manage_delete_reference,
+            management::manage_delete_script,
+            management::manage_delete_memory,
+            management::manage_delete_render,
+            management::manage_delete_file,
+            management::manage_list_trash,
+            management::manage_restore_trash,
+            management::manage_purge_trash,
+            management::manage_empty_trash,
+            management::manage_get_retention,
+            management::manage_set_retention,
+            management::manage_purge_expired,
+            management::manage_history,
+            management::manage_storage,
+            management::manage_managed_files,
+            management::manage_cleanup,
+            management::manage_project_summary,
+            management::manage_skill_catalog,
+            management::manage_delete_skill,
+            management::manage_reset_builtin_skill,
+            management::manage_export_skill,
             models::local_ai_status,
             models::install_local_ai,
             models::use_local_ai,

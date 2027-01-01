@@ -210,7 +210,21 @@ O aplicativo Android abre este mesmo Vortex, com todas as telas e funções. O c
 - Perdeu o celular? Em **Configurações**, clique em **Remover** ao lado dele. O acesso acaba na hora.
 - Fora de casa, os dois aparelhos precisam estar na mesma rede privada, como a do Tailscale. Não abra a porta do Vortex no roteador.
 
-## 14. Problemas comuns
+## 14. Gerenciar e recuperar conteúdo
+
+Abra **Gerenciamento** na barra lateral.
+
+- **Conteúdo:** escolha um canal e um tipo (moldes, perfis de estilo, DNA audiovisual, storyboards, perfis de voz, assets ou thumbnails catalogadas). Crie, edite, duplique, arquive ou mova para a lixeira. Nos moldes, também é possível renomear, regenerar a Skill de produção, restaurar uma versão e transferir para outro canal.
+- **Seus canais:** o menu de três pontos (ou o clique direito) reúne Abrir, Editar, Arquivar, Duplicar e Excluir. Antes de excluir, o Vortex mostra a contagem de vídeos, projetos, moldes, Skills do canal, referências, DNA, memórias, assets, roteiros, thumbnails, renderizações, histórico e checkpoints. Escolha entre excluir somente o cadastro (os arquivos ficam onde estão), excluir o canal e o conteúdo exclusivo (recuperável na lixeira), arquivar ou mover para a lixeira. Recursos globais e de outros canais nunca são apagados.
+- **Produção:** marque vários vídeos para excluir em lote. Escolha quais partes entram na lixeira: vídeo final, código-fonte, projeto editável, cenas intermediárias, narração, trilha, efeitos, assets, thumbnail, roteiro, descrição, metadados, cache e histórico. Excluir no Vortex não apaga publicações no YouTube, TikTok ou outras plataformas.
+- **Lixeira:** mostra tipo, origem, data, espaço ocupado e expiração. Restaure um item ou vários, exclua permanentemente, esvazie a lixeira ou configure a retenção automática (30 dias por padrão; zero desliga). A restauração de um canal traz de volta também registros, projetos, moldes, referências e arquivos movidos.
+- **Armazenamento:** mostra o espaço por canal e categoria, arquivos órfãos, duplicatas e arquivos gerenciados. É possível limpar temporários, remover órfãos e esvaziar a lixeira. A limpeza só age dentro das pastas gerenciadas pelo Vortex; arquivos originais do usuário fora delas não são tocados.
+- **Skills:** o Skill Manager lista categoria (Core, Global, Channel, Custom, Imported ou Experimental), origem, versão, canais, dependências, ferramentas, testes e histórico. Permite ativar, desativar, copiar, exportar, excluir e restaurar originais. A **rea-video** e a **video-blueprint** são essenciais e protegidas contra exclusão; **Restaurar original** reinstala a versão distribuída com o aplicativo.
+- **Operações:** registra quem excluiu, restaurou, moveu, limpou ou regenerou, com data e alvo.
+
+O agente também pode fazer essas operações por linguagem natural, como “exclua os vídeos 2 e 3”, “limpe os temporários” ou “restaure o molde da lixeira”. Exclusões, limpezas e regenerações pedem autorização; com **Fazer tudo sem perguntar**, ficam registradas no histórico como aprovadas automaticamente. Exclusões são recusadas enquanto houver produção, renderização ou análise em andamento; cancele a tarefa ou aguarde.
+
+## 15. Problemas comuns
 
 - **“Instale o motor de vídeo”, FFmpeg ou Node.js não encontrado:** abra **Ferramentas** e clique em **Instalar tudo o que falta**.
 - **O Voicebox não abriu ou parou:** costuma ser falta de memória. Feche outros programas ou use o Kokoro.
@@ -225,7 +239,7 @@ O aplicativo Android abre este mesmo Vortex, com todas as telas e funções. O c
 - **O aviso do celular atrasou:** o Android segura avisos com a tela apagada há muito tempo. Nas configurações de bateria do celular, deixe o Vortex Studio sem restrição.
 - **A voz sai robótica:** instale um narrador em **Configurações**.
 
-## 15. Onde ficam os arquivos
+## 16. Onde ficam os arquivos
 
 Na pasta do canal, que abre em **Abrir pasta**:
 
@@ -234,4 +248,4 @@ Na pasta do canal, que abre em **Abrir pasta**:
 - `Assets/`: suas imagens, vídeos e músicas.
 - `Scripts/` e `Blueprints/`: roteiros e estilos.
 
-Para fazer uma cópia de segurança, copie a pasta do canal inteira e a pasta de dados mostrada em **Configurações**.
+Para fazer uma cópia de segurança, copie a pasta do canal inteira e a pasta de dados mostrada em **Configurações**. Os itens excluídos ficam em `trash/` dentro dessa pasta de dados até serem restaurados ou excluídos definitivamente.

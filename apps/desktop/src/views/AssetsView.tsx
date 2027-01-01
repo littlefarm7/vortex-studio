@@ -48,7 +48,7 @@ export function AssetsView({ channel }: { channel: Channel }) {
           <section key={kind}>
             <h2>{label}</h2>
             <ul className="assets">
-              {group.map((a) => <AssetItem key={a.path} channelId={channel.id} asset={a} />)}
+              {group.map((a) => <AssetItem key={a.path} channelId={channel.id} asset={a} onChanged={load} />)}
             </ul>
           </section>
         );
@@ -57,8 +57,9 @@ export function AssetsView({ channel }: { channel: Channel }) {
   );
 }
 
-function AssetItem({ channelId, asset }: { channelId: string; asset: Asset }) {
+function AssetItem({ channelId, asset, onChanged }: { channelId: string; asset: Asset; onChanged: () => Promise<void> }) {
   const [src, setSrc] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   useEffect(() => void mediaUrl("asset", channelId, asset.path).then(setSrc, () => setSrc(null)), [channelId, asset.path]);
   const name = asset.path.split("/").at(-1);
   return (
@@ -68,6 +69,14 @@ function AssetItem({ channelId, asset }: { channelId: string; asset: Asset }) {
       {src && asset.kind === "video" && <video src={src} controls preload="metadata" />}
       <span className="path">{name}</span>
       <FileActions url={src} name={name ?? "material"} />
+      <button className="button danger" disabled={busy} onClick={() => {
+        if (!window.confirm(`Mover “${name}” para a lixeira? Os vídeos que já usam este material não são alterados.`)) return;
+        void run(async () => {
+          await api.deleteFile(channelId, asset.path, "asset");
+          await onChanged();
+        });
+      }}>Mover para a lixeira</button>
+      <ErrorNote message={error} />
     </li>
   );
 }

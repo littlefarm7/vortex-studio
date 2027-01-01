@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type Channel, type Claim, type Format, type Scene, type Script, type ScriptDoc, type ScriptView, type Section } from "../api";
 import { useChat } from "../assistant";
 import { ErrorNote, formatDate, Page, useAction } from "../ui";
+import { ActionMenu, MenuItem } from "./ActionMenu";
 
 const SECTIONS: Record<Section, string> = {
   hook: "Gancho",
@@ -78,6 +79,17 @@ export function ScriptsView({ channel, onChanged, onAsk }: {
               <span className="path">Scripts/{s.dir_name}</span>
             </div>
             <button className="button" aria-label={`Abrir ${s.title}`} onClick={() => setOpen({ id: s.id })}>Abrir</button>
+            <ActionMenu label={`Ações de ${s.title}`}>
+              <MenuItem onSelect={() => setOpen({ id: s.id })}>Abrir</MenuItem>
+              <MenuItem danger onSelect={() => {
+                if (window.confirm(`Mover o roteiro “${s.title}” para a lixeira?`)) {
+                  void run(async () => {
+                    await api.deleteScript(channel.id, s.id);
+                    setScripts(await api.listScripts(channel.id));
+                  });
+                }
+              }}>Mover para a lixeira</MenuItem>
+            </ActionMenu>
           </li>
         ))}
       </ul>

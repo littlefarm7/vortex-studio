@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, pickFile, type Channel, type ToolStatus, type VideoRef } from "../api";
 import { startJob, useJobs } from "../jobs";
 import { ErrorNote, Page, useAction } from "../ui";
+import { ActionMenu, MenuItem } from "./ActionMenu";
 
 const VIDEO = ["mp4", "mov", "mkv", "webm", "avi", "m4v", "mpg", "mpeg", "ts", "wmv"];
 
@@ -198,6 +199,13 @@ function Reference({ channel, reference: r, canDownload, canTranscribe, listenin
           {job?.running && (
             <button className="button" onClick={() => run(() => api.cancelReferenceJob(r.id))}>Parar</button>
           )}
+          <ActionMenu label={`Ações de ${r.title}`}>
+            <MenuItem danger disabled={working} onSelect={() => {
+              if (window.confirm(`Mover a referência “${r.title}” para a lixeira?`)) {
+                void run(async () => { await api.deleteReference(channel.id, r.id); await onChanged(); });
+              }
+            }}>Mover para a lixeira</MenuItem>
+          </ActionMenu>
         </div>
         {job?.running && <p className="muted" role="status">{job.step}…</p>}
         <ErrorNote message={error ?? job?.error ?? null} />

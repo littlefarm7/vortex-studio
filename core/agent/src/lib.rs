@@ -7,6 +7,7 @@
 
 mod context;
 mod editorial;
+mod management;
 mod production;
 mod study;
 mod tools;
@@ -302,6 +303,11 @@ impl Agent {
             }
             let failed = results.iter().all(|r| r.is_error);
             let results = ChatMessage::ToolResults { results };
+            // Excluir o próprio canal apaga também esta conversa.
+            if self.store().get_channel(channel_id).is_err() {
+                self.notice("O canal foi excluído. As ferramentas concluíram o pedido e esta conversa não pode mais ser gravada nele.");
+                return Ok(());
+            }
             self.save(channel_id, conversation, &results)?;
             messages.push(results);
             let tried = calls.into_iter().map(|c| (c.name, c.input)).collect();

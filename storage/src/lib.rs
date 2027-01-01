@@ -10,6 +10,7 @@ mod editorial;
 mod error;
 mod history;
 mod layout;
+mod management;
 mod memories;
 mod production;
 mod projects;
@@ -25,6 +26,10 @@ pub use editorial::{
 pub use error::{Result, StorageError};
 pub use history::Event;
 pub use layout::{folder_name, FolderStatus, MARKER};
+pub use management::{
+    BlueprintVersionInfo, ChannelDeleteMode, ChannelSummary, DeleteOptions, ManagedResource,
+    ResourceInput, StorageBreakdown, StorageItem, TrashItem, TrashRestore, TrashRetention,
+};
 pub use memories::Memory;
 pub use production::{DocKind, DocVersion, NewRender, Render};
 pub use projects::{Format, Project};
@@ -39,13 +44,24 @@ use std::{
 
 pub struct Store {
     conn: Connection,
+    trash_root: std::path::PathBuf,
 }
 
 impl Store {
     pub fn open(db_path: &Path) -> Result<Self> {
+        let trash_root = db_path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("trash");
         Ok(Self {
             conn: db::open(db_path)?,
+            trash_root,
         })
+    }
+
+    /// Troca a pasta da lixeira; usada pela interface para mostrar o tamanho real.
+    pub fn set_trash_root(&mut self, root: &Path) {
+        self.trash_root = root.to_path_buf();
     }
 }
 

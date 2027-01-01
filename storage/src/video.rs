@@ -254,7 +254,7 @@ impl Store {
     /// O molde do canal vem primeiro.
     pub fn list_blueprints(&self, channel_id: &str) -> Result<Vec<Blueprint>> {
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT {BLUEPRINT} FROM blueprints WHERE channel_id = ?1
+            "SELECT {BLUEPRINT} FROM blueprints WHERE channel_id = ?1 AND archived_at IS NULL
              ORDER BY is_mold DESC, updated_at DESC, id DESC"
         ))?;
         let rows = stmt.query_map([channel_id], blueprint)?;

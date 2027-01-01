@@ -513,6 +513,57 @@ test("instalar um narrador, escolher a voz do canal e refazer a fala de uma cena
   expect(screen.getByRole("button", { name: "Salvar plano" })).toBeEnabled();
 });
 
+test("excluir canal mostra o resumo e oferece as modalidades", async () => {
+  const c = channel({ name: "Canal para excluir" });
+  let removed: unknown = null;
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  backend([c], {
+    manage_channel_summary: () => ({
+      videos: 2, projects: 2, molds: 1, channel_skills: 1, references: 3, dna: true,
+      memories: 4, exclusive_assets: 5, scripts: 1, thumbnails: 2, renders: 3,
+      history: 6, checkpoints: 1, bytes: 123456,
+    }),
+    manage_delete_channel: (args) => { removed = args; return 1; },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Seus canais" }));
+  await user.click(await screen.findByLabelText("Ações de Canal para excluir"));
+  await user.click(screen.getByRole("menuitem", { name: "Excluir…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Excluir Canal para excluir" });
+  expect(within(dialog).getByText("DNA audiovisual")).toBeInTheDocument();
+  expect(within(dialog).getByText("Moldes")).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "Excluir somente o canal" }));
+  await waitFor(() => expect(removed).toEqual({ channelId: c.id, mode: "keep_only" }));
+});
+
+test("a lixeira permite restaurar e excluir permanentemente", async () => {
+  let restored = 0;
+  let purged = 0;
+  backend([channel()], {
+    manage_list_resources: () => [],
+    manage_list_trash: () => [{
+      id: 7, kind: "mold", entity_id: "1", channel_id: "c1", label: "Molde antigo",
+      origin: "", size: 1200, deleted_at: 1, expires_at: null, restorable: true,
+    }],
+    manage_get_retention: () => ({ days: 30 }),
+    manage_restore_trash: (args) => {
+      restored = args.id;
+      return { item: {}, message: "Restaurado." };
+    },
+    manage_purge_trash: (args) => { purged = args.id; },
+  });
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Gerenciamento" }));
+  await user.click(await screen.findByRole("tab", { name: "Lixeira" }));
+  await user.click(await screen.findByRole("button", { name: "Restaurar" }));
+  await waitFor(() => expect(restored).toBe(7));
+  await user.click(await screen.findByRole("button", { name: "Excluir permanentemente" }));
+  await waitFor(() => expect(purged).toBe(7));
+});
+
 test("a assinatura do Claude conecta sem pedir chave", async () => {
   let ready = false;
   let finish = () => {};

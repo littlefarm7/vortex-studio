@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { api, type Channel, type EngineStatus, type Format, type Project } from "../api";
+import { api, allDeleteOptions, type Channel, type DeleteOptions, type EngineStatus, type Format, type Project } from "../api";
 import { startJob, useJobs } from "../jobs";
 import { ErrorNote, formatDate, Page, useAction, videoNumber } from "../ui";
+import { ActionMenu, MenuItem } from "./ActionMenu";
 import { FolderButton } from "./FileActions";
 import { VideoPage } from "./VideoPage";
 
@@ -16,19 +17,90 @@ export function ProductionArea({ channel, projects, open, onOpen, onCreate, onCh
 }) {
   const [title, setTitle] = useState("");
   const [format, setFormat] = useState<Format>("16:9");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [removing, setRemoving] = useState<{ ids: string[]; options: DeleteOptions } | null>(null);
+  const [renaming, setRenaming] = useState<Project | null>(null);
+  const [newTitle, setNewTitle] = useState("");
   const { busy, error, run } = useAction();
   const project = projects.find((p) => p.id === open);
   if (project) {
     return <VideoPage key={project.id} channel={channel} project={project} onBack={() => onOpen(null)} onAsk={onAsk} />;
   }
+  const toggle = (id: string) => setSelected((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const after = async () => { setSelected(new Set()); await onChanged(); };
+  const openRemove = (ids: string[]) => setRemoving({ ids, options: allDeleteOptions() });
+  const optionsLabels: [keyof DeleteOptions, string][] = [
+    ["final_file", "Arquivo final renderizado"], ["source", "Código-fonte da produção"],
+    ["editable", "Projeto editável"], ["scenes", "Cenas intermediárias"], ["narration", "Narração"],
+    ["soundtrack", "Trilha sonora"], ["sfx", "Efeitos sonoros"], ["assets", "Assets exclusivos"],
+    ["thumbnail", "Thumbnail"], ["script", "Roteiro"], ["description", "Descrição"],
+    ["metadata", "Metadados"], ["cache", "Cache"], ["history", "Histórico de execução"],
+  ];
   return (
     <Page title="Produção" actions={<button className="button primary" onClick={onCreate}>Novo vídeo</button>}>
       <EnginePanel />
       <ErrorNote message={error} />
+      {selected.size > 0 && (
+        <div className="actions">
+          <span className="muted">{selected.size} vídeo(s) selecionado(s)</span>
+          <button className="button danger" disabled={busy} onClick={() => openRemove([...selected])}>Excluir selecionados…</button>
+          <button className="button" onClick={() => setSelected(new Set())}>Limpar seleção</button>
+        </div>
+      )}
+      {removing && (
+        <form className="form" role="dialog" aria-label="Excluir vídeos" onSubmit={(e) => {
+          e.preventDefault();
+          if (!window.confirm(`Mover ${removing.ids.length} vídeo(s) para a lixeira com as partes marcadas? Publicações externas não serão alteradas.`)) return;
+          void run(async () => {
+            await api.deleteProjects(removing.ids, removing.options);
+            setRemoving(null);
+            await after();
+          });
+        }}>
+          <h2>Excluir {removing.ids.length} vídeo(s)</h2>
+          <p className="muted">Marque o que deve ser removido. O que ficar desmarcado permanece no disco. Publicações no YouTube, TikTok ou outras plataformas exigem exclusão separada e autorizada.</p>
+          <div className="checks">
+            {optionsLabels.map(([key, label]) => (
+              <label key={key} className="check">
+                <input type="checkbox" checked={removing.options[key]} onChange={(e) => setRemoving({
+                  ...removing, options: { ...removing.options, [key]: e.target.checked },
+                })} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <div className="actions">
+            <button className="button danger" disabled={busy}>Mover para a lixeira</button>
+            <button type="button" className="button" onClick={() => setRemoving(null)}>Cancelar</button>
+          </div>
+        </form>
+      )}
+      {renaming && (
+        <form className="form" onSubmit={(e) => {
+          e.preventDefault();
+          void run(async () => {
+            await api.updateProject(channel.id, renaming.id, newTitle, renaming.format);
+            setRenaming(null);
+            await onChanged();
+          });
+        }}>
+          <h2>Editar vídeo</h2>
+          <label className="field">Título<input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} /></label>
+          <div className="actions">
+            <button className="button primary" disabled={busy || !newTitle.trim()}>Salvar</button>
+            <button type="button" className="button" onClick={() => setRenaming(null)}>Cancelar</button>
+          </div>
+        </form>
+      )}
       {projects.length === 0 && <p>Nenhum vídeo. Clique em Novo vídeo e escreva um tema.</p>}
       <ul className="rows">
         {projects.map((p) => (
           <li key={p.id}>
+            <input type="checkbox" aria-label={`Selecionar ${p.title}`} checked={selected.has(p.id)} onChange={() => toggle(p.id)} />
             <span className={p.format === "9:16" ? "clip portrait" : "clip"}>{videoNumber(p.number)}</span>
             <div className="row-main">
               <strong>{p.title}</strong>
@@ -38,6 +110,13 @@ export function ProductionArea({ channel, projects, open, onOpen, onCreate, onCh
             <div className="actions">
               <button className="button primary" aria-label={`Produzir ${p.title}`} onClick={() => onOpen(p.id)}>Produzir</button>
               <FolderButton disabled={busy} onOpen={() => run(() => api.openProjectFolder(p.id))} />
+              <ActionMenu label={`Ações de ${p.title}`}>
+                <MenuItem onSelect={() => onOpen(p.id)}>Abrir</MenuItem>
+                <MenuItem onSelect={() => { setRenaming(p); setNewTitle(p.title); }}>Renomear / editar</MenuItem>
+                <MenuItem onSelect={() => run(async () => { await api.duplicateProject(channel.id, p.id); await onChanged(); })}>Duplicar</MenuItem>
+                <MenuItem onSelect={() => run(() => api.openProjectFolder(p.id))}>Abrir pasta</MenuItem>
+                <MenuItem danger onSelect={() => openRemove([p.id])}>Excluir…</MenuItem>
+              </ActionMenu>
             </div>
           </li>
         ))}
