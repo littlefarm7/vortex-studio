@@ -4,7 +4,7 @@ Knowledge into Motion.
 
 Aplicativo desktop para gerenciar canais de conteúdo, estudar referências, escrever roteiros e produzir vídeos por código.
 
-**Estado: versão 0.7.0.** Testada no Linux e no Windows. No macOS, só a abertura e os testes internos.
+**Estado: versão 0.8.0.** O login do ChatGPT foi testado com respostas simuladas. A validação com uma conta real está pendente.
 
 **[Baixar para Windows, macOS, Linux ou Android](https://github.com/littlefarm7/vortex-studio/releases/latest)**
 
