@@ -1,5 +1,5 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
@@ -550,6 +550,41 @@ test("a assinatura do Claude conecta sem pedir chave", async () => {
   await act(async () => finish());
   await user.selectOptions(await claude.findByLabelText("Modelo do agente"), "opus");
   expect(chosen).toEqual({ provider: "claude-code", model: "opus" });
+});
+
+test("o plano ChatGPT usa o catálogo da conta, sem chave de API", async () => {
+  let active: number | null = null;
+  let chosen: unknown;
+  const labels: string[] = [];
+  backend([channel()], {
+    get_model: () => null,
+    set_model: (args) => void (chosen = args.choice),
+    list_providers: () => [{
+      kind: "chatgpt", name: "OpenAI · ChatGPT", needs_key: false, uses_program: false,
+      base_url: "", has_key: false, signed_in: active !== null, vault_error: null,
+      chatgpt: { labels: [...labels], active },
+    }],
+    chatgpt_sign_in: ({ index }) => {
+      if (index === null) labels.push("conta@example.org · 1");
+      active = index ?? 0;
+    },
+    chatgpt_models: () => [["modelo-teste", "Modelo da conta"]],
+    chatgpt_sign_out: () => { active = null; return true; },
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Modelos de IA" }));
+  const panel = within(await screen.findByRole("region", { name: "OpenAI · ChatGPT" }));
+  expect(panel.queryByLabelText("Chave de API")).not.toBeInTheDocument();
+  expect(panel.queryByLabelText("Endereço")).not.toBeInTheDocument();
+  await user.click(panel.getByRole("button", { name: "Continuar com ChatGPT" }));
+  await user.click(await panel.findByRole("button", { name: "Entendi" }));
+  await user.selectOptions(await panel.findByLabelText("Modelo do agente"), "modelo-teste");
+  expect(chosen).toEqual({ provider: "chatgpt", model: "modelo-teste" });
+  expect(panel.getByLabelText("Modelo para imagens")).toHaveTextContent("Modelo da conta");
+  await user.click(panel.getByRole("button", { name: "Sair da conta" }));
+  await waitFor(() => expect(panel.queryByLabelText("Modelo do agente")).not.toBeInTheDocument());
+  expect(panel.getByLabelText("Conta do ChatGPT")).toHaveTextContent("conta@example.org");
 });
 
 test("a conta do OpenCode entra pelo navegador e lista os modelos", async () => {

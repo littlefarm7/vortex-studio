@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{ipc::Channel, AppHandle, Manager, State};
 use vortex_local_ai::{LocalAi, Status};
 use vortex_model_router::{
-    ChatModel, Connection, LoginRequest, LoginStore, ModelError, OpencodeAccount, ProviderKind,
+    ChatGptAccount, ChatGptProfile, ChatGptStore, ChatModel, Connection, LoginRequest, LoginStore,
+    ModelError, OpencodeAccount, ProviderKind,
 };
 use vortex_storage::Store;
 
@@ -36,8 +37,9 @@ pub struct Provider {
     uses_program: bool,
     base_url: String,
     has_key: bool,
-    /// Conta conectada pelo navegador. Só no OpenCode Go.
+    /// Conta conectada pelo navegador.
     signed_in: bool,
+    chatgpt: Option<ChatGptProfile>,
     /// Motivo de o cofre do sistema não estar acessível, se for o caso.
     vault_error: Option<String>,
 }
@@ -96,6 +98,24 @@ fn read_key(kind: ProviderKind) -> CmdResult<Option<String>> {
 /// Login do OpenCode no cofre do sistema.
 struct Vault;
 
+impl ChatGptStore for Vault {
+    fn read(&self, name: &str) -> Result<Option<String>, ModelError> {
+        read_secret(name).map_err(|e| ModelError::new("vault", e.message))
+    }
+
+    fn write(&self, name: &str, value: Option<&str>) -> Result<(), ModelError> {
+        match value {
+            Some(value) => save_secret(name, value),
+            None => remove_secret(name),
+        }
+        .map_err(|e| ModelError::new("vault", e.message))
+    }
+}
+
+pub(crate) fn chatgpt_account() -> ChatGptAccount {
+    ChatGptAccount::new(Box::new(Vault))
+}
+
 const OPENCODE_LOGIN: &str = "opencode-go.login";
 
 impl LoginStore for Vault {
@@ -116,6 +136,9 @@ pub(crate) fn opencode_account() -> OpencodeAccount {
 }
 
 pub(crate) async fn connect(state: &AppState, kind: ProviderKind) -> CmdResult<Connection> {
+    if kind == ProviderKind::ChatGpt {
+        return Ok(Connection::with_chatgpt(state.chatgpt.clone()));
+    }
     if kind == ProviderKind::OpencodeGo && state.opencode.signed_in().await {
         return Ok(Connection::with_account(state.opencode.clone()));
     }
@@ -239,6 +262,15 @@ pub async fn list_providers(state: State<'_, AppState>) -> CmdResult<Vec<Provide
                 Ok(s.setting(&url_setting(kind))?)
             })?;
             let key = read_key(kind);
+            let profile = (kind == ProviderKind::ChatGpt)
+                .then(|| state.chatgpt.profile())
+                .transpose();
+            let vault_error = profile
+                .as_ref()
+                .err()
+                .map(|e| e.message.clone())
+                .or_else(|| key.as_ref().err().map(|e| e.message.clone()));
+            let chatgpt = profile.ok().flatten();
             Ok(Provider {
                 kind,
                 name: kind.name(),
@@ -246,8 +278,10 @@ pub async fn list_providers(state: State<'_, AppState>) -> CmdResult<Vec<Provide
                 uses_program: kind.uses_program(),
                 base_url: url.unwrap_or_else(|| kind.default_url().into()),
                 has_key: matches!(key, Ok(Some(_))),
-                signed_in: signed_in && kind == ProviderKind::OpencodeGo,
-                vault_error: key.err().map(|e| e.message),
+                signed_in: (signed_in && kind == ProviderKind::OpencodeGo)
+                    || chatgpt.as_ref().is_some_and(|p| p.active.is_some()),
+                chatgpt,
+                vault_error,
             })
         })
         .collect()
@@ -274,6 +308,46 @@ pub async fn opencode_sign_in(
         .await
 }
 
+#[tauri::command]
+pub async fn chatgpt_sign_in(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    index: Option<usize>,
+) -> CmdResult<()> {
+    state
+        .jobs
+        .run(
+            "chatgpt-login",
+            state
+                .chatgpt
+                .sign_in(index, |url| crate::commands::open_target(&app, url).is_ok()),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn chatgpt_sign_out(state: State<'_, AppState>) -> CmdResult<bool> {
+    let revoked = state.chatgpt.sign_out().await?;
+    with_store(&state, "chatgpt_sign_out", |s| {
+        for role in [Role::Agent, Role::Vision] {
+            if chosen_model(s, role)?.is_some_and(|c| c.provider == ProviderKind::ChatGpt) {
+                s.set_setting(role.setting(), None)?;
+            }
+        }
+        Ok(revoked)
+    })
+}
+
+#[tauri::command]
+pub async fn chatgpt_models(state: State<'_, AppState>) -> CmdResult<Vec<(String, String)>> {
+    Ok(state.chatgpt.models().await?)
+}
+
+#[tauri::command]
+pub fn chatgpt_usage(app: AppHandle) -> CmdResult<()> {
+    crate::commands::open_target(&app, "https://chatgpt.com/settings/usage").map_err(internal)
+}
+
 /// Abre o login do Claude Code e espera o usuário concluir no navegador.
 #[tauri::command]
 pub async fn claude_sign_in(state: State<'_, AppState>) -> CmdResult<()> {
@@ -292,7 +366,7 @@ pub async fn opencode_sign_out(state: State<'_, AppState>) -> CmdResult<()> {
 /// Endereço vazio volta ao padrão.
 #[tauri::command(async)]
 pub fn save_provider_url(state: State<AppState>, kind: ProviderKind, url: String) -> CmdResult<()> {
-    if kind.needs_key() || kind.uses_program() {
+    if kind.needs_key() || kind.uses_program() || kind == ProviderKind::ChatGpt {
         return Err(internal("O endereço deste provedor é fixo."));
     }
     let url = url.trim();
@@ -304,6 +378,9 @@ pub fn save_provider_url(state: State<AppState>, kind: ProviderKind, url: String
 
 #[tauri::command(async)]
 pub fn save_provider_key(kind: ProviderKind, key: String) -> CmdResult<()> {
+    if !kind.needs_key() {
+        return Err(internal("Este provedor não aceita chave."));
+    }
     // Também recusa chave vazia.
     Connection::new(kind, None, Some(key.clone()))?;
     save_secret(kind.id(), &key)

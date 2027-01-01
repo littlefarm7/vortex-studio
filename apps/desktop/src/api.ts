@@ -57,7 +57,7 @@ export interface ToolStatus {
   version: string | null;
 }
 
-export type ProviderKind = "local" | "claude-code" | "opencode-go" | "ollama" | "llama.cpp" | "anthropic";
+export type ProviderKind = "local" | "chatgpt" | "claude-code" | "opencode-go" | "ollama" | "llama.cpp" | "anthropic";
 
 export interface LocalModel {
   id: string;
@@ -88,6 +88,7 @@ export interface Provider {
   base_url: string;
   has_key: boolean;
   signed_in: boolean;
+  chatgpt?: { labels: string[]; active: number | null } | null;
   vault_error: string | null;
 }
 
@@ -660,6 +661,10 @@ export const api = {
   getAutonomy: () => invoke<boolean>("get_autonomy"),
   setAutonomy: (on: boolean) => invoke<void>("set_autonomy", { on }),
   claudeSignIn: () => invoke<void>("claude_sign_in"),
+  chatgptSignIn: (index: number | null) => invoke<void>("chatgpt_sign_in", { index }),
+  chatgptSignOut: () => invoke<boolean>("chatgpt_sign_out"),
+  chatgptModels: () => invoke<[string, string][]>("chatgpt_models"),
+  chatgptUsage: () => invoke<void>("chatgpt_usage"),
   opencodeSignOut: () => invoke<void>("opencode_sign_out"),
   getGenerator: () => invoke<GeneratorStatus>("get_generator"),
   setGenerator: (source: GeneratorStatus["source"], limit: number) => invoke<void>("set_generator", { choice: { source, limit } }),

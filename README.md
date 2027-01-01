@@ -19,7 +19,7 @@ Página e downloads: https://littlefarm7.github.io/vortex-studio/. O código del
 - Pasta própria para cada canal, no diretório principal ou em outro disco.
 - Detecção de pasta movida, sem permissão ou trocada, com opção de localizar de novo.
 - Criar vídeos (16:9 ou 9:16), cada um com sua pasta.
-- Usar a sua assinatura do Claude, pelo Claude Code, ou do OpenCode Go, sem API paga por uso.
+- Conectar um plano elegível do ChatGPT pelo navegador, o Claude pelo Claude Code ou o OpenCode Go. Os limites e o uso de créditos dependem da conta.
 - Usar uma IA grátis no próprio computador: o Vortex indica o modelo que cabe, baixa e liga sozinho.
 - Ou escolher outro modelo de IA: Ollama, llama.cpp ou a API do Claude.
 - Conversar com o agente dentro do canal. Ele conhece a identidade do canal, lê e grava arquivos, executa programas, cria vídeos e guarda memórias.

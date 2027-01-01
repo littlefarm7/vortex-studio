@@ -17,6 +17,7 @@ Tudo vai para a pasta do Vortex. Ele não pede senha nem muda o seu sistema. Se 
 
 1. Abra **Modelos de IA**.
 2. Escolha uma opção:
+   - **OpenAI · ChatGPT:** clique em **Continuar com ChatGPT** e autorize o Vortex no navegador do computador. É necessário um plano elegível com permissão para uso em aplicativos locais. Selecione um modelo da sua conta para o assistente ou para analisar imagens. Em **Gerenciar uso no ChatGPT**, confira limites e o uso de créditos. Para trocar de conta, selecione outra ou **Adicionar outra conta** e confirme no navegador. **Sair da conta** encerra a sessão ativa e preserva o nome para o próximo login. O Vortex usa o cofre de senhas do sistema.
    - **OpenCode Go:** clique em **Entrar com a conta do OpenCode** e confirme no navegador.
    - **Claude:** instale o Claude Code e clique em **Entrar com a conta Claude**.
    - **IA grátis neste computador:** o Vortex mostra o modelo indicado para a sua máquina. Clique em **Baixar e usar** e espere. Não precisa de conta nem, depois do download, de internet. Pede 8 GB de memória ou mais.

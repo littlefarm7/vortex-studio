@@ -1,5 +1,5 @@
 import { isPhone, openPage } from "../phone";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type AgentModel, type GeneratorStatus, type Provider } from "../api";
 import { startJob, useJobs } from "../jobs";
 import { ErrorNote, Page, useAction } from "../ui";
@@ -7,6 +7,7 @@ import { LocalAi } from "./LocalAi";
 
 const ABOUT: Record<Provider["kind"], string> = {
   local: "",
+  chatgpt: "Use seu plano do ChatGPT em contas elegíveis. As solicitações consomem os limites do plano e podem usar créditos se você permitir nas configurações do ChatGPT.",
   ollama: "Para quem já usa o Ollama. Roda neste computador, sem custo por uso. O agente precisa de um modelo com suporte a ferramentas e de contexto de 16.384 tokens ou mais (variável OLLAMA_CONTEXT_LENGTH).",
   "llama.cpp": "Para quem já usa o llama-server. Abra o servidor com --jinja para permitir ferramentas.",
   anthropic: "Roda na nuvem, com cobrança por uso. Exige uma chave de API do Claude Console. Se você tem assinatura, use a opção Claude pela assinatura.",
@@ -76,12 +77,19 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
   const [url, setUrl] = useState(provider.base_url);
   const [key, setKey] = useState("");
   const [models, setModels] = useState<string[] | null>(null);
+  const [labels, setLabels] = useState(new Map<string, string>());
   const { busy, error, run } = useAction();
   const canConnect = !provider.needs_key || provider.has_key || provider.signed_in || key.trim() !== "";
 
   const connect = () =>
     run(async () => {
       setModels(null);
+      if (kind === "chatgpt") {
+        const catalog = await api.chatgptModels();
+        setLabels(new Map(catalog));
+        setModels(catalog.map(([id]) => id));
+        return;
+      }
       if (provider.uses_program) return setModels(await api.listModels(kind));
       if (!provider.needs_key) await api.saveProviderUrl(kind, url);
       else if (key.trim()) {
@@ -148,6 +156,12 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
     <section aria-label={name}>
       <h2>{name}</h2>
       <p className="muted">{ABOUT[kind]}</p>
+      {kind === "chatgpt" && (
+        <ChatGptAccount provider={provider} busy={busy}
+          inUse={chosen?.provider === kind || vision?.provider === kind}
+          onChanged={async () => { setModels(null); await onChanged(); }}
+          connect={connect} />
+      )}
       {provider.uses_program && <ClaudeAccount onSignedIn={connect} />}
       {kind === "opencode-go" && (
         <OpencodeAccount
@@ -159,11 +173,11 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
           onSignedIn={connect}
         />
       )}
-      {kind === "opencode-go" && !provider.signed_in
+      {kind === "chatgpt" ? null : kind === "opencode-go" && !provider.signed_in
         ? <details open={provider.has_key}><summary>Usar um código em vez do login</summary>{access}</details>
         : access}
       <ErrorNote message={error} />
-      {models?.length === 0 && <p>Conectado, mas nenhum modelo está instalado.</p>}
+      {models?.length === 0 && <p>Conectado, mas nenhum modelo está disponível.</p>}
       {models && models.length > 0 && (
         <div className="provider">
           {([["agent", "Modelo do agente", chosen], ["vision", "Modelo para imagens", vision]] as const).map(
@@ -183,7 +197,7 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
                     }
                   >
                     <option value="" disabled>Escolha um modelo</option>
-                    {models.map((m) => <option key={m} value={m}>{m}</option>)}
+                    {models.map((m) => <option key={m} value={m}>{labels.get(m) ?? m}</option>)}
                   </select>
                 </label>
               );
@@ -193,6 +207,73 @@ function ProviderSection({ provider, chosen, vision, onChanged }: {
         </div>
       )}
     </section>
+  );
+}
+
+function ChatGptAccount({ provider, busy, inUse, onChanged, connect }: {
+  provider: Provider;
+  busy: boolean;
+  inUse: boolean;
+  onChanged: () => Promise<void>;
+  connect: () => Promise<unknown>;
+}) {
+  const job = useJobs()["chatgpt-login"];
+  const { error, run, busy: changing } = useAction();
+  const welcome = useRef<HTMLDialogElement>(null);
+  const [warning, setWarning] = useState("");
+  const accounts = provider.chatgpt?.labels ?? [];
+  const active = provider.chatgpt?.active ?? null;
+  const [index, setIndex] = useState<number | null>(active ?? (accounts.length ? 0 : null));
+  const locked = busy || changing || job?.running;
+  const login = () => startJob("chatgpt-login", "Esperando o login do ChatGPT", async () => {
+    await api.chatgptSignIn(index);
+    setWarning("");
+    await onChanged();
+    if (!accounts.length && welcome.current) {
+      if (welcome.current.showModal) welcome.current.showModal();
+      else welcome.current.open = true;
+    }
+    await connect();
+  });
+  useEffect(() => {
+    if (active !== null) setIndex(active);
+  }, [active]);
+  return (
+    <>
+      {active !== null && <p className="state ok">{inUse ? "Usando o plano do ChatGPT" : "Conta conectada"}: {accounts[active]}</p>}
+      {accounts.length > 0 && (
+        <label className="field">Conta do ChatGPT
+          <select disabled={locked} value={index ?? ""} onChange={(e) => setIndex(e.target.value === "" ? null : Number(e.target.value))}>
+            {accounts.map((name, i) => <option key={i} value={i}>{name}</option>)}
+            <option value="">Adicionar outra conta</option>
+          </select>
+        </label>
+      )}
+      <div className="actions">
+        <button className="button primary" disabled={locked} onClick={login}>Continuar com ChatGPT</button>
+        {job?.running && <button className="button" onClick={() => run(() => api.cancelProduction("chatgpt-login"))}>Cancelar</button>}
+        {active !== null && <>
+          <button className="button" disabled={locked} onClick={connect}>Ver modelos</button>
+          <button className="button" disabled={locked} onClick={() => run(async () => {
+            const revoked = await api.chatgptSignOut();
+            setWarning(revoked ? "" : "Você saiu neste computador. Para confirmar a revogação, desconecte o Vortex nas configurações do ChatGPT.");
+            await onChanged();
+          })}>Sair da conta</button>
+        </>}
+        <button className="button" onClick={() => run(api.chatgptUsage)}>Gerenciar uso no ChatGPT</button>
+      </div>
+      {job?.running && <p role="status">Autorize o uso do plano no navegador do computador e volte ao Vortex.</p>}
+      {warning && <p role="alert">{warning}</p>}
+      <ErrorNote message={provider.vault_error ?? error ?? job?.error ?? null} />
+      <dialog className="picker" ref={welcome} aria-label="Plano do ChatGPT conectado">
+        <h2>Plano do ChatGPT conectado</h2>
+        <p>Ao escolher um modelo da OpenAI, os pedidos elegíveis usarão seu plano. Você pode ajustar os limites em Gerenciar uso no ChatGPT.</p>
+        <button className="button primary" onClick={() => {
+          if (welcome.current?.close) welcome.current.close();
+          else if (welcome.current) welcome.current.open = false;
+        }}>Entendi</button>
+      </dialog>
+    </>
   );
 }
 

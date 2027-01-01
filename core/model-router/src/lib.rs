@@ -5,6 +5,7 @@
 
 mod account;
 mod chat;
+mod chatgpt;
 mod claude_code;
 mod mcp;
 mod provider;
@@ -14,6 +15,7 @@ pub use chat::{
     AssistantTurn, ChatMessage, ChatModel, Finish, StepOutput, StepRequest, TextSink, ToolCall,
     ToolResult, ToolSpec,
 };
+pub use chatgpt::{ChatGptAccount, ChatGptProfile, ChatGptStore};
 pub use claude_code::sign_in as claude_code_sign_in;
 pub use provider::{Connection, ProviderKind};
 

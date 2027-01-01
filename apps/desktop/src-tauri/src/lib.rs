@@ -15,6 +15,7 @@ use tauri::Manager;
 use vortex_storage::Store;
 
 pub(crate) struct AppState {
+    chatgpt: std::sync::Arc<vortex_model_router::ChatGptAccount>,
     /// Conta do OpenCode, usada pela assinatura Go.
     opencode: std::sync::Arc<vortex_model_router::OpencodeAccount>,
     /// Se o banco não abrir, a janela ainda abre e mostra o motivo.
@@ -52,6 +53,7 @@ pub fn run() {
                 .ok();
             app.manage(media);
             app.manage(AppState {
+                chatgpt: std::sync::Arc::new(models::chatgpt_account()),
                 opencode: std::sync::Arc::new(models::opencode_account()),
                 store: Mutex::new(store),
                 runs: agent::Runs::default(),
@@ -85,6 +87,10 @@ pub fn run() {
             models::opencode_sign_in,
             models::opencode_sign_out,
             models::claude_sign_in,
+            models::chatgpt_sign_in,
+            models::chatgpt_sign_out,
+            models::chatgpt_models,
+            models::chatgpt_usage,
             models::save_provider_url,
             models::save_provider_key,
             models::remove_provider_key,

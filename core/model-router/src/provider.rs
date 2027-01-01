@@ -25,6 +25,8 @@ pub enum ProviderKind {
     LlamaCpp,
     /// Assinatura do Claude, pelo Claude Code do usuário.
     ClaudeCode,
+    #[serde(rename = "chatgpt")]
+    ChatGpt,
     /// Assinatura OpenCode Go.
     OpencodeGo,
     /// API da Anthropic, paga por uso.
@@ -33,7 +35,8 @@ pub enum ProviderKind {
 
 impl ProviderKind {
     /// Os que o usuário conecta. O `Local` tem uma tela só dele.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
+        Self::ChatGpt,
         Self::ClaudeCode,
         Self::OpencodeGo,
         Self::Ollama,
@@ -47,6 +50,7 @@ impl ProviderKind {
             Self::Ollama => "ollama",
             Self::LlamaCpp => "llama.cpp",
             Self::ClaudeCode => "claude-code",
+            Self::ChatGpt => "chatgpt",
             Self::Anthropic => "anthropic",
             Self::OpencodeGo => "opencode-go",
         }
@@ -58,6 +62,7 @@ impl ProviderKind {
             Self::Ollama => "Ollama",
             Self::LlamaCpp => "llama.cpp",
             Self::ClaudeCode => "Claude pela assinatura",
+            Self::ChatGpt => "OpenAI · ChatGPT",
             Self::Anthropic => "Claude pela API",
             Self::OpencodeGo => "OpenCode Go",
         }
@@ -79,6 +84,7 @@ impl ProviderKind {
             Self::Ollama => "http://127.0.0.1:11434",
             Self::LlamaCpp => "http://127.0.0.1:8080",
             Self::Anthropic => "https://api.anthropic.com",
+            Self::ChatGpt => "https://api.openai.com/v1",
             // Só este endereço usa a assinatura. O /inference/openai cobra por uso.
             Self::OpencodeGo => "https://opencode.ai/inference/go",
             Self::ClaudeCode | Self::Local => "",
@@ -95,6 +101,7 @@ pub struct Connection {
     api_key: Option<String>,
     /// Login na conta, no lugar da chave.
     account: Option<Arc<OpencodeAccount>>,
+    chatgpt: Option<Arc<crate::ChatGptAccount>>,
 }
 
 impl Connection {
@@ -104,6 +111,9 @@ impl Connection {
         base_url: Option<&str>,
         api_key: Option<String>,
     ) -> Result<Self, ModelError> {
+        if kind == ProviderKind::ChatGpt {
+            return Err(crate::chatgpt::login_required());
+        }
         if kind.needs_key() && api_key.as_deref().is_none_or(|k| k.trim().is_empty()) {
             return Err(ModelError::new(
                 "missing_key",
@@ -119,6 +129,7 @@ impl Connection {
             base_url,
             api_key: api_key.map(|k| k.trim().to_string()),
             account: None,
+            chatgpt: None,
         })
     }
 
@@ -129,6 +140,7 @@ impl Connection {
             base_url,
             api_key: Some(key),
             account: None,
+            chatgpt: None,
         }
     }
 
@@ -140,6 +152,18 @@ impl Connection {
             base_url: kind.default_url().into(),
             api_key: None,
             account: Some(account),
+            chatgpt: None,
+        }
+    }
+
+    pub fn with_chatgpt(account: Arc<crate::ChatGptAccount>) -> Self {
+        let kind = ProviderKind::ChatGpt;
+        Self {
+            kind,
+            base_url: kind.default_url().into(),
+            api_key: None,
+            account: None,
+            chatgpt: Some(account),
         }
     }
 
@@ -157,6 +181,14 @@ impl Connection {
 
     /// Modelos disponíveis agora. Também serve como teste de conexão.
     pub async fn list_models(&self) -> Result<Vec<String>, ModelError> {
+        if let Some(account) = &self.chatgpt {
+            return Ok(account
+                .models()
+                .await?
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect());
+        }
         if self.kind == ProviderKind::ClaudeCode {
             return claude_code::list_models().await;
         }
@@ -205,6 +237,14 @@ impl Connection {
                     .model(model)
             }
             ProviderKind::ClaudeCode => return Ok(Box::new(ClaudeCode::new(model))),
+            ProviderKind::ChatGpt => {
+                return Ok(Box::new(crate::chatgpt::ChatGptModel::new(
+                    self.chatgpt
+                        .clone()
+                        .ok_or_else(crate::chatgpt::login_required)?,
+                    model,
+                )))
+            }
         };
         Ok(Box::new(SdkModel::new(self.clone(), model)?))
     }
